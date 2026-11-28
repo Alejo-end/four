@@ -373,8 +373,8 @@ Each one needs a yes or a no. Ask the user. Do not decide.
    pages, as the user asked in July?
 8. (Answered 2026-11-27: `proposal-a` is pushed to GitHub. It holds no private history.)
 9. (Answered 2026-11-27: the three agent worktrees are removed. Their branches stay local.)
-10. The reverb's DC offset at decay 0.1 s and damp 1: fix it (the sound changes only at
-    those settings), or leave it?
+10. The reverb's DC offset at short decays: build the fix of doc/room-dc-plan.md (a floor
+    under the loss filter's pole, plugin only, one RESTART), or leave it?
 
 ## How to work on this project
 
