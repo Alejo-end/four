@@ -1,4 +1,4 @@
-# four: the plan (written 2026-11-12, corrected 2026-11-27)
+# four: the plan (written 2026-11-12, corrected 2026-11-28)
 
 This plan says what to do next, in order, and why. Read CLAUDE.md first: it has
 the hard rules, the deploy ritual and the lessons. The per-change history is in
@@ -22,33 +22,39 @@ deployed at `count: 199`, and stage 21 of doc/device-gate.md was measured on
 Since 2026-11-24 doc/mix-plan.md holds the mix of the tracks (the seventy-third and
 seventy-fourth changes, on `main`). Its step 4 is open.
 
-**What comes next (2026-11-27).** This list is written so that you can follow it without
+**What comes next (2026-11-28).** This list is written so that you can follow it without
 an assistant. Each step says what to do and what to write down. The commands are in "How to
 work on this project" at the end of this file.
 
-1. Listen on the norns (about one hour, nothing to build). The norns runs proposal A now,
-   at `count: 199`. First set PARAMS > REVERB to OFF: the system reverb adds reverb that four
-   does not control. Then walk these rows of doc/device-gate.md, in this order: 22.7 (the
-   mix), 21.1, 21.4 and 21.7 (set the tempo to 120 on SCENE with K1+E2 first). Each row says
-   what to do and what you must hear. Last, proposal A: a take of bass or kick must keep more
-   low end than on `main`. After each row, write one line in that row of doc/device-gate.md,
-   for example "heard 2026-12-01: the hits stay on the beat".
-2. Decide proposal A. `proposal-a` holds only commits on top of `main`, so a yes is
-   `git checkout main && git merge --ff-only proposal-a && git push origin main`. A no is
-   `git checkout main`, and then the engine ritual (step 4 of "How to work"), because the
-   norns runs proposal A's engine. Never merge or push `proposal-dsp-fixes`: its history
-   holds the private set.
+The norns runs `main` at the eighty-sixth change, `count: 199`, with the plugin built there
+on 2026-11-28. `main` holds proposal A and branch `perf` (the eighty-first to the
+eighty-sixth change): the user asked for the merge on 2026-11-28, before a listen. So every
+step below listens to what is already on `main`.
+
+1. Listen on the norns (about one hour, nothing to build). First set PARAMS > REVERB to OFF:
+   the system reverb adds reverb that four does not control. Then walk these rows of
+   doc/device-gate.md, in this order: 22.7 (the mix), 21.1, 21.4 and 21.7 (set the tempo
+   to 120 on SCENE with K1+E2 first). Each row says what to do and what you must hear.
+   Then two items from the merge:
+   - proposal A: a take of bass or kick must keep its low end;
+   - the open filter (the eighty-second change): a track at LP 20 kHz with no resonance
+     no longer passes through DFM1, so its faint third harmonic is gone. Is anything
+     missing?
+   After each row, write one line in that row of doc/device-gate.md, for example
+   "heard 2026-12-01: the hits stay on the beat".
+2. If proposal A or the open filter sounds wrong, revert that change on `main` (its commits
+   are named in doc/changelog.md), then the engine ritual (step 4 of "How to work"). Never
+   merge or push `proposal-dsp-fixes`: its history holds the private set.
 3. If row 22.7 says the mix is still hard, step 4 of doc/mix-plan.md is next (the level from
    any page). It needs a mock-up first. If it is easy, the MIDI faders are enough, and the
    step closes.
 4. If a show is near, do Phase 1 (the show checks).
-5. Hold the session with a first-time player: doc/walkthrough.md has the card, the
-   observer's sheet and the listening script. test/device/session.py measures it.
+5. Hold the Phase E session (doc/signature-workflow.md, section 6): a first-time player,
+   the user's five-minute set and the listening script. doc/walkthrough.md has the card,
+   the observer's sheet and the script. test/device/session.py measures it.
 6. The rest of Phase 2, one item at a time. Then Phase 4 from what the sessions found. Then
-   Phase 5: on 2026-11-27 items 2, 3, 4 and 6 were still open in the engine. Item 2 is
-   built on branch `perf` (2026-11-28): deploy it, measure it, then merge it.
-7. Answer the decisions at the end of this file. (Two were answered on 2026-11-27:
-   `proposal-a` is on GitHub, and the old agent worktrees are removed.)
+   Phase 5: items 4 and 6 are still open in the engine.
+7. Answer the decisions at the end of this file.
 
 What a tool cannot judge, and why the order is so: four has many changes that nobody heard
 (the table in CLAUDE.md, column "Heard"). Each new engine change adds to that pile. So build
@@ -66,8 +72,9 @@ what to do.
   voice (OFF, GRAIN, WARP, PV, PLAY, CLOUD), a window and a filter. It also has COLOR
   (drive, crush), two effect slots and its sends to the delay and the reverb. Tracks can
   send into each other. Four modulators can sit on any track. Twelve pages.
-- **Git.** Read `git status` first. On 2026-11-25 `main` was pushed at the seventy-seventh
-  change, and `proposal-a` stands on it. The `../mangler2` folder is a git worktree on branch `mangler2`. It is
+- **Git.** Read `git status` first. On 2026-11-28 `perf` (which stood on `proposal-a`) was
+  merged into `main` and pushed at the eighty-sixth change. `main` and `perf` are the same.
+  The `../mangler2` folder is a git worktree on branch `mangler2`. It is
   fully merged, and `git worktree remove ../mangler2` removes it once the user agrees. The
   local folder is still named `mangler`: the user moves it, with no session open in it.
 - **The change log.** The visuals doodles' entry carried the number 114 of the sound
@@ -102,9 +109,9 @@ The STATUS block of CLAUDE.md says which changes the device lacks. To bring it t
    (doc/measurements/2026-11-18/). PLAY has its seam fade. doc/dsp-plan.md names the
    seam as not built. Row 19.33 now reads its levels away from the seam.
 
-Proposal A is written again on `proposal-a` (never merge `proposal-dsp-fixes`: its history
-is the private one). It was measured on the norns on 2026-11-25 (that branch's
-doc/measurements/2026-11-25/README.md). Open there: the user's ears. The three
+Proposal A is on `main` since 2026-11-28 (never merge `proposal-dsp-fixes`: its history
+is the private one). It was measured on the norns on 2026-11-25
+(doc/measurements/2026-11-25/README.md). Open there: the user's ears (step 1 above). The three
 messages of a real-time memory failure print on the Mac (the seventy-ninth change).
 
 Proposal B is dropped and kept on `proposal-b-ramp`. Its successor is built: the
@@ -293,9 +300,9 @@ One at a time, each with a RESTART and a listen.
 1. **Per-track reverb.** One reverb per track costs too much CPU on one scsynth
    core. SPACE is a send into the shared reverb for that reason. Revisit it only
    with a measurement.
-2. BUILT 2026-11-28 on branch `perf` (the eighty-first change), not on the norns yet:
+2. DONE 2026-11-28 (the eighty-first change, on `main` and the norns):
    **Shimmer costs CPU at zero.** The shimmer is its own spawn/free synth now.
-3. BUILT 2026-11-28 on branch `perf` (the eighty-second change), not on the norns yet:
+3. DONE 2026-11-28 (the eighty-second change, on `main` and the norns; not heard):
    **The open filter is not a bypass.** At LP, 20 kHz and no resonance, the take
    still passes through the DFM1 ladder. Crossfade to the dry signal at the end
    stop, and make `purity()` test the same end stop.
@@ -316,18 +323,25 @@ The supported set (four PV at pitch 2 with every effect on) reads 53.6% to 62.2%
 scsynth thread, at the 60% limit. Where the points go (doc/measurements/2026-11-17/): the
 four PV voices about 32, the reverb 6.0, the effect slots about 9, the delay 2.7, drive 2.5.
 
-Measured 2026-11-28 (doc/measurements/2026-11-28/): items 1 and 2 took 1.5 points with every track OFF and 5 to 8 with
-tracks playing. The supported set reads 51.0% and the dense set 57.7%. Merge `perf` after a listen.
+Measured 2026-11-28 (doc/measurements/2026-11-28/), the eighty-first to the eighty-sixth
+change, all on `main` and the norns: the supported set reads 48.5% and the dense set 56.0%,
+with no xruns (51.0% and 57.7% after the eighty-second change, 58.0% and 64.2% before it).
 
-1. The shimmer (above, item 2): built, 1.2 points while the reverb plays at shimmer 0.
-2. Built (the eighty-second change, branch `perf`): an open filter is a copy, the sends into
-   a track run only while one is open, and the meters only while TRACKS shows them. The open
-   filter drops DFM1's faint third harmonic, so it needs a listen.
-3. DONE 2026-11-28: a silent CLOUD track no longer costs more than one that sounds (19.7% and
-   19.6% for four). Nothing to fix.
-4. DONE 2026-11-28 (the eighty-third change): CHORUS, the stock FLANGE and WOBBLE have one def
-   each, and a change between them crossfades. Eight such slots save about 1.5 points.
-5. PV itself: the C++ is near its floor. Each hop is three forward and two inverse FFTW
+1. The shimmer: its own synth, paid for only above shimmer 0 (the eighty-first change).
+2. An open filter is a copy, the sends into a track run only while one is open, and the
+   meters only while TRACKS shows them (the eighty-second change). The open filter drops
+   DFM1's faint third harmonic, so it needs a listen (step 1 above).
+3. A silent CLOUD track no longer costs more than one that sounds (19.7% and 19.6% for
+   four). Nothing to fix.
+4. CHORUS, the stock FLANGE and WOBBLE have one def each, and a change between them
+   crossfades (the eighty-third change). Eight such slots save about 1.5 points.
+5. THE ROOM a block at a time (the eighty-fourth to the eighty-sixth change): the reverb
+   adds 2.6 points (4.8 before), the same samples as before. Open, and it changes the
+   sound, so it waits for the user: at decay 0.1 s with damp 1 the room holds a DC offset
+   (doc/changelog.md, the eighty-sixth change).
+6. THE BUCKET BRIGADE (the delay, 2.8 points): four rewrites tried, none kept
+   (doc/measurements/2026-11-28/README.md). The cost is spread over its arithmetic.
+7. PV itself: the C++ is near its floor. Each hop is three forward and two inverse FFTW
    transforms of 2048, and the read and the sinc already use NEON. A real saving needs
    a different algorithm (a smaller frame at high pitch), which changes the sound.
 
@@ -359,6 +373,8 @@ Each one needs a yes or a no. Ask the user. Do not decide.
    pages, as the user asked in July?
 8. (Answered 2026-11-27: `proposal-a` is pushed to GitHub. It holds no private history.)
 9. (Answered 2026-11-27: the three agent worktrees are removed. Their branches stay local.)
+10. The reverb's DC offset at decay 0.1 s and damp 1: fix it (the sound changes only at
+    those settings), or leave it?
 
 ## How to work on this project
 

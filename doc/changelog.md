@@ -5718,3 +5718,5 @@ under the address sanitizer, and clang and g++ at every level of optimisation.
 - Found and not changed (it changes the sound): at decay 0.1 s with damp 1, `a1` rounds to
   -1.0 on every line, so the loss filters hold a DC offset (a mean of 0.003 on the left in the
   review's run, not falling). Waits for the user.
+
+On 2026-11-28 doc/plan.md was brought up to the merge: its next steps listen to what is on `main`, and the performance list names the eighty-first to the eighty-sixth change.
