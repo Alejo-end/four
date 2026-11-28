@@ -26,7 +26,7 @@ seventy-fourth changes, on `main`). Its step 4 is open.
 an assistant. Each step says what to do and what to write down. The commands are in "How to
 work on this project" at the end of this file.
 
-The norns runs `main` at the eighty-sixth change, `count: 199`, with the plugin built there
+The norns runs `main` at the eighty-seventh change, `count: 199`, with the plugin built there
 on 2026-11-28. `main` holds proposal A and branch `perf` (the eighty-first to the
 eighty-sixth change): the user asked for the merge on 2026-11-28, before a listen. So every
 step below listens to what is already on `main`.
@@ -338,7 +338,7 @@ with no xruns (51.0% and 57.7% after the eighty-second change, 58.0% and 64.2% b
 5. THE ROOM a block at a time (the eighty-fourth to the eighty-sixth change): the reverb
    adds 2.6 points (4.8 before), the same samples as before. Open, and it changes the
    sound at short decays: the room held a DC offset there. Fixed in the eighty-seventh
-   change (doc/room-dc-plan.md), not yet on the norns.
+   change (doc/room-dc-plan.md), on the norns, not heard.
 6. THE BUCKET BRIGADE (the delay, 2.8 points): four rewrites tried, none kept
    (doc/measurements/2026-11-28/README.md). The cost is spread over its arithmetic.
 7. PV itself: the C++ is near its floor. Each hop is three forward and two inverse FFTW
@@ -374,7 +374,7 @@ Each one needs a yes or a no. Ask the user. Do not decide.
 8. (Answered 2026-11-27: `proposal-a` is pushed to GitHub. It holds no private history.)
 9. (Answered 2026-11-27: the three agent worktrees are removed. Their branches stay local.)
 10. (Answered 2026-11-28: yes. The fix of doc/room-dc-plan.md is the eighty-seventh change.
-    It waits for the plugin build on the norns and a listen at short decays.)
+    It is on the norns. It waits for a listen at short decays.)
 
 ## How to work on this project
 

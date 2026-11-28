@@ -5737,5 +5737,8 @@ four, eighty-seventh change: **THE ROOM keeps no DC at short decays (plugin, tes
   1 s up, the 0 Hz decay at the corner, silence 1 s after the knobs reach 0.1 s and 0.3 s,
   and `process` against `tick` there. With the floor taken out 5 rows fail. All pass on the
   Mac, also without NEON.
-- NOT on the norns: it was off the network. To do: `ugen/build_norns.sh` there, copy the
-  binary back, deploy, RESTART, `count: 199`, `four: FourStretch on`, `measure.py budget`.
+- On the norns (2026-11-28, later): plugin built there, its proof `all passed` with the new
+  rows, RESTART, `count: 199`, `four: FourStretch on`. `measure.py budget` unchanged: the
+  dense set 56.0%, the supported set 48.6%, no xruns. The plugin before it is
+  `~/fourstretch-backup/FourStretch-2026-11-28c.so`. The fault was never captured on the
+  device itself, and nobody listened.

@@ -111,10 +111,10 @@ offline DSP check with one verdict (see the workflow). Invariant 3 below is out 
 stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 
 **On the device.** A norns shield on a Pi 4: `norns.local`, user `we`.
-- Since 2026-11-28 it runs the eighty-sixth change (`main`; `perf` was merged into it on 2026-11-28) at
+- Since 2026-11-28 it runs the eighty-seventh change (`main`; `perf` was merged into it on 2026-11-28) at
   `count: 199`, with the plugin built there that day. Before that, from 2026-11-24, it ran the seventy-fourth change (branch `mix`) at `count: 199`, with
   the plugin built there that day (`ignore/plugins/armv7l/`), which four's startup install
-  put in Extensions. Its scsynth is 3.13.0-dev (the Mac's is 3.14.1). The plugins of 2026-11-13, 2026-11-16, 2026-11-24, 2026-11-25 and two of 2026-11-28 (`-28a`, `-28b`) are kept in
+  put in Extensions. Its scsynth is 3.13.0-dev (the Mac's is 3.14.1). The plugins of 2026-11-13, 2026-11-16, 2026-11-24, 2026-11-25 and three of 2026-11-28 (`-28a`, `-28b`, `-28c`) are kept in
   `~/fourstretch-backup/` on the device. mi-UGens is installed there too
   (`Extensions/supercollider-plugins/`).
 - `dust/code/mangler` and `dust/code/mangler2` are deleted. `dust/data/mangler` and
@@ -201,7 +201,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 84th: THE ROOM a block at a time, the same samples as before (plugin; branch `perf`) | yes, 2026-11-28, `count: 199`, plugin built there: the reverb adds 3.3 points (4.8), the dense set 56.6%, the supported set 50.0% | nothing to hear: bit for bit the same |
 | 85th: the review's fixes to the room's block path: any line length in a chunk, an input floor of 1e-20, more proof (plugin, test tools) | yes, 2026-11-28, `count: 199`, plugin built there: the budget as after the 84th | nothing to hear |
 | 86th: one pass for each diffusion step, the floor's and the chunk rule's tests (plugin, test tools) | yes, 2026-11-28, `count: 199`, plugin built there: the reverb adds 2.6 points, the dense set 56.0%, the supported set 48.5% | nothing to hear |
-| 87th: the room keeps no DC at short decays: a floor under the loss filter's pole (plugin, test tools; doc/room-dc-plan.md) | no: the norns was off the network. Build the plugin there, then the RESTART | no. Changes the sound only under a decay of 0.83 s |
+| 87th: the room keeps no DC at short decays: a floor under the loss filter's pole (plugin, test tools; doc/room-dc-plan.md) | yes, 2026-11-28, `count: 199`, plugin built there: the budget unchanged (56.0%, 48.6%) | no. Changes the sound only under a decay of 0.83 s |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody

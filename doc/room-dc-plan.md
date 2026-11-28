@@ -1,7 +1,7 @@
 # four: the room holds DC at short decays (plan of 2026-11-28)
 
 STATE: a plan, written 2026-11-28. Recommendation A is built (the eighty-seventh change),
-proved on the Mac, not yet on the norns. The fix below ran on a copy of
+on the norns since 2026-11-28 at `count: 199`, not heard. The fix below ran on a copy of
 `ugen/four_core.h` outside the repo, with the whole of `test_core.cpp`. It answers
 question 10 of doc/plan.md and the open item of the eighty-sixth change. Read
 CLAUDE.md first.
