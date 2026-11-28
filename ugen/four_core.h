@@ -1105,11 +1105,24 @@ struct Room {
         if (colour > 1) colour = 1;
         if (colour < 0.05) colour = 0.05;
         const double t = std::tan(3.14159265358979323846 * cross / fs);
+        // The pole of the shelf is (1 - q) / (1 + q), and q falls with
+        // sqrt(R). A short decay with a dark colour asks for an R down to
+        // 1e-31: the pole is then 1 to the last bit of a float, and the filter
+        // holds its last output for good (a DC offset that a turn of the knobs
+        // leaves in the room). So the pole stays inside the circle on which
+        // the 0 Hz decay itself lies, 10^(-3 / (fs decay)): what the filter
+        // remembers falls 60 dB in `decay` seconds or sooner. The gain at
+        // 0 Hz stays G and the gain at the top stays G R. A line at the floor
+        // has its middle above `cross`.
+        const double pmax = decay > 0 ? std::pow(10.0, -3.0 / (fs * decay)) : 0.0;
+        const double qmin = (1.0 - pmax) / (1.0 + pmax);
         for (int c = 0; c < CH; c++) {
             if (!(decay > 0)) { b0[c] = 1.f; b1[c] = 0.f; a1[c] = 0.f; continue; }
             const double lg = -3.0 * llen[c] / (fs * decay);     // log10 of the gain at 0 Hz
             const double G = std::pow(10.0, lg), R = std::pow(10.0, lg / colour - lg);
-            const double q = t * std::sqrt(R), n = 1.0 / (1.0 + q);
+            double q = t * std::sqrt(R);
+            if (q < qmin) q = qmin;
+            const double n = 1.0 / (1.0 + q);
             b0[c] = (float)(G * (R + q) * n); b1[c] = (float)(G * (q - R) * n); a1[c] = (float)((q - 1.0) * n);
         }
     }
@@ -1119,6 +1132,11 @@ struct Room {
         const double num = (double)b0[c] * b0[c] + (double)b1[c] * b1[c] + 2.0 * b0[c] * b1[c] * cw;
         const double den = 1.0 + (double)a1[c] * a1[c] + 2.0 * a1[c] * cw;
         return -3.0 * llen[c] / (fs * 0.5 * std::log10(num / den));
+    }
+    // the seconds the pole of line c takes to fall 60 dB (1e9: it never does)
+    double poleT60(int c) const {
+        const double p = -(double)a1[c];
+        return p >= 1 ? 1e9 : p <= 0 ? 0 : -3.0 / (fs * std::log10(p));
     }
     // the energy held in the late lines (the lossless proof reads this)
     double energy() const {

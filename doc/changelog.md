@@ -5720,3 +5720,22 @@ under the address sanitizer, and clang and g++ at every level of optimisation.
   review's run, not falling). Waits for the user.
 
 On 2026-11-28 doc/plan.md was brought up to the merge: its next steps listen to what is on `main`, and the performance list names the eighty-first to the eighty-sixth change.
+
+four, eighty-seventh change: **THE ROOM keeps no DC at short decays (plugin, test tools)**.
+2026-11-28, as doc/room-dc-plan.md recommends (the user said yes the same day).
+- `Room::setDecay` puts a floor under q, so each loss filter's pole stays inside the circle of
+  the room's own 0 Hz decay, `10^(-3 / (fs decay))`. What a filter remembers falls 60 dB in
+  `decay` seconds or sooner. Before, a short decay with a dark colour put the pole at 1 as a
+  float (all 8 lines at 0.1 s and colour 0.15), and a fast knob move left a DC offset in the
+  room for good (0.0045 in the plan's run). The gains at 0 Hz and at the top do not move.
+  `poleT60` reads a line's pole for the test.
+- The sound changes only at short decays: no sample changes from 0.83 s up at any size, or
+  from 0.5 s up at the default size, and the largest change is -62.7 dB, below 125 Hz
+  (doc/room-dc-plan.md, section 5). Not heard.
+- test_core, section 6 of THE ROOM: no pole at 1 at any knob place (3 rates, 3 sizes, decay
+  0.05 to 60 s, colour 0.05 to 1), no pole slower than the decay, no line at the floor from
+  1 s up, the 0 Hz decay at the corner, silence 1 s after the knobs reach 0.1 s and 0.3 s,
+  and `process` against `tick` there. With the floor taken out 5 rows fail. All pass on the
+  Mac, also without NEON.
+- NOT on the norns: it was off the network. To do: `ugen/build_norns.sh` there, copy the
+  binary back, deploy, RESTART, `count: 199`, `four: FourStretch on`, `measure.py budget`.

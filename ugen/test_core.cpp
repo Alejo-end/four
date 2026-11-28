@@ -586,6 +586,68 @@ int main() {
         expect(rb.cmax == shortest && shortest < Room::CHUNK, "500 Hz: the chunk is the shortest late line", rb.cmax);
         diff = same(500, 0.002, 2.0, 0.5, 4000, noise, true);
         expect(diff == 0, "...and process() is tick(): samples that differ", (double)diff);
+        // 6. the loss filter's pole. A short decay with a dark colour asks
+        // for a pole at 1 (as a float it WAS 1 on all 8 lines at 0.1 s and
+        // colour 0.15), and a filter with its pole at 1 holds its last output
+        // for good. Every place the UGen can send: 3 rates, 3 sizes, decay
+        // 0.05 to 60 s, colour 0.05 to 1.
+        {
+            double worst = 0, reach = 0; long atOne = 0;
+            for (double fs : {44100.0, 48000.0, 96000.0})
+                for (double size : {0.002, 0.005, 0.0105}) {
+                    rb.init(mem2.data(), fs, size);
+                    for (int di = 0; di <= 40; di++)
+                        for (int ci = 0; ci <= 19; ci++) {
+                            const float decay = (float)(0.05 * std::pow(1200.0, di / 40.0)), colour = 0.05f + 0.05f * ci;
+                            rb.setDecay(decay, colour);
+                            for (int c = 0; c < Room::CH; c++) {
+                                if (!(rb.a1[c] > -1.f)) atOne++;
+                                const double ratio = rb.poleT60(c) / decay;
+                                worst = std::fmax(worst, ratio);
+                                // from 1 s up, in the engine's range (colour 0.15 to 1), no line
+                                // is at the floor: its middle is at 4 kHz, where the loss in dB
+                                // is the mean of the loss at 0 Hz and at the top
+                                if (decay >= 1.f && ci >= 2) {
+                                    const double want = 2.0 / (1.0 / decay + 1.0 / ((double)colour * decay));
+                                    reach = std::fmax(reach, std::fabs(rb.designT60(c, 4000) / want - 1));
+                                }
+                            }
+                        }
+                }
+            expect(atOne == 0, "the loss filter, every knob place: lines with a pole at 1", (double)atOne);
+            expect(worst < 1.001, "...and the pole's own 60 dB time against the decay, at most", worst);
+            expect(reach < 1e-4, "...and from 1 s up no line is at the floor: T60 at 4 kHz, largest error", reach);
+            // the floor moves the pole and nothing else: the gain at 0 Hz is the decay's
+            rb.init(mem2.data(), 48000, 0.005); rb.setDecay(0.1f, 0.15f);
+            double e0 = 0;
+            for (int c = 0; c < Room::CH; c++) e0 = std::fmax(e0, std::fabs(rb.designT60(c, 0.001) / 0.1 - 1));
+            expect(e0 < 0.01, "decay 0.1 s, colour 0.15: designed T60 at 0 Hz, largest error", e0);
+            // the fault as it was found: noise at 0.1, the knobs go from 4 s and
+            // colour 0.7 to the corner in 20 ms (15 blocks, as the engine's glide
+            // moves them), the noise stops 2 s later. One second after that the
+            // room must be silent. It held 0.0045 for good.
+            auto left = [&](double d1, double c1) {
+                rb.init(mem2.data(), 48000, 0.005);
+                std::mt19937 r2(3); std::normal_distribution<float> n2(0, 0.1f);
+                float iL[64], iR[64], pL[64], pR[64], peak = 0;
+                for (long b = 0; b < 48000 * 6 / 64; b++) {
+                    const double t = b * 64 / 48000.0;
+                    double u = (t - 1.0) / 0.02; u = u < 0 ? 0 : u > 1 ? 1 : u;
+                    rb.setDecay((float)(4.0 + (d1 - 4.0) * u), (float)(0.7 + (c1 - 0.7) * u));
+                    for (int i = 0; i < 64; i++) { iL[i] = t < 3 ? n2(r2) : 0.f; iR[i] = t < 3 ? n2(r2) : 0.f; }
+                    rb.process(iL, iR, pL, pR, 64);
+                    if (t >= 4) for (int i = 0; i < 64; i++) peak = std::max(peak, std::max(std::fabs(pL[i]), std::fabs(pR[i])));
+                }
+                return (double)peak;
+            };
+            const double h1 = left(0.1, 0.15), h3 = left(0.3, 0.15);
+            expect(h1 < 1e-9, "into decay 0.1 s, colour 0.15, then silence: what is left after 1 s, dB", db(h1));
+            expect(h3 < 1e-9, "...and into decay 0.3 s, dB", db(h3));
+            // and process() is tick() there too, with the knobs moving
+            diff = same(48000, 0.005, 0.1, 0.15, 48000 * 2, noise, true);
+            diff += same(48000, 0.0105, 0.1, 0.15, 48000 * 2, noise, true);
+            expect(diff == 0, "process() against tick() at decay 0.1 s, colour 0.15: samples that differ", (double)diff);
+        }
         {
             rb.init(mem2.data(), 48000, 0.005); rb.setDecay(2.0, 0.5);
             float iL[64], iR[64], pL[64], pR[64]; long den = 0;
