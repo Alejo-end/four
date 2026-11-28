@@ -74,9 +74,9 @@ what to do.
   send into each other. Four modulators can sit on any track. Twelve pages.
 - **Git.** Read `git status` first. On 2026-11-28 `perf` (which stood on `proposal-a`) was
   merged into `main` and pushed at the eighty-sixth change. `main` and `perf` are the same.
-  The `../mangler2` folder is a git worktree on branch `mangler2`. It is
-  fully merged, and `git worktree remove ../mangler2` removes it once the user agrees. The
-  local folder is still named `mangler`: the user moves it, with no session open in it.
+  The `../mangler2` worktree was removed on 2026-11-29 (its branch stays local).
+  The local folder is still named `mangler`. The user renames it to `four`, with no session
+  open in it.
 - **The change log.** The visuals doodles' entry carried the number 114 of the sound
   fixes. Since 2026-11-27 it is the hundred-and-fifteenth change.
 
@@ -364,13 +364,16 @@ beat the S-4. It has a DIY 16x8 grid in `../grid128`, which is not ordered yet.
 Each one needs a yes or a no. Ask the user. Do not decide.
 
 1. (done 2026-11-13: `main` is pushed and the GitHub repo is `four`.)
-2. Rename the local folder from mangler to four?
-3. Remove the `../mangler2` worktree?
+2. (Answered 2026-11-29: yes, the local folder becomes `four`. The user renames it with no
+   session open in it. The agent memory folder is named after the path, so it moves too.)
+3. (Done 2026-11-29: the `../mangler2` worktree is removed. Its branch stays local.)
 4. (Answered 2026-11-16: the album presets and `data/layers/` left the repo.)
 5. (Answered 2026-11-16: `CLAUDE_PLAN.md` is deleted. Git history keeps it.)
-6. Which MIDI controller do they own?
-7. One SPACE page (doc/space-plan.md, section 7.2), or DELAY and REVERB as two
-   pages, as the user asked in July?
+6. (Answered 2026-11-29: a Korg nanoKONTROL. The Exquis may stay with a Max patch.) Next:
+   a PMAP for the nanoKONTROL in `data/`, beside `octatrack.pmap`, once the user says which
+   model it is.
+7. (Answered 2026-11-29: DELAY and REVERB stay two pages, with room for more options on
+   each. doc/space-plan.md, section 7.2, the one SPACE page, is not built.)
 8. (Answered 2026-11-27: `proposal-a` is pushed to GitHub. It holds no private history.)
 9. (Answered 2026-11-27: the three agent worktrees are removed. Their branches stay local.)
 10. (Answered 2026-11-28: yes. The fix of doc/room-dc-plan.md is the eighty-seventh change.

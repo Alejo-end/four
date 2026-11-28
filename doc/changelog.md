@@ -5742,3 +5742,5 @@ four, eighty-seventh change: **THE ROOM keeps no DC at short decays (plugin, tes
   dense set 56.0%, the supported set 48.6%, no xruns. The plugin before it is
   `~/fourstretch-backup/FourStretch-2026-11-28c.so`. The fault was never captured on the
   device itself, and nobody listened.
+
+On 2026-11-29 the user answered four of the plan's decisions: the local folder becomes `four`, the `../mangler2` worktree is removed (done), the MIDI controller is a Korg nanoKONTROL, and DELAY and REVERB stay two pages.
