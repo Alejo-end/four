@@ -370,8 +370,8 @@ Each one needs a yes or a no. Ask the user. Do not decide.
 4. (Answered 2026-11-16: the album presets and `data/layers/` left the repo.)
 5. (Answered 2026-11-16: `CLAUDE_PLAN.md` is deleted. Git history keeps it.)
 6. (Answered 2026-11-29: a Korg nanoKONTROL. The Exquis may stay with a Max patch.) Next:
-   a PMAP for the nanoKONTROL in `data/`, beside `octatrack.pmap`, once the user says which
-   model it is.
+   it is a nanoKONTROL2, and `data/nanokontrol2.pmap` maps it (the eighty-eighth change).
+   Not run with the controller yet.
 7. (Answered 2026-11-29: DELAY and REVERB stay two pages, with room for more options on
    each. doc/space-plan.md, section 7.2, the one SPACE page, is not built.)
 8. (Answered 2026-11-27: `proposal-a` is pushed to GitHub. It holds no private history.)

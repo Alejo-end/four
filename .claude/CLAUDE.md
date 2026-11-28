@@ -270,7 +270,7 @@ passed since 2026-07-16 at `count: 63`, under mangler. On 2026-11-06
 (doc/measurements/2026-11-06/README.md). It has not run on four. When it passes, write
 the date and the count here. Costs, budgets and platform traps: doc/norns-platform.md.
 
-**No presets ship.** `data/` holds the two MIDI maps only. The user's own preset set for
+**No presets ship.** `data/` holds the three MIDI maps only. The user's own preset set for
 a live show, its tools and its test are private: they are not in this repo and must never
 be pushed (the agent memory says where they are). The user wants example presets built on
 freely usable ambient samples instead, and none are chosen yet. A new example set needs a
@@ -317,7 +317,8 @@ Current. Keep these true to the code:
 - doc/device-gate.md: the walkthrough. It was written for mangler, and its top says what
   that means for four.
 - doc/controls.md: GENERATED, never edit by hand.
-- doc/octatrack-midi.md, data/README.md, ugen/README.md, visuals/README.md.
+- doc/octatrack-midi.md, doc/nanokontrol2-midi.md, data/README.md, ugen/README.md,
+  visuals/README.md.
 
 Design references. Partly built, and each one says what is built:
 - doc/signature-workflow.md (the loop: record four parts, bend them, keep the sound,

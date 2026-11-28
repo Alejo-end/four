@@ -5744,3 +5744,12 @@ four, eighty-seventh change: **THE ROOM keeps no DC at short decays (plugin, tes
   device itself, and nobody listened.
 
 On 2026-11-29 the user answered four of the plan's decisions: the local folder becomes `four`, the `../mangler2` worktree is removed (done), the MIDI controller is a Korg nanoKONTROL, and DELAY and REVERB stay two pages.
+
+four, eighty-eighth change: **a map for the Korg nanoKONTROL2 (data, documents)**. 2026-11-29.
+The user's controller. `data/nanokontrol2.pmap`: the knobs are the four cutoffs, the delay
+feedback, the reverb decay, the delay into the reverb and the scene fade; the M buttons the
+four mutes; PLAY, STOP, REC and CYCLE the scene recall, stop all, record and freeze. The
+faders are the fader block (fader channel 1, first CC 0), which picks up. Read off norns's
+source: a pmap on a binary param toggles it when the CC is above 0 and ignores the release,
+so the controller's momentary buttons toggle. doc/nanokontrol2-midi.md says how to set it up.
+test_control finds every id of it (a wrong id fails). Never run with the controller.
