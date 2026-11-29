@@ -227,12 +227,16 @@ to come back to.
 | | |
 |---|---|
 | ![DELAY](ui/delay.png) | ![DELAY held](ui/delay-inf.png) |
-| Each bar is one echo. | K2 holds the echoes forever. |
+| Each bar is one echo. A light walks them while a track feeds the delay. | K2 holds the echoes forever. |
 | ![REVERB](ui/reverb.png) | ![REVERB with shimmer](ui/reverb-shimmer.png) |
-| The room: four squares, each denser than the one inside it. | K3 adds the shimmer. |
+| The room: four rooms, each denser than the one inside it. SIZE is their size. | K3 adds the shimmer. |
 
-On REVERB, the four tracks stand at the four corners. A line from a corner is that
-track's send. With the plugin, the reverb is `FourRoom`, a room of our own, and the delay
+The box at the top left of DELAY is its time (`300MS`, or the division on the clock), and
+of REVERB its decay. Both are dim while the effect's WET is 0. The bottom row of both pages
+is the sends: each track's number and a bar as long as its send, bright while that track
+sounds and feeds the effect. To send the track in the focus, hold K1, turn E1 one click and
+turn E2: there E2 is the send into the page's effect. With nothing sent, the page says
+`NO SEND - K1+E1 THEN E2`. With the plugin, the reverb is `FourRoom`, a room of our own, and the delay
 is `FourBBD`, a model of a bucket brigade chip: a long time is dark.
 
 | | |
@@ -534,7 +538,8 @@ is off, an effect at zero and a reverb at zero do not run.
 3. A dry take has reverb on it. Look at the system reverb in PARAMS and at the delay and
    reverb levels. A tap of K1 plus K3 turns all effects off.
 4. The delay or the reverb is silent. No track sends to it, and the page says `NO SEND`.
-   On TRACKS, hold K1 and open the send D or R.
+   On that page hold K1, turn E1 one click and turn E2 up. Or on TRACKS, hold K1 and open
+   the send D or R.
 5. Some reverb parameters do nothing. The room reads only decay, damp and size.
 6. A loop plays that is not the take. It is the tape. MASTER shows which deck you hear. Erase
    the tape on TAPE with K1 plus K3.

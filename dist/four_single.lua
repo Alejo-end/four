@@ -664,8 +664,10 @@ function M.chain(here)
   for i = 1, 5 do
     local k, x = CH_K[i], CH_X[i]
     if k == here then
-      ptext(k, x, 13, 1, HAND)
-      R(x, 19, k == "1" and 3 or 4, 1, HAND)
+      -- (at HAND while it works: a page that does nothing has no white)
+      local l = on[k] and HAND or LAB
+      ptext(k, x, 13, 1, l)
+      R(x, 19, k == "1" and 3 or 4, 1, l)
     else
       ptext(k, x, 13, 1, on[k] and VAL or RAIL)
     end
@@ -8393,166 +8395,147 @@ local function body_EFFECT(frame)
 end
 
 -- ============================================================================
--- 6 · DELAY / REVERB — the time-smear, split into two stations. DELAY draws
---     the onset + echo taps decaying by feedback; REVERB draws the tail as a
---     slope + shimmer motes. shared time axis, rails at 1s/2s, dormant flat
---     at mix 0. (was one merged SPACE page, split after play-testing.)
+-- 6 · DELAY / REVERB — the two shared effects (doc/ui-design.md 3.5, the
+--     ninety-ninth change). The title row: the time or the decay as a chip
+--     (a dim tag at wet 0), the throws as quiet words at HAND, THE CHAIN.
+--     The stage: the echoes, or four rooms as wide as the screen. The floor:
+--     THE SENDS ROW, who feeds the effect. A picture moves only while a track
+--     that sends is sounding. (Fields of M.SP: this file is at Lua's limit of
+--     200 locals.)
 -- ============================================================================
-local SPC_BASE, SPC_X0 = 48, 8
-local SPC_PPS = 49                    -- pixels per second on the time axis
-
--- shared chrome: the time baseline, the dormant stub, and the 1s/2s rails.
--- returns true if the page is live (caller draws the effect), false if it
--- already drew the dormant stub and should bail.
-local function spc_frame(live)
-  screen.level(live and 4 or 2)
-  screen.move(4, SPC_BASE) screen.line(124, SPC_BASE)
-  screen.stroke()
-  if not live then                    -- dormant: a stub of an onset
-    screen.level(4)
-    screen.rect(SPC_X0, SPC_BASE - 5, 2, 5)
-    screen.fill()
-    return false
-  end
-  -- time rails: 1s and 2s, labeled
-  screen.level(2)
-  for i = 1, 2 do
-    local tx = SPC_X0 + i * SPC_PPS
-    for y = 14, SPC_BASE - 1, 2 do screen.rect(tx, y, 1, 1) end
-  end
-  screen.fill()
-  ptext("1S", SPC_X0 + SPC_PPS - 3, SPC_BASE + 2, 1, 3)
-  ptext("2S", SPC_X0 + 2 * SPC_PPS - 3, SPC_BASE + 2, 1, 3)
-  return true
-end
-
-local function spc_onset()             -- the shared onset spike
-  screen.level(15)
-  screen.rect(SPC_X0, SPC_BASE - 34, 2, 34)
-  screen.fill()
-end
-
--- SPACE is sends: an effect that is up while no track sends into it makes
--- no sound, and the page must say why
-local SPC_DLY = { "fx_dly", "t2_fx_dly", "t3_fx_dly", "t4_fx_dly" }
-local SPC_HINT = "NO SEND - TRACKS K1"
-local function no_send(ids)
+M.SP = { BASE = 44, X0 = 4, PPS = 60,
+  DLY = { "fx_dly", "t2_fx_dly", "t3_fx_dly", "t4_fx_dly" },
+  REV = { "fx_rev", "t2_fx_rev", "t3_fx_rev", "t4_fx_rev" },
+  HINT = "NO SEND - K1+E1 THEN E2",
+  GAP = { 4, 3, 2, 1 }, PERIOD = 14 }
+-- no track sends into the effect
+function M.SP.no_send(ids)
   for n = 1, 4 do if pget(ids[n], 0) > 0.005 then return false end end
   return true
 end
+-- a track that sends into it is sounding
+function M.SP.fed(ids)
+  for n = 1, 4 do
+    if pget(ids[n], 0) > 0.01 and track_sounds(n) then return true end
+  end
+  return false
+end
 local function body_DELAY(frame)
+  local S = M.SP
   local emix = pget("delay_mix", 0)
-  if not spc_frame(emix > 0.005) then return end
-  if no_send(SPC_DLY) then ptext_c(SPC_HINT, 64, 12, 1, 9) end
-  spc_onset()
-  -- echo taps: spacing = delay_time, height decaying by the ACTUAL feedback
-  -- coefficient (the knob is curved through ctx.delay_fb_curve, so the taps
-  -- match what you hear — the animation stays honest)
-  local sp = max(pget("delay_time", 0.3) * SPC_PPS, 6)
+  local live = emix > 0.005
+  local mem = C.throw_mem or {}
+  local sync = floor(pget("delay_sync", 1) + 0.5)
+  local time = pget("delay_time", 0.3)
+  U.title()
+  U.t_chip(sync > 1 and params:string("delay_sync") or U.ms(time), live)
+  if mem.INF then U.t_word("INF", U.HAND) end
+  if mem.KILL then U.t_word("KILL", U.HAND) end
+  if pget("dly_rev", 0) > 0.005 then U.t_word(">REV") end
+  U.chain("D")
+  -- the base line, a tick at each second
+  U.hl(S.X0, 124, S.BASE, live and U.RAIL or U.HAIR)
+  for k = 1, 2 do U.R(S.X0 + k * S.PPS, S.BASE + 1, 1, 2, U.RAIL) end
+  U.sends_row(S.DLY, cur_track(), track_sounds, live)
+  if not live then                      -- wet 0: a stub of an onset, dim
+    U.R(S.X0, S.BASE - 4, 2, 4, U.RAIL)
+    return
+  end
+  local fed = S.fed(S.DLY)
+  -- the onset and the echo taps: spaced by the time, falling by the ACTUAL
+  -- feedback coefficient (the knob is curved through ctx.delay_fb_curve, so
+  -- the taps match what you hear)
+  U.R(S.X0, S.BASE - 20, 2, 20, fed and U.HAND or U.LAB)
+  local sp = max(time * S.PPS, 6)
   local fbk = pget("delay_fb", 0.3)
   local fb = max(C.delay_fb_curve and C.delay_fb_curve(fbk) or fbk, 0.05)
-  local h = 30 * (0.4 + emix * 0.6)
-  local x = SPC_X0 + sp
+  local h = 20 * (0.4 + emix * 0.6)
+  -- the light walks the echoes at the delay's own time while it is fed
+  local lit = fed and (floor(frame / max(1, time * FPS)) % 8) + 1 or 0
+  local x, k = S.X0 + sp, 1
   while x <= 124 and h >= 1.5 do
-    screen.level(max(4, floor(4 + (h / 30) * 10)))
-    screen.rect(floor(x), SPC_BASE - h, 2, h)
-    screen.fill()
+    local l = not fed and U.LAB or (k == lit and U.HAND or U.VAL)
+    local hh = floor(h + 0.5)
+    U.R(floor(x), S.BASE - hh, 2, hh, l)
     h = h * fb
     x = x + sp
+    k = k + 1
   end
+  if S.no_send(S.DLY) then U.invite(S.HINT) end
 end
 
--- REVERB: FOUR SQUARES (doc/space-plan.md, 12.2). The room spreads a sound in
--- four steps, and each step turns every echo into eight. So the page draws
--- four squares around one point, each denser than the one inside it.
---   SIZE   is the size of the squares
---   DECAY  is how long a square glows after the sound reached it
---   DAMP   is the weight of the lines: a dark room draws them double
---   the four tracks stand at the four corners, and a line from a corner to
---   the squares is that track's send, as bright as it is open
--- A pulse leaves the centre only while a track that sends is sounding: the
--- picture moves when sound goes in, and rests when none does.
-local RV_GAP = { 4, 3, 2, 1 }                  -- a dot every so many pixels, ring 1 to 4
-local RV_CX, RV_CY = 64, 31
-local RV_TX = { 5, 119, 5, 119 }               -- the tracks' corners
-local RV_TY = { 13, 13, 45, 45 }
-local RV_SEND = { "fx_rev", "t2_fx_rev", "t3_fx_rev", "t4_fx_rev" }
-local RV_NAME = { "1", "2", "3", "4" }
-local RV_PERIOD = 14                           -- frames from one pulse to the next
+-- REVERB: FOUR ROOMS as wide as the screen (the four squares of the 18th
+-- change, doc/space-plan.md 12.2, on the screen's shape). The room spreads a
+-- sound in four steps, and each step turns every echo into eight: each room
+-- is denser than the one inside it.
+--   SIZE   is the size of the rooms
+--   DECAY  is how long a room glows after the pulse reached it
+--   DAMP   is a second dim line on the outer two
+-- The inner room is the brightest: a ring's top level falls by 2 for each
+-- step out. A pulse leaves the middle only while a track that sends is
+-- sounding. The shimmer is motes that climb through the room.
 local function body_REVERB(frame)
+  local S = M.SP
   local vmix = pget("rev_mix", 0)
   local live = vmix > 0.005
+  local mem = C.throw_mem or {}
+  local decay = pget("rev_decay", 2)
+  local shim = pget("shimmer", 0)
+  U.title()
+  U.t_chip(U.secs(decay), live)
+  if mem.WASH then U.t_word("WASH", U.HAND) end
+  if mem.BLOOM then U.t_word("BLOOM", U.HAND)
+  elseif shim > 0.01 then U.t_word("SHIM") end
+  U.chain("R")
+  U.sends_row(S.REV, cur_track(), track_sounds, live)
   local size = clamp((pget("rev_size", 1) - 0.5) / 4.5, 0, 1)
-  local r1 = 4 + size                            -- the squares: 4, 8, 12, 16 up to 5, 10, 15, 20
+  local hw4, hh4 = 34 + floor(size * 28 + 0.5), 6 + floor(size * 5 + 0.5)
   local damp = pget("rev_damp", 0.3)
-  local tau = max(pget("rev_decay", 2), 0.1) * FPS / 6.9     -- frames for one e-fold
-  -- who feeds the room
-  local feeding = false
-  for n = 1, 4 do
-    local v = pget(RV_SEND[n], 0)
-    local on = live and v > 0.01 and track_sounds(n)
-    if on then feeding = true end
-    ptext(RV_NAME[n], RV_TX[n], RV_TY[n], 1, on and 12 or 3)
-    if live and v > 0.01 then
-      local r4 = floor(r1 * 4 + 0.5)
-      local sx = RV_TX[n] < 64 and 1 or -1
-      local sy = RV_TY[n] < 30 and 1 or -1
-      screen.level(on and floor(3 + 9 * clamp(v, 0, 1)) or 2)
-      screen.move(RV_TX[n] + (sx > 0 and 6 or -2), RV_TY[n] + (sy > 0 and 6 or -2))
-      screen.line(RV_CX - sx * r4, RV_CY - sy * r4)
-      screen.stroke()
-    end
-  end
-  -- the four squares
-  local p = frame % RV_PERIOD
+  local tau = max(decay, 0.1) * FPS / 6.9     -- frames for one e-fold
+  local fed = live and S.fed(S.REV)
+  local p = frame % S.PERIOD
   for k = 1, 4 do
-    local r = floor(r1 * k + 0.5)
-    local lv = live and 3 or 1
-    if feeding then
-      local age = (p - 2 * k) % RV_PERIOD          -- frames since the pulse reached this square
-      lv = floor(3 + 12 * (0.25 + 0.75 * vmix) * exp(-age / tau) + 0.5)
+    local hw, hh = floor(hw4 * k / 4 + 0.5), max(1, floor(hh4 * k / 4 + 0.5))
+    local top = U.HAND - 2 * (k - 1)
+    local lv = live and U.LAB - (k > 2 and 1 or 0) or U.HAIR
+    if fed then
+      local age = (p - 2 * k) % S.PERIOD          -- frames since the pulse reached this room
+      lv = max(U.RAIL, floor(U.RAIL + (top - U.RAIL) * (0.25 + 0.75 * vmix) * exp(-age / tau) + 0.5))
     end
-    screen.level(clamp(lv, 1, 15))
-    local gap = RV_GAP[k]
-    for d = -r, r - 1, gap do
-      screen.rect(RV_CX + d, RV_CY - r, 1, 1)       -- top, left to right
-      screen.rect(RV_CX + r, RV_CY + d, 1, 1)       -- right, down
-      screen.rect(RV_CX - d, RV_CY + r, 1, 1)       -- bottom, right to left
-      screen.rect(RV_CX - r, RV_CY - d, 1, 1)       -- left, up
+    local gap = S.GAP[k]
+    screen.level(lv)
+    for d = -hw, hw - 1, gap do
+      screen.rect(64 + d, 33 - hh, 1, 1)
+      screen.rect(64 - d, 33 + hh, 1, 1)
     end
-    if damp > 0.5 and r > 2 then                    -- a dark room: the lines are double
-      for d = -r + 1, r - 2, gap do
-        screen.rect(RV_CX + d, RV_CY - r + 1, 1, 1)
-        screen.rect(RV_CX + r - 1, RV_CY + d, 1, 1)
-        screen.rect(RV_CX - d, RV_CY + r - 1, 1, 1)
-        screen.rect(RV_CX - r + 1, RV_CY - d, 1, 1)
+    for d = -hh, hh - 1, gap do
+      screen.rect(64 + hw, 33 + d, 1, 1)
+      screen.rect(64 - hw, 33 - d, 1, 1)
+    end
+    screen.fill()
+    if damp > 0.5 and k > 2 and live then    -- a dark room: a second dim line
+      screen.level(U.RAIL)
+      for d = -hw + 2, hw - 3, gap + 1 do
+        screen.rect(64 + d, 33 - hh + 1, 1, 1)
+        screen.rect(64 - d, 33 + hh - 1, 1, 1)
       end
+      screen.fill()
     end
-    screen.fill()
-  end
-  if live and no_send(RV_SEND) then
-    screen.level(0)
-    screen.rect(24, 11, 80, 7)
-    screen.fill()
-    ptext_c(SPC_HINT, 64, 12, 1, 9)
   end
   -- the point the sound enters at
-  screen.level(feeding and 15 or (live and 5 or 2))
-  screen.rect(RV_CX - 1, RV_CY - 1, 2, 2)
-  screen.fill()
-  -- shimmer: motes that climb off the outer square
-  local shim = pget("shimmer", 0)
+  U.R(63, 32, 2, 2, fed and U.HAND or (live and U.LAB or U.RAIL))
+  -- the shimmer: motes that climb through the room
   if live and shim > 0.01 then
-    local r4 = floor(r1 * 4 + 0.5)
     local spd = 0.4 + value_norm("shimmer_pitch", pget("shimmer_pitch", 12)) * 1.4
-    screen.level(7)
+    screen.level(fed and U.VAL or U.LAB)
     for i = 1, 3 + floor(shim * 9) do
-      local mx = RV_CX - r4 + hash(i, 3, 0) * 2 * r4
-      local ph = (frame * spd + hash(i, 5, 0) * 100) % 8
-      screen.rect(mx, RV_CY - r4 - 2 - ph, 1, 1)
+      local mx = 64 - hw4 + floor(hash(i, 3, 0) * 2 * hw4)
+      local ph = fed and floor((frame * spd + hash(i, 5, 0) * 100) % (2 * hh4)) or floor(hash(i, 5, 0) * 2 * hh4)
+      screen.rect(mx, 33 + hh4 - ph, 1, 1)
     end
     screen.fill()
   end
+  if live and S.no_send(S.REV) then U.invite(S.HINT) end
 end
 
 -- ============================================================================

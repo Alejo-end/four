@@ -78,7 +78,9 @@ day. The device runs 199 since 2026-11-21.
   one synth for each effect slot that is on.
 - SPACE is two sends. Each track's `fx_dly` and `fx_rev` start at 0. The returns are
   added to the dry sum, which never ducks. `dly_rev` sends the echoes into the reverb.
-  When the effect is up and nothing feeds it, DELAY and REVERB say `NO SEND - TRACKS K1`.
+  When the effect is up and nothing feeds it, DELAY and REVERB say `NO SEND - K1+E1 THEN E2`
+  (the mix pop's E2 is the send there). Their floor is THE SENDS ROW, and REVERB draws four
+  rooms as wide as the screen (the ninety-ninth change).
   The presets in `data/` say `fx_dly = 1` and so on for the tracks that sent before.
 - A track leaves its filter at the level of its take (`dfmTrim`). The output is 7 dB
   quieter than before the tenth change, so drive and RESON bite later on the knob.
@@ -227,6 +229,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 96th: VOICE on the window with each voice's picture, the cross, THE PICKER on K3 held (VOICE, TRACKS) (Lua, test tools) | no | nothing to hear |
 | 97th: THE FOLD: LIVE is GRAIN with the source LIVE (`grain_src` and twins, the picker's E2, K2 LOCK, E2 SIZE E3 POS) (Lua, test tools) | no | nothing to hear |
 | 98th: FILTER and EFFECT: the chain, OPEN's ghost, the still spectrum, the wire through two slots, the picker on both (E2 the slot) (Lua, test tools) | no | nothing to hear |
+| 99th: DELAY and REVERB: the time and decay chips, the walking light, four wide rooms, the sends row (Lua, test tools) | no | nothing to hear. The user to look at `reverb.png` (the rooms) |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody

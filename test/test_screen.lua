@@ -1178,4 +1178,77 @@ do
   params:set("mode", 5); params:set("resonance", 0); params:set("cutoff", 20000)
 end
 
+-- ============================================================================
+-- D · DELAY and REVERB (the ninety-ninth change)
+-- ============================================================================
+do
+  local U = CTX.ui
+  local Mf = CTX.font
+  local function white(y0, y1)
+    for y = y0, y1 do for x = 0, 127 do if px(x, y) == 15 then return true end end end
+    return false
+  end
+  params:set("track_sel", 1); params:set("mode", 5)
+  params:set("fx_dly", 0); params:set("delay_mix", 0)
+  T.goto_page("DELAY"); CTX.page_flash = nil
+  _h.run_ticks(20); redraw()
+  ok(not white(10, 54), "DELAY at wet 0 has nothing white: a dim tag, a stub")
+  params:set("delay_mix", 0.5); redraw()
+  ok(px(2, 11) == 15, "DELAY up: its time is a white chip")
+  local inv = false
+  for x = 20, 108 do if px(x, 31) == U.VAL then inv = true end end
+  ok(inv, "...and with no send the stage says how to feed it")
+  -- the chain: D underlined; the sends row: a bar as wide as the send
+  ok(px(U.CH_X[4], 19) == U.LAB, "DELAY: D is underlined in the chain, at LAB while no send feeds it")
+  params:set("fx_dly", 0.5); redraw()
+  ok(px(U.CH_X[4], 19) == 15, "...and at HAND once the track sends")
+  local bx = U.SEND_X[1]
+  local w = 0
+  for x = bx, bx + 22 do if px(x, 50) >= U.LAB then w = w + 1 end end
+  ok(w == 10, "the sends row: track 1's bar is as wide as its send (" .. w .. " of 20)")
+  params:set("fx_dly", 1); redraw()
+  w = 0
+  for x = bx, bx + 22 do if px(x, 50) >= U.LAB then w = w + 1 end end
+  ok(w == 20, "...and full at 1 (" .. w .. ")")
+  -- the light walks the echoes while a track that sends is sounding
+  local function taps()
+    local t = {}
+    for x = 4, 124 do t[#t + 1] = px(x, 40) end
+    return table.concat(t, ",")
+  end
+  _h.run_ticks(1); redraw(); local a = taps()
+  local moved = false
+  for _ = 1, 12 do _h.run_ticks(1); redraw(); if taps() ~= a then moved = true end end
+  ok(moved, "the light walks the echoes while the track sounds")
+  params:set("mode", 1); _h.run_ticks(1); redraw(); a = taps()
+  moved = false
+  for _ = 1, 12 do _h.run_ticks(1); redraw(); if taps() ~= a then moved = true end end
+  ok(not moved, "...and the echoes rest when no sound goes in")
+  params:set("mode", 5)
+  -- every chip of the time fits the title row
+  for k = 1, 7 do
+    params:set("delay_sync", k)
+    local str = k > 1 and params:string("delay_sync") or U.ms(2)
+    ok(Mf.text_w(str, 1) + 5 < 90, "the delay's chip " .. str .. " fits before the chain")
+  end
+  params:set("delay_sync", 1)
+  -- REVERB: four rooms, the decay as the chip, the sends row
+  params:set("fx_rev", 0); params:set("rev_mix", 0)
+  T.goto_page("REVERB"); CTX.page_flash = nil; redraw()
+  ok(not white(10, 54), "REVERB at wet 0 has nothing white")
+  params:set("rev_mix", 0.5); params:set("fx_rev", 1); redraw()
+  ok(px(2, 11) == 15 and px(U.CH_X[5], 19) == 15, "REVERB up: the decay's chip is white, R underlined")
+  local function room_w()
+    local x0, x1 = 999, -1
+    for x = 0, 127 do for y = 22, 45 do if px(x, y) > 0 then x0 = math.min(x0, x); x1 = math.max(x1, x) end end end
+    return x1 - x0
+  end
+  params:set("rev_size", 0.5); redraw(); local small = room_w()
+  params:set("rev_size", 5); redraw(); local big = room_w()
+  ok(big > small + 30, "SIZE is the size of the rooms (" .. small .. " to " .. big .. " px)")
+  ok(big > 100, "...as wide as the screen at the top")
+  params:set("rev_size", 1)
+  params:set("fx_dly", 0); params:set("delay_mix", 0); params:set("fx_rev", 0); params:set("rev_mix", 0)
+end
+
 T.report("screen harness OK")

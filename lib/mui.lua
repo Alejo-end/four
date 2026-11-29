@@ -271,8 +271,10 @@ function M.chain(here)
   for i = 1, 5 do
     local k, x = CH_K[i], CH_X[i]
     if k == here then
-      ptext(k, x, 13, 1, HAND)
-      R(x, 19, k == "1" and 3 or 4, 1, HAND)
+      -- (at HAND while it works: a page that does nothing has no white)
+      local l = on[k] and HAND or LAB
+      ptext(k, x, 13, 1, l)
+      R(x, 19, k == "1" and 3 or 4, 1, l)
     else
       ptext(k, x, 13, 1, on[k] and VAL or RAIL)
     end

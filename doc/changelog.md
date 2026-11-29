@@ -6040,3 +6040,31 @@ The eighth step of doc/ui-design.md (3.5), with the review's finding 8.
   its word, the spectrum that stands still. test_control: the picker on both pages and
   the track steps on FILTER by K1+E1. The render suite has both pickers.
 - Not on the norns. Nothing to hear.
+
+four, ninety-ninth change: **DELAY and REVERB (Lua, test tools, documents)**. 2026-11-29.
+The ninth step of doc/ui-design.md (3.5). The mix pop's E2 as the send on these two pages
+came with the ninety-fourth change.
+- DELAY's title row: its time as a chip (`300MS` from the kit's table, or the division on
+  the clock, `1/8.`), white while the WET is up and a dim tag at 0. `INF` and `KILL` at
+  HAND while their throw holds (`ctx.throw_mem`), `>REV` while the echoes go into the
+  reverb, and THE CHAIN with D underlined.
+- The echoes keep their law (the onset, the taps spaced by the time and falling by the
+  real feedback) on the stage, over a base line with a tick at each second. The light
+  walks the echoes at the delay's own time while a track that sends is sounding; with no
+  sound going in the taps rest at LAB.
+- REVERB's title row: its decay as a chip, `WASH`, `BLOOM` or `SHIM`, the chain with R. The
+  four squares of the 18th change are four rooms as wide as the screen. Their laws stay:
+  each denser than the one inside it, SIZE their size, DECAY how long each glows after the
+  pulse reached it, a pulse only while a track that sends is sounding. The inner room is
+  the brightest (a room's top level falls by 2 for each step out). DAMP is a second dim
+  line on the outer two. The shimmer's motes climb through the room. The tracks left the
+  corners.
+- The floor of both is THE SENDS ROW: each track's number and a 20 px bar of its send,
+  bright while that track sounds, a line under the focus. With nothing sent the stage
+  says `NO SEND - K1+E1 THEN E2` (the review's finding 10).
+- THE CHAIN draws the page's own stage at HAND only while it works, at LAB while not: a
+  page that does nothing has no white.
+- test_screen has a section D: nothing white at wet 0, the chip, the invitation, the chain
+  at LAB and at HAND, a send bar's width, the walking light and its rest, every time chip
+  fits, REVERB's chip and the rooms' size.
+- Not on the norns. Nothing to hear. The user has not seen the wide rooms (`reverb.png`).
