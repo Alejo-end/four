@@ -238,10 +238,12 @@ cell on SCENE puts every knob back. Leaving TRACKS forgets the pick. In PARAMS >
 The sixth type is ECHO, a delay of the track's own. On every type, E2 is the amount and E3
 the rate. Hold K1 to turn the same two knobs of the second slot.
 
-EFFECT draws one wire through the two slots: slot 1 on the left, slot 2 on the right, a
-slot that is off lets it through flat. The top row names them in series (`CHORUS > ECHO`):
-the slot your knobs turn is the white box. The bars under each slot are its amount and
-rate.
+EFFECT has two halves, slot 1 on the left and slot 2 on the right, each named above it:
+the slot your knobs turn is the white box. Each half is the track's sound of the last
+second and a half, as bars, and its type acting on it: the bright part is what the slot
+adds, the dim ghost what it takes away. The right half takes the left half's result (the
+slots are in series). A slot that is off lets the sound through dim, and a silent track is
+flat. The bars under each half are its amount and rate.
 
 K3 steps the type. Hold K3 for the picker, as on VOICE. On FILTER it picks LP, HP or BP.
 On EFFECT, E2 picks the slot and E3 its type, so the second slot's type has a key: let go

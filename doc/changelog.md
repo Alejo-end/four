@@ -6471,3 +6471,24 @@ Lua only.
   knob, K1 puts them back, the release keeps them, none on PV), REC on an empty VOICE,
   LOCK on track 2. The render suite has `00_PICK_VOICE_ROWS`.
 - Not on the norns. Not heard.
+
+## The 115th change: EFFECT in two halves (2026-11-29)
+
+EFFECT (base_06_EFFECT_* in the review) drew a cartoon sine over 45% of the screen and a
+flat line after it, slot 2 at HAIR was invisible, and OFF over OFF was an empty screen.
+Lua only.
+- TWO HALVES, one for each slot (x 2 to 59 and 68 to 125), each named in the title row
+  above it: the slot in the hand is the chip, the other a tag, an off slot a dim tag. The
+  chain is not drawn here: the page's two halves are its two middle stages.
+- EACH HALF IS THE TRACK'S RECENT SOUND: the take behind the read head, about 1.5 s, as a
+  bar every 2 px (`M.FX.listen`), and the type acting on it (`M.FX.act`): CHORUS a copy
+  that drifts later, FLANGE notches that sweep, WOBBLE time that bends, RESON hits that
+  ring on, RING beats, ECHO repeats as far apart as the time. What passes is at VAL, what
+  the slot adds at HAND, what it takes away a RAIL ghost (`M.FX.bars`, three fills). The
+  right half takes the left half's result: the slots are in series, and a `>` stands
+  between them. A slot that is off lets the sound through at RAIL; a silent track is
+  flat and still.
+- test_screen: both off pass the sound dim, each type lights slot 1's half and the
+  moving ones move on material that varies, slot 2 off stays dim, slot 2's type stands
+  above its half.
+- Not on the norns. Nothing to hear.

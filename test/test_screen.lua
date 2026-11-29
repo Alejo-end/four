@@ -443,20 +443,32 @@ do
   end
   T.goto_page("EFFECT"); CTX.page_flash = nil
   params:set("track_sel", 1); params:set("mode", 5); params:set("effect", 1); params:set("effect2", 1)
+  -- (the 115th change) each half is the track's recent sound: the head in
+  -- the take's material, which varies (a steady tone through CHORUS or
+  -- WOBBLE looks the same frame to frame, as it sounds)
+  local strip = Mp.track_wave(1)
+  local kept = {}
+  for i = 40, 130 do kept[i] = strip[i]; strip[i] = 0.1 + 0.4 * ((i * 7) % 11) / 11 end
+  _h.push("play_phase", 0.09)
   _h.run_ticks(30); redraw()
-  local lit, maxl, rows = body()
-  ok(rows == 1 and maxl <= U.LAB, "EFFECT, both slots off: one flat line (" .. rows .. " rows, level " .. maxl .. ")")
+  local lit, maxl, rows = body(2, 59)
+  local _, maxl2 = body(68, 125)
+  maxl = math.max(maxl, maxl2)
+  ok(rows >= 4 and maxl <= U.RAIL, "EFFECT, both slots off: the sound goes through, dim (" .. rows .. " rows, level " .. maxl .. ")")
   for fx = 2, 7 do
     params:set("effect", fx); params:set("effect_amt", 0.7)
+    _h.push("play_phase", 0.09)
     _h.run_ticks(3); redraw()
     lit, maxl, rows = body(2, 59)
     local a = snap(2, 59)
+    _h.push("play_phase", 0.095)
     _h.run_ticks(2); redraw()
-    ok(rows >= 4 and maxl >= U.VAL, params:string("effect") .. " bends slot 1's wire brightly (" .. rows .. " rows, level " .. maxl .. ")")
-    if fx ~= 7 then ok(snap(2, 59) ~= a, "...and it moves between two frames") end
-    local _, _, r2 = body(68, 125)
-    ok(r2 == 1, "...while slot 2, off, lets the wire through flat")
+    ok(rows >= 4 and maxl >= U.VAL, params:string("effect") .. " acts on slot 1's half, bright (" .. rows .. " rows, level " .. maxl .. ")")
+    if fx ~= 7 and fx ~= 5 then ok(snap(2, 59) ~= a, "...and it moves between two frames") end
+    local _, m2 = body(68, 125)
+    ok(m2 <= U.RAIL, "...while slot 2, off, lets the sound through dim")
   end
+  for i = 40, 130 do strip[i] = kept[i] end
   -- the title row: slot 1 in the hand is the white chip, slot 2 a tag
   params:set("effect", 2); params:set("effect2", 7); _h.run_ticks(1); redraw()
   ok(px(2, 11) == 15, "slot 1, in the hand, is the white chip")
@@ -1236,11 +1248,10 @@ do
   e1 = 0
   for y = 13, 17 do for x = U.CH_X[2], U.CH_X[2] + 3 do e1 = math.max(e1, px(x, y)) end end
   ok(e1 == U.VAL, "...and on, at VAL")
+  -- (the 115th change) EFFECT has no chain: its two halves are its two
+  -- stages, each labelled in the title row above it
   T.goto_page("EFFECT"); CTX.page_flash = nil; redraw()
-  ok(px(U.CH_X[2], 19) == 15, "EFFECT: slot 1 is underlined in the chain")
-  local f = 0
-  for y = 13, 17 do for x = fx, fx + 3 do f = math.max(f, px(x, y)) end end
-  ok(f == U.VAL, "...and the filter, carved, is lit")
+  ok(px(Mp.FX.X0[2], 11) > 0 and px(Mp.FX.X0[2], 19) > 0, "EFFECT: slot 2's type stands above its half")
   params:set("effect", 1)
   -- OPEN keeps the carved curve as a ghost until the second tap
   T.goto_page("FILTER"); CTX.page_flash = nil
