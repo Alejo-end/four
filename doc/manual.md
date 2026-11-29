@@ -261,7 +261,9 @@ The box at the top left of DELAY is its time (`300MS`, or the division on the cl
 of REVERB its decay. Both are dim while the effect's WET is 0. The bottom row of both pages
 is the sends: each track's number and a bar as long as its send, bright while that track
 sounds and feeds the effect. To send the track in the focus, hold K1, turn E1 one click and
-turn E2: there E2 is the send into the page's effect. With nothing sent, the page says
+turn E2: there E2 is the send into the page's effect. On a fresh set no track sends, so
+the first turn of WET up from 0 also sends the track in the focus at half, and the page
+says `T1 SENDS 50%`. With nothing sent and WET up, the page says
 `NO SEND - K1+E1 THEN E2`. With the plugin, the reverb is `FourRoom`, a room of our own, and the delay
 is `FourBBD`, a model of a bucket brigade chip: a long time is dark.
 

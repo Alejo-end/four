@@ -2030,11 +2030,19 @@ local function body_DELAY(frame)
   if pget("dly_rev", 0) > 0.005 then U.t_word(">REV") end
   U.chain("D")
   -- the base line, a tick at each second
-  U.hl(S.X0, 124, S.BASE, live and U.RAIL or U.HAIR)
-  for k = 1, 2 do U.R(S.X0 + k * S.PPS, S.BASE + 1, 1, 2, U.RAIL) end
+  local nosend = live and S.no_send(S.DLY)
+  U.hl(S.X0, 124, S.BASE, (live and not nosend) and U.RAIL or U.HAIR)
+  for k = 1, 2 do U.R(S.X0 + k * S.PPS, S.BASE + 1, 1, 2, nosend and U.HAIR or U.RAIL) end
   U.sends_row(S.DLY, cur_track(), track_sounds, live)
   if not live then                      -- wet 0: a stub of an onset, dim
     U.R(S.X0, S.BASE - 4, 2, 4, U.RAIL)
+    return
+  end
+  -- up with nothing sent into it: no echoes to draw, the invitation on a
+  -- hair line (the 112th change; the bars cut through the words)
+  if nosend then
+    U.hl(S.X0, 124, 33, U.HAIR)
+    U.invite(S.HINT)
     return
   end
   local fed = S.fed(S.DLY)
@@ -2057,7 +2065,6 @@ local function body_DELAY(frame)
     x = x + sp
     k = k + 1
   end
-  if S.no_send(S.DLY) then U.invite(S.HINT) end
 end
 
 -- REVERB: FOUR ROOMS as wide as the screen (the four squares of the 18th
@@ -2089,11 +2096,14 @@ local function body_REVERB(frame)
   local damp = pget("rev_damp", 0.3)
   local tau = max(decay, 0.1) * FPS / 6.9     -- frames for one e-fold
   local fed = live and S.fed(S.REV)
+  -- up with nothing sent into it: the rooms at HAIR behind the invitation
+  -- (the 112th change)
+  local nosend = live and S.no_send(S.REV)
   local p = frame % S.PERIOD
   for k = 1, 4 do
     local hw, hh = floor(hw4 * k / 4 + 0.5), max(1, floor(hh4 * k / 4 + 0.5))
     local top = U.HAND - 2 * (k - 1)
-    local lv = live and U.LAB - (k > 2 and 1 or 0) or U.HAIR
+    local lv = (live and not nosend) and U.LAB - (k > 2 and 1 or 0) or U.HAIR
     if fed then
       local age = (p - 2 * k) % S.PERIOD          -- frames since the pulse reached this room
       lv = max(U.RAIL, floor(U.RAIL + (top - U.RAIL) * (0.25 + 0.75 * vmix) * exp(-age / tau) + 0.5))
@@ -2109,7 +2119,7 @@ local function body_REVERB(frame)
       screen.rect(64 - hw, 33 - d, 1, 1)
     end
     screen.fill()
-    if damp > 0.5 and k > 2 and live then    -- a dark room: a second dim line
+    if damp > 0.5 and k > 2 and live and not nosend then    -- a dark room: a second dim line
       screen.level(U.RAIL)
       for d = -hw + 2, hw - 3, gap + 1 do
         screen.rect(64 + d, 33 - hh + 1, 1, 1)
@@ -2121,7 +2131,7 @@ local function body_REVERB(frame)
   -- the point the sound enters at
   U.R(63, 32, 2, 2, fed and U.HAND or (live and U.LAB or U.RAIL))
   -- the shimmer: motes that climb through the room
-  if live and shim > 0.01 then
+  if live and not nosend and shim > 0.01 then
     local spd = 0.4 + value_norm("shimmer_pitch", pget("shimmer_pitch", 12)) * 1.4
     screen.level(fed and U.VAL or U.LAB)
     for i = 1, 3 + floor(shim * 9) do
@@ -2131,7 +2141,7 @@ local function body_REVERB(frame)
     end
     screen.fill()
   end
-  if live and S.no_send(S.REV) then U.invite(S.HINT) end
+  if nosend then U.invite(S.HINT) end
 end
 
 -- ============================================================================

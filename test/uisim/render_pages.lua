@@ -404,6 +404,15 @@ else
   run_ticks(5)
   redraw()
   export(pfx("DELAY", "_DRY"))
+  -- THE FIRST SEND (the 112th change): E2 from 0 with no send gives the
+  -- focus one, and the say reads T1 SENDS 50%
+  local fs = params:get("fx_dly")
+  for _, id in ipairs({ "fx_dly", "t2_fx_dly", "t3_fx_dly", "t4_fx_dly" }) do params:set(id, 0) end
+  enc(2, 1)
+  run_ticks(2)
+  redraw()
+  export(pfx("DELAY", "_FIRST_SEND"))
+  params:set("fx_dly", fs)
   params:set("delay_mix", 0.35)
   -- REVERB truth shots: WASH swells the tail; shimmer motes drift over it
   goto_page("REVERB")

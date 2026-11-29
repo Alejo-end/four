@@ -6403,3 +6403,19 @@ evidence; doc/ui-design.md is the language). Lua only.
   row's dB in the pop, the chain at LAB. The render suite has `00_FLAGS` and
   `00_FLAGS_LIST`.
 - Not on the norns. Nothing to hear.
+
+## The 112th change: the first send (2026-11-29)
+
+A fresh set has every send at 0, so DELAY and REVERB opened on `NO SEND` and WET did
+nothing. Lua only.
+- THE FIRST SEND: E2 on DELAY or REVERB raising WET from 0 while no track sends into that
+  effect sets the focused track's send to half and says `T1 SENDS 50%`
+  (`ctx.first_send`, `ctx.FIRST_SEND`, `ctx.FIRST_SAY`). Only the hand on the page: a
+  PSET, a scene, a motion lane or MIDI that moves WET leaves the sends as they are, and so
+  does a turn while any track already sends.
+- With WET up and still no send, DELAY draws no echoes and REVERB its rooms at HAIR: the
+  invitation sits on a hair line in its box, and nothing cuts through its words.
+- test_control: the first send on both pages, the focus, the say, the cases that leave it
+  alone; the page sweep puts track 1's sends back. The render suite has
+  `DELAY_FIRST_SEND`.
+- Not on the norns. Not heard.

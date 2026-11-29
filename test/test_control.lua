@@ -190,6 +190,9 @@ do
       params:set("track_sel", 1)
     end
   end
+  -- (the 112th change: DELAY's and REVERB's first WET gave track 1 a send;
+  -- the rest of the file expects the sends at their default)
+  params:set("fx_dly", 0); params:set("fx_rev", 0)
 end
 
 -- ============================================================================
@@ -5958,6 +5961,49 @@ do
   ok(L.TARGETS[31] == "clouds_fb", "a modulator can move the feedback (appended)")
   params:set("mode", 5); params:set("pv_freeze", 0)
   CTX.tempo = real_tempo
+  T.goto_page("TAKE")
+end
+
+-- ============================================================================
+-- THE FIRST SEND (the 112th change): E2 raising WET from 0 with no send
+-- gives the focused track a send of half, and says so
+-- ============================================================================
+do
+  local DLY = { "fx_dly", "t2_fx_dly", "t3_fx_dly", "t4_fx_dly" }
+  local REV = { "fx_rev", "t2_fx_rev", "t3_fx_rev", "t4_fx_rev" }
+  local keep = {}
+  for _, id in ipairs(DLY) do keep[id] = params:get(id); params:set(id, 0) end
+  for _, id in ipairs(REV) do keep[id] = params:get(id); params:set(id, 0) end
+  local dm, rm = params:get("delay_mix"), params:get("rev_mix")
+  params:set("delay_mix", 0); params:set("rev_mix", 0)
+  params:set("track_sel", 3)
+  T.goto_page("DELAY")
+  enc(2, 1)
+  ok(params:get("t3_fx_dly") == 0.5 and params:get("delay_mix") > 0,
+    "DELAY: the first WET with no send sends the focus (track 3) at half")
+  ok(CTX.say_text == "T3 SENDS 50%", "...and says T3 SENDS 50% (" .. tostring(CTX.say_text) .. ")")
+  ok(params:get("fx_dly") == 0 and params:get("t2_fx_dly") == 0, "...and no other track")
+  -- a send that is there already is left alone
+  params:set("delay_mix", 0); params:set("t3_fx_dly", 0); params:set("t2_fx_dly", 0.2)
+  enc(2, 1)
+  ok(params:get("t3_fx_dly") == 0 and params:get("t2_fx_dly") == 0.2,
+    "...not while another track sends")
+  -- WET moved by a set (a PSET, a scene, MIDI) does not
+  params:set("t2_fx_dly", 0); params:set("delay_mix", 0)
+  params:set("delay_mix", 0.5)
+  ok(params:get("t3_fx_dly") == 0, "...and not when WET is set by anything but the hand")
+  -- E2 down from 0 does nothing
+  params:set("delay_mix", 0)
+  enc(2, -1)
+  ok(params:get("t3_fx_dly") == 0, "...and not on a turn down")
+  T.goto_page("REVERB")
+  params:set("track_sel", 1)
+  enc(2, 1)
+  ok(params:get("fx_rev") == 0.5 and CTX.say_text == "T1 SENDS 50%",
+    "REVERB: the same, into the reverb")
+  for id, v in pairs(keep) do params:set(id, v) end
+  params:set("delay_mix", dm); params:set("rev_mix", rm)
+  params:set("track_sel", 1)
   T.goto_page("TAKE")
 end
 

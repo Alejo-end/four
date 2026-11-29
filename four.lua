@@ -1024,6 +1024,23 @@ local function route_idx()
 end
 local function route_cur() return ROUTES[route_idx()] end
 ctx.route_cur = route_cur
+-- THE FIRST SEND (the 112th change): every send starts at 0, so on a fresh
+-- set WET did nothing. E2 raising the delay's or the reverb's WET from 0 while
+-- no track sends into it sets the focused track's send to half and says so.
+-- The hand on the page only: a PSET, a scene or MIDI moves WET as it is.
+ctx.FIRST_SEND = { delay_mix = "fx_dly", rev_mix = "fx_rev" }
+ctx.FIRST_SAY = {}
+for n = 1, NTRACKS do ctx.FIRST_SAY[n] = "T" .. n .. " SENDS 50%" end
+function ctx.first_send(id)
+  if pget(id, 0) > 0.005 then return end
+  local base = ctx.FIRST_SEND[id]
+  for n = 1, NTRACKS do
+    if pget(tid_n(n, base), 0) > 0.005 then return end
+  end
+  params:set(tid_n(tsel(), base), 0.5)
+  ctx.say(ctx.FIRST_SAY[tsel()], "track " .. tsel() .. " sends half into the "
+    .. (base == "fx_dly" and "delay" or "reverb") .. ": no track sent into it")
+end
 -- K1+E2 on TRACKS: the next or previous destination in the focus's row
 local function route_step(d)
   local first = ROW_FIRST[tsel()]
@@ -4609,6 +4626,8 @@ function enc(n, d)
         params:set("motion_lane", nxt)
       end
     elseif id and params.lookup[id] then
+      -- the first WET on a set with no send gives the focus one (the 112th change)
+      if ctx.FIRST_SEND[id] and d > 0 then ctx.first_send(id) end
       params:delta(id, fine_delta(id, d))
       -- a modulator's target picked on MOTION: it moves the focused track's
       if LFO_TRACK[id] then params:set(LFO_TRACK[id], tsel()) end

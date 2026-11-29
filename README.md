@@ -72,8 +72,8 @@ voices and effects. Everything else works the same. To build the plugin yourself
 2. E2 and E3 move the start and the end of the loop.
 3. Turn E1 to VOICE and press K3 to step through the voices.
 4. Go on to FILTER and EFFECT and turn things up.
-5. The delay and the reverb stay silent until a track sends to them. On TRACKS, hold K1,
-   turn E2 to D or R and turn E3 up.
+5. On DELAY or REVERB, turn E2 (WET) up: the track in focus starts sending at half
+   (`T1 SENDS 50%`). Each send is on TRACKS: hold K1, turn E2 to D or R and turn E3.
 6. Hold K1 and turn E1 two clicks to pick track 2 (the first click shows the mix). Record a
    second take there.
 7. On SCENE, press K3 to capture the sound. Change things, then hold K1 and turn E3 to fade
