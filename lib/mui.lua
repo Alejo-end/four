@@ -98,6 +98,16 @@ function M.db(v)
   if k < -80 then return M.DB_OFF end
   return M.DB[min(12, k)]
 end
+-- the same number without its unit, for a column whose head says DB
+-- (the mix pop's rows: -12.5, 0.0, +6.0, -INF)
+M.DBN = {}
+for k = -80, 12 do M.DBN[k] = M.DB[k]:sub(1, -3) end
+function M.dbn(v)
+  if v <= 0 then return M.DB_OFF end
+  local k = floor(40 * math.log(v, 10) + 0.5)
+  if k < -80 then return M.DB_OFF end
+  return M.DBN[min(12, k)]
+end
 -- the pan in words a player knows
 M.PAN = {}
 for i = -100, 100 do
@@ -247,7 +257,7 @@ end
 -- ---- THE CHAIN (2.5): the focused track's path --------------------------
 -- `F 1 2 . D R` at x 97 to 125 of the title row. `here` is the stage this
 -- page edits ("F", "1", "2", "D", "R"): at HAND with a line under it. A
--- stage that sounds is at VAL, one that does not is at RAIL.
+-- stage that sounds is at VAL, one that does not is at LAB.
 -- M.chain_on[k] is what the last call drew, for the tests.
 local CH_K = { "F", "1", "2", "D", "R" }
 local CH_X = { 97, 103, 109, 116, 122 }
@@ -271,15 +281,17 @@ function M.chain(here)
   for i = 1, 5 do
     local k, x = CH_K[i], CH_X[i]
     if k == here then
-      -- (at HAND while it works: a page that does nothing has no white)
-      local l = on[k] and HAND or LAB
+      -- the stage this page edits: at HAND while it works, at VAL while it
+      -- does not (a page that does nothing has no white), always above the
+      -- others (the 111th change: on the OLED a RAIL letter did not read)
+      local l = on[k] and HAND or VAL
       ptext(k, x, 13, 1, l)
       R(x, 19, k == "1" and 3 or 4, 1, l)
     else
-      ptext(k, x, 13, 1, on[k] and VAL or RAIL)
+      ptext(k, x, 13, 1, on[k] and VAL or LAB)
     end
   end
-  R(114, 15, 1, 1, LAB)
+  R(114, 15, 1, 1, RAIL)
 end
 
 -- ---- THE SENDS ROW (2.5): the floor of the two shared effects -------------
@@ -346,11 +358,14 @@ function M.picker(list, sel, d1, d2, b1, b2, side, opts, at)
   end
 end
 
--- the invitation in the middle of a stage: one voice on every page
+-- the invitation in the middle of a stage: one voice on every page. Its box
+-- of black stands 6 px clear of the words each side and 3 px over and under
+-- them, so a stage behind it (the hair line of an empty page) stops short of
+-- the words instead of touching them.
 function M.invite(l1, l2, lvl)
   local w = text_w(l1, 1)
   if l2 then w = max(w, text_w(l2, 1)) end
-  R(64 - floor(w / 2) - 4, l2 and 26 or 29, w + 8, l2 and 15 or 9, 0)
+  R(64 - floor(w / 2) - 6, l2 and 24 or 28, w + 12, l2 and 19 or 11, 0)
   if l2 then
     ptext_c(l1, 64, 27, 1, lvl or VAL)
     ptext_c(l2, 64, 35, 1, LAB)

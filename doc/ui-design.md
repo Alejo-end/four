@@ -110,7 +110,7 @@ One idiom for one thing, on every page.
 | THE NEEDLE | a 1 px line at HAND, y 23 to 43: a head that READS | TAKE, VOICE, TAPE, PADS, MASTER |
 | THE FLAG | a 5 x 5 block on a line: a head that WRITES. A pass that runs: solid. The place of the next pass: hollow. A locked ring: hollow and dim | TAKE, VOICE on the input, TAPE |
 | THE MAP | the floor of a page that holds material. The 60 s are a HAIR rail. The recorded part is at LAB. The window or loop is 3 px high at VAL. The head is a HAND tick | TAKE, VOICE, TAPE |
-| THE CHAIN | `F 1 2 . D R` at x 97 to 125 of the title row: the focused track's path. The stage this page edits is at HAND with a line under it. A stage that sounds is at VAL, one that does not is at RAIL | FILTER, EFFECT, DELAY, REVERB |
+| THE CHAIN | `F 1 2 . D R` at x 97 to 125 of the title row: the focused track's path. The stage this page edits is at HAND with a line under it (VAL while it does not sound). A stage that sounds is at VAL, one that does not is at LAB (the 111th change: RAIL did not read on the OLED) | FILTER, EFFECT, DELAY, REVERB |
 | THE SENDS ROW | the floor of the two shared effects: for each track its number and a 20 px bar of its send. Bright while that track sounds. A line under the focused track's number | DELAY, REVERB |
 | THE LEVEL BAR | travel at RAIL, meter at VAL, knob as a tick, two dots at 0 dB | TRACKS, the mix pop, MASTER |
 | THE STEREO METER | two 2 px bars with peak pips | TAKE (while it records), MASTER |

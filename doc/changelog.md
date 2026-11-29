@@ -6376,3 +6376,30 @@ and the word is its own string in the binary (`four_grain_amp_mark`, kept with `
 shipped binaries still hold the old text until the next build on the norns, and they carry
 the word either way. doc/s4-plan.md's status said LIVE was not yet run on the norns. It now
 says what runs there and what nobody has heard yet.
+
+## The 111th change: the chrome in words (2026-11-29)
+
+The first of the polish after the review of the 110th build (its renders are the
+evidence; doc/ui-design.md is the language). Lua only.
+- THE FLAGS are words: CPU, TAPE, MOTION, FRZ, TAPE FRZ, REPEAT, SEQ, MOD. The header
+  shows at most two, writers first, and counts the rest as `+3`. A writer behind the `+N`
+  keeps its blinking dot before it, so a pass that records never hides. The 2 px stripes
+  and the codes (`LF`, `FZ`, `SQ`, `RP8`) are gone. K1 held lists every lit flag in words
+  in the title row while some hide (`REPEAT 1/16` names its division there).
+  `Mp.draw_hflag_list`, `Mp.hf_hidden`, `Mp.hf_more_x`.
+- THE CHAIN reads on the OLED: a stage that does not sound is at LAB (it was RAIL), the
+  stage the page edits at HAND (VAL while it does not sound, so a page that does nothing
+  still has no white).
+- THE INVITATION stands in a box of black 6 px clear of its words each side, so the hair
+  line of an empty page stops short of the words.
+- THE MIX POP is the mixer: each row has a short level bar and its level in dB at its end
+  (`U.dbn`, a table built once: `-12.5`, `0.0`, `-INF`), white on the focused row while E3
+  turns. The floor names the columns (`PAN` or `SEND`, `DB`), and the pan reads
+  `PAN R12` while E2 turns. The nanoKONTROL2 map already has the four levels on its
+  faders (data/nanokontrol2.pmap): unchanged.
+- COPY on TRACKS: the source's row reads `FROM` and the focus's `TO` in the strip, where
+  the cell read `C`.
+- test_screen: the flags' law (two words, the `+N`, the writer's dot, K1's list), every
+  row's dB in the pop, the chain at LAB. The render suite has `00_FLAGS` and
+  `00_FLAGS_LIST`.
+- Not on the norns. Nothing to hear.

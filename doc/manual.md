@@ -81,7 +81,7 @@ on only while you hold. A press on a key that is on turns it off.
 | E2, E3 | The two knobs of the page. The value shows while you turn. |
 | K1 | Hold for the second pair of knobs. |
 | K2, K3 | The two keys of the page. The foot of the screen names them. |
-| K1 + E1 | The mix: the first click shows the four tracks over the page, the next ones pick track 1 to 4. While K1 is down, E3 is that track's level and E2 its pan (on DELAY and REVERB, its send into that effect). Let go of K1 to close it. On TRACKS, K1 + E1 picks the track. |
+| K1 + E1 | The mix: the first click shows the four tracks over the page, the next ones pick track 1 to 4. While K1 is down, E3 is that track's level and E2 its pan (on DELAY and REVERB, its send into that effect). Each row shows its level in dB at the end of its bar, and the pan reads `PAN R12` while E2 turns. Let go of K1 to close it. On TRACKS, K1 + E1 picks the track. |
 | K1 + K2 | Stop or start everything. Every head resumes in its place. |
 | K1 + K3 | Tap: all effects off and every filter open (DRY). Tap again: the effects come back. Hold for a second: erase what the page holds. |
 
@@ -206,7 +206,8 @@ cell is drawn hollow. When you open one, the row under the header says `DELAY WE
 or `REVERB WET IS 0` for a second.
 
 Copy a track: on TRACKS, hold K1+K3 until the ring fills (its word is COPY here, not
-ERASE). The track in focus is the source: its number becomes `C`, and the page says
+ERASE). The track in focus is the source: its row reads `FROM`, the track in focus then
+reads `TO`, and the page says
 `COPY T1 - PICK, K1+K3`. Hold K1 and turn E1 to the track to copy onto, and hold K1+K3
 again. Every knob of the source that a scene holds goes onto the same knob of that track:
 the level, the pan, the voice, the grain knobs, the filter, the colour, both effect slots
@@ -432,10 +433,13 @@ The header shows what runs, from every page. It starts with the four track cells
 - A bright number is a track that sounds. A dim one is silent.
 - The track that records blinks as a box.
 
-After the title, a T or an M with a blinking dot means that the tape or the motion loop
-records. FZ and TF are the freezes, RP is a held beat repeat, SQ is the pad sequencer and LF
-is a modulator. CPU means that the load is near the limit: turn a track OFF or take an
-effect out before the sound breaks up.
+After the title come the flags, in words. TAPE or MOTION with a blinking dot means that
+the tape or the motion loop records. FRZ and TAPE FRZ are the freezes, REPEAT is a held
+beat repeat, SEQ is the pad sequencer and MOD is a modulator that moves a knob. CPU means
+that the load is near the limit: turn a track OFF or take an effect out before the sound
+breaks up. The header has room for two words. The others are counted as `+3`, with a
+blinking dot before it when one of them records. Hold K1 to read them all in the row under
+the header.
 
 ## Recording
 

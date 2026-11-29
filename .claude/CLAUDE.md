@@ -253,6 +253,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 108th: three grain randoms for GRAIN and LIVE: reverse, a pitch scale, a level random (FourGrain's eleventh input), `count: 211` (engine, plugin, Lua, test tools) | yes, 2026-11-29, `count: 211`, plugin built there: probe13 on the norns's scsynth as on the Mac. Four GRAIN at density 200: 44.2% of the thread, 45.3% with every random at 1 | no |
 | 109th: LIVE, second version: the feedback (`clouds_fb` into the ring, K1+E2 on VOICE) and the delay in beats (`live_sync`), `count: 211` (engine, Lua, test tools) | yes, 2026-11-29, `count: 211`, `fb_bus` in the engine there: probe14 on the norns's scsynth as on the Mac. The cost of an open ring with feedback is not measured yet (the tracks of the run held takes, so they entered LIVE locked) | no |
 | 110th: TAPE: the sound runs past a head that stands still, reels with a pack and turning windows, the tape's edges leave the packs (Lua) | yes, 2026-11-29, loaded | nothing to hear |
+| 111th: the chrome in words: the header's flags as words (two, then `+N`, K1 lists them), the chain at LAB, the invitation's box, the mix pop's dB and `PAN R12`, COPY's FROM and TO (Lua, test tools) | no | nothing to hear |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody

@@ -825,6 +825,26 @@ if not VARIANT then
   export(string.format("%s_00_MIX_POP_SEND", PREFIX))
   enc(2, -4); key(1, 0)
   run_ticks(2)
+  -- THE FLAGS (the 111th change): two words and +N, and K1's list
+  do
+    local real_run, real_cancel = clock.run, clock.cancel
+    clock.run = function() return {} end
+    clock.cancel = function() end
+    local ON = { "tape_rec", "motion_rec", "freeze", "tape_freeze", "step_run" }
+    for _, id in ipairs(ON) do params:set(id, 1) end
+    goto_page("TAKE")
+    run_ticks(1)
+    while script_ctx().frame % 4 >= 2 do run_ticks(1) end
+    redraw()
+    export(string.format("%s_00_FLAGS", PREFIX))
+    key(1, 1)
+    redraw()
+    export(string.format("%s_00_FLAGS_LIST", PREFIX))
+    key(1, 0)
+    for _, id in ipairs(ON) do params:set(id, 0) end
+    clock.run, clock.cancel = real_run, real_cancel
+    run_ticks(2)
+  end
   -- THE PICKER: K3 held on VOICE, the wheel turned to GRAIN
   goto_page("VOICE")
   local m0 = params:get("mode")

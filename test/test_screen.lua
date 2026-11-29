@@ -70,7 +70,7 @@ do
   T.goto_page("TAKE")
   params:set("motion_rec", 1)
   redraw()
-  ok(HF.M.x and HF.M.full, "a lone write flag draws whole (dot and letter)")
+  ok(HF.M.x and HF.M.full, "a lone write flag draws whole (dot and word)")
   params:set("motion_rec", 0)
 
   -- all of them at once, on the longest title, in the blink's lit phase
@@ -89,30 +89,45 @@ do
   _h.run_ticks(1)
   while CTX.frame % 4 >= 2 do _h.run_ticks(1) end
   redraw()
-  local last, prev = 0, -1
+  -- THE FLAGS (the 111th change): at most two words, the rest a +N, and a
+  -- writer behind the +N keeps its blinking dot
+  local words, lit, prev, last = 0, 0, -1, 0
   for _, f in ipairs(Mp.HFLAGS) do
-    ok(f.x ~= nil, "the " .. f.ch .. " flag is drawn with every flag lit")
-    if f.x then
-      ok(f.x > prev, "...in priority order (" .. f.ch .. ")")
-      -- (a flag whose short form is under the title takes no room in the row)
-      prev = (f.under and not f.full) and f.x - 1 or f.x
-      local w = f.full and (f.write and f.w + 5 or f.w) or (f.write and f.w or (f.under and 0 or 2))
-      last = f.x + w
-      local ink = false
-      for x = f.x, f.x + 1 do
-        for y = 1, 5 do if px(x, y) > 0 then ink = true end end
+    if f.on then
+      lit = lit + 1
+      if f.full then
+        words = words + 1
+        ok(f.x > prev, "...a worded flag in priority order (" .. f.ch .. ")")
+        prev = f.x
+        local w = f.write and f.w + 5 or f.w
+        last = f.x + w
+        local ink = false
+        for x = f.x, f.x + 3 do for y = 1, 5 do if px(x, y) > 0 then ink = true end end end
+        ok(ink, "...and drawn where it sits (" .. f.ch .. ")")
       end
-      if f.under and not f.full then
-        -- its short form is a line under the page's title
-        ink = px(Mp.TRACKS_W + 3, 7) > 0 and px(Mp.TRACKS_W + 4, 7) > 0
-      end
-      ok(ink, "...and something is drawn where it sits (" .. f.ch .. ")")
     end
   end
-  ok(last <= dx0 - 2, "the last flag ends before the page dots (" .. last .. " <= " .. (dx0 - 2) .. ")")
+  ok(lit == 8, "every flag is lit (" .. lit .. ")")
+  ok(words <= 2, "at most two flags are words (" .. words .. ")")
+  ok(Mp.hf_hidden == lit - words - ((HF.CPU.on and not HF.CPU.full) and 1 or 0),
+    "the +N counts the rest (" .. Mp.hf_hidden .. ")")
+  ok(Mp.hf_more_x ~= nil, "...and is drawn")
+  if Mp.hf_more_x then
+    ok(Mp.hf_more_x + 9 <= dx0 - 2, "the +N ends before the page dots")
+    ok(px(Mp.hf_more_x - 5, 2) == 15, "...with the blinking dot of a writer it hides")
+  end
+  ok(last <= dx0 - 2, "the last word ends before the page dots (" .. last .. " <= " .. (dx0 - 2) .. ")")
+  ok(HF.CPU.on and (HF.CPU.full or px(Mp.TRACKS_W + 3, 7) > 0),
+    "CPU is a word, or a line under the title")
+  -- K1 held lists them all in words, in the title row
+  key(1, 1); redraw()
+  local band = 0
+  for x = 0, 127 do if px(x, 11) == CTX.ui.RAIL then band = band + 1 end end
+  ok(band > 60, "K1 held: every flag in words, on a band in the title row")
+  key(1, 0); redraw()
   -- CPU: a word while the load is near the limit, with two marks
-  ok(HF.CPU.on and not HF.CPU.full, "CPU is a line under the title when every flag is lit")
   for _, id in ipairs(ON) do params:set(id, 0) end
+  params:set("lfo1_depth", 0); params:set("t2_mode", 1)
   redraw()
   ok(HF.CPU.full, "CPU is a whole word when the row has room")
   for _, id in ipairs(ON) do params:set(id, 1) end
@@ -123,14 +138,14 @@ do
   ok(not HF.CPU.on, "CPU goes below 58")
   _h.push("cpu_avg", 60); redraw()
   ok(not HF.CPU.on, "CPU does not come back before 62")
-  -- RP names its division
+  -- the repeat's long word names its division
   T.goto_page("TAKE")
   for _, id in ipairs(ON) do if id ~= "beat_repeat" then params:set(id, 0) end end
   params:set("lfo1_depth", 0)
   params:set("t2_mode", 1)
   params:set("repeat_div", 4)
   redraw()
-  ok(HF.RP.ch == "RP16" and HF.RP.full, "RP names the division it repeats (" .. HF.RP.ch .. ")")
+  ok(HF.RP.long == "REPEAT 1/16" and HF.RP.full, "REPEAT is a word, and K1's list names the division (" .. HF.RP.long .. ")")
   params:set("repeat_div", 3)
   for _, id in ipairs(ON) do params:set(id, 0) end
   params:set("lfo1_depth", 0); params:set("lfo1_target", 1)
@@ -1114,8 +1129,13 @@ do
   for x = 90, 125 do if px(x, 41) == U.VAL or px(x, 40) == U.VAL then hidden = true end end
   ok(not hidden, "...and no value pop covers track 4's bar")
   local val = false
-  for x = 100, 126 do for y = 49, 53 do if px(x, y) == 15 then val = true end end end
-  ok(val, "...its value reads small under the bar column")
+  for x = 102, 126 do for y = U.ROW_Y[1], U.ROW_Y[1] + 4 do if px(x, y) == 15 then val = true end end end
+  ok(val, "...its dB reads at the end of its bar, white while E3 turns (the 111th change)")
+  local dbs = 0
+  for n = 2, 4 do
+    for x = 110, 126 do if px(x, U.ROW_Y[n] + 2) > 0 then dbs = dbs + 1; break end end
+  end
+  ok(dbs == 3, "...and every row says its dB while the pop is up")
   local keys = 0
   for x = 2, 40 do if px(x, 60) > 0 then keys = keys + 1 end end
   ok(keys > 6, "the footer's key words are still drawn")
@@ -1206,12 +1226,12 @@ do
   local lit = false
   for y = 13, 17 do for x = fx, fx + 3 do if px(x, y) == 15 then lit = true end end end
   ok(lit, "...and is at HAND")
-  -- a stage with its param on is lit, one that is off at RAIL
+  -- a stage with its param on is lit, one that is off at LAB
   params:set("effect", 1)
   redraw()
   local e1 = 0
   for y = 13, 17 do for x = U.CH_X[2], U.CH_X[2] + 3 do e1 = math.max(e1, px(x, y)) end end
-  ok(e1 == U.RAIL, "slot 1 off is at RAIL in the chain")
+  ok(e1 == U.LAB, "slot 1 off is at LAB in the chain (readable on the OLED)")
   params:set("effect", 2); redraw()
   e1 = 0
   for y = 13, 17 do for x = U.CH_X[2], U.CH_X[2] + 3 do e1 = math.max(e1, px(x, y)) end end
@@ -1264,7 +1284,7 @@ do
   for x = 20, 108 do if px(x, 31) == U.VAL then inv = true end end
   ok(inv, "...and with no send the stage says how to feed it")
   -- the chain: D underlined; the sends row: a bar as wide as the send
-  ok(px(U.CH_X[4], 19) == U.LAB, "DELAY: D is underlined in the chain, at LAB while no send feeds it")
+  ok(px(U.CH_X[4], 19) == U.VAL, "DELAY: D is underlined in the chain, at VAL while no send feeds it")
   params:set("fx_dly", 0.5); redraw()
   ok(px(U.CH_X[4], 19) == 15, "...and at HAND once the track sends")
   local bx = U.SEND_X[1]

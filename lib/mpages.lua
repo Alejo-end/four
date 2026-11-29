@@ -1366,7 +1366,7 @@ M.TR = {
   PAN = { "pan", "t2_pan", "t3_pan", "t4_pan" },
   COL = { "1", "2", "3", "4", "D", "R" },
   SX0 = 44, SCW = 13,   -- the sends' first cell, and the step between cells
-  RID = {},
+  RID = {}, FROM = "FROM", TO = "TO",
 }
 for r = 1, 4 do
   M.TR.RID[r] = {}
@@ -1401,13 +1401,7 @@ function M.TR.head(n, focus, audible)
   local y = U.ROW_Y[n]
   local mode = clamp(floor(pget(C.MODE_ID[n], 1) + 0.5), 1, #M.TR.MODE)
   local sounds = audible and track_sounds(n)
-  -- a copy's source, picked by the first K1+K3 arc on TRACKS: its cell is C
-  -- (the 107th change)
-  local cell = U.TRACK[n]
-  if C.copy_armed and PAGES[C.page] == "TRACKS" and floor(pget("copy_from", 1) + 0.5) == n then
-    cell = "C"
-  end
-  U.row_cell(cell, y, n == focus, sounds)
+  U.row_cell(U.TRACK[n], y, n == focus, sounds)
   ptext(M.TR.MODE[mode], 12, y, 1, mode == 1 and U.RAIL or (sounds and U.VAL or U.LAB))
   return y, sounds, mode
 end
@@ -1479,10 +1473,15 @@ local function body_TRACKS(frame)
   local audible = (C.mix_gains()) > 0.001
   local focus = cur_track()
   local SX, SW = U.COL.STRIP, U.COL.STRIP_W
+  -- a copy's source, picked by the first K1+K3 arc: its strip reads FROM,
+  -- and the track in the focus TO (the 111th change; it was a C in the cell)
+  local from = C.copy_armed and floor(pget("copy_from", 1) + 0.5) or nil
   for n = 1, 4 do
     local y, sounds, mode = M.TR.head(n, focus, audible)
     -- the window on the take, and the head while it sounds
-    if not C.track_has(n) then
+    if from and (n == from or n == focus) then
+      ptext(n == from and M.TR.FROM or M.TR.TO, SX, y, 1, n == from and U.HAND or U.VAL)
+    elseif not C.track_has(n) then
       ptext("EMPTY", SX, y, 1, U.RAIL)   -- no material of its own yet
     else
       local lo, hi = track_window_n(n)
@@ -1510,6 +1509,8 @@ function M.draw_mix_pop()
   local page = PAGES[C.page]
   local send = page == "DELAY" or page == "REVERB"
   local SX, SW = U.COL.STRIP, U.COL.STRIP_W
+  local e2, e3 = C.enc_param(2), C.enc_param(3)
+  local t2, t3 = is_turning(e2), is_turning(e3)
   U.R(0, 8, 128, 46, 0)
   for n = 1, 4 do
     local y, sounds = M.TR.head(n, focus, audible)
@@ -1531,15 +1532,34 @@ function M.draw_mix_pop()
       end
       U.R(px, y - 1, 1, 7, n == focus and U.HAND or U.VAL)
     end
-    M.TR.tail(n, y, focus, sounds, audible, not send)
+    -- the mark, a short level bar and the level in dB at its end (the 111th
+    -- change: the pop is the mixer, so each row says its number)
+    if C.lfo and C.lfo.moves_track(n) then U.mod_mark(73, y, sounds and U.VAL or U.LAB) end
+    local lv = pget(C.LEVEL_ID[n], 1)
+    if C.solo ~= n and pget(C.MUTE_ID[n], 0) == 1 then
+      ptext_r("MUTE", 126, y, 1, n == focus and U.VAL or U.LAB)
+    else
+      local W = M.POP_BAR_W
+      local knob = floor(M.level_bar(lv) * W + 0.5)
+      local meter = (C.has_meter and audible) and floor(M.level_bar(C.amp_t[n]) * W + 0.5) or nil
+      if not C.has_meter then meter = sounds and knob or nil end
+      U.level_bar(M.POP_BAR_X, y, W, knob, meter, floor(M.level_bar(1) * W + 0.5), sounds)
+      ptext_r(U.dbn(lv), 126, y, 1,
+        n == focus and (t3 and U.HAND or U.VAL) or (sounds and U.VAL or U.LAB))
+    end
   end
-  -- the value of the knob that turns, small, under its own column: a
-  -- value pop would cover track 4's bar (doc/ui-design-review.md, 10)
-  local e2, e3 = C.enc_param(2), C.enc_param(3)
-  if is_turning(e3) then ptext_r(fmt_value(e3), 126, 49, 1, U.HAND)
-  elseif is_turning(e2) then ptext_r(fmt_value(e2), SX + SW, 49, 1, U.HAND) end
+  -- the floor: the column heads, or the value of E2 while it turns, named
+  -- (PAN R12), under its own column: a value pop would cover track 4's bar
+  -- (doc/ui-design-review.md, 10)
+  if t2 then
+    ptext_c(send and fmt_value(e2) or U.pan(pget(M.TR.PAN[focus], 0)), SX + 15, 48, 1, U.HAND)
+  else
+    ptext_c(send and M.POP_SEND or M.POP_PAN, SX + 15, 48, 1, U.LAB)
+  end
+  ptext_r(M.POP_DB, 126, 48, 1, t3 and U.VAL or U.LAB)
   U.hl(0, 127, 54, U.LAB)
 end
+M.POP_BAR_X, M.POP_BAR_W, M.POP_PAN, M.POP_SEND, M.POP_DB = 80, 19, "PAN", "SEND", "DB"
 
 -- ============================================================================
 -- 3 · TAPE — the second deck (doc/ui-design.md 3.4, the hundredth change).
@@ -2819,84 +2839,103 @@ end
 
 -- header: [1][2][3][4] TITLE ◇ flags ···· path dots. The four cells on
 -- the left are the TRACKS (see draw_tracks); STOP inverts the title chip.
--- A writer's dot carries the ONLY fast blink (its letter stays, so a flag
--- never vanishes); holds and runs are steady. The flags, in priority order:
--- CPU (the load is near the limit: steady, and first, so it stays a word.
--- Its short form takes no room in the row: a line under the page's title),
--- the writers (T the tape, M the motion looper; the take's
--- REC is the blinking track cell), the holds (FZ, TF, RP a beat repeat),
--- then the machines that play on their own (SQ the pad sequencer, LF a
--- modulator). A flag that does not fit whole shrinks: a writer to its
--- blinking letter without the dot, the others to a 2px bar. Room is kept for
--- the short forms of the lit flags after it, so a lit state never drops off
--- the header. Built once: draw_header refreshes `on` (and RP's `lvl`), and
--- leaves `x` and `full` for the tests.
+-- THE FLAGS (the 111th change): words, at most two, then +N for the rest.
+-- In priority order: CPU (the load is near the limit; when it is not a word
+-- it is a line under the page's title, which takes no room), the writers
+-- (TAPE, MOTION: a blinking dot before the word, the ONLY fast blink; the
+-- take's REC is the blinking track cell), the holds (FRZ, TAPE FRZ,
+-- REPEAT), then the machines that play on their own (SEQ, MOD). A flag that
+-- does not fit as a word joins the +N, and a writer among them keeps its
+-- blinking dot before the +N, so a pass never hides. K1 held lists every
+-- lit flag in the title row while some are behind the +N. Built once:
+-- draw_header refreshes `on`, and leaves `x` and `full` for the tests.
 local HFLAGS = {
-  { ch = "CPU", lvl = 15, under = true },
-  { ch = "T", write = true },
-  { ch = "M", write = true },
-  { ch = "FZ", lvl = 10 }, { ch = "TF", lvl = 10 }, { ch = "RP", lvl = 12 },
-  { ch = "SQ", lvl = 7 }, { ch = "LF", lvl = 7 },
+  { ch = "CPU", long = "CPU HIGH", lvl = 15, under = true },
+  { ch = "TAPE", long = "TAPE REC", write = true },
+  { ch = "MOTION", long = "MOTION REC", write = true },
+  { ch = "FRZ", long = "FREEZE", lvl = 10 }, { ch = "TAPE FRZ", long = "TAPE FRZ", lvl = 10 },
+  { ch = "REPEAT", long = "REPEAT", lvl = 12 },
+  { ch = "SEQ", long = "SEQ", lvl = 7 }, { ch = "MOD", long = "MOD", lvl = 7 },
 }
+M.HF_ID = { "CPU", "T", "M", "FZ", "TF", "RP", "SQ", "LF" }
 M.HFLAGS = HFLAGS
 local HF = {}
-for _, f in ipairs(HFLAGS) do
-  f.id = f.ch                                      -- ch can change (RP8)
+for i, f in ipairs(HFLAGS) do
+  f.id = M.HF_ID[i]
   HF[f.id] = f
   f.w, f.on, f.x, f.full = 0, false, nil, false   -- w: set in init
 end
--- RP carries the division it repeats: RP2 for a half note .. RP32. Built
--- once, indexed like the repeat_div option, widths measured in init.
-local RP_CH = { "RP2", "RP4", "RP8", "RP16", "RP32" }
-local RP_W = {}
--- the width of a flag whole, and short (a writer's letter, or a bar)
-local function hflag_w(f) return f.write and f.w + 8 or f.w + 3 end
--- (a bar's pip is 3: the 2px bar and a 1px gap, and a writer's letter keeps
--- a 1px gap too. They were 4 and 2, but four's thirteen page dots and its
--- track flag left the worst case short of the dots.)
-local function hflag_pip(f) return f.under and 0 or (f.write and f.w + 1 or 3) end
--- where the page's title is, for a flag whose short form is a line under it
--- (fields of M: this file is at Lua's limit of 200 locals)
+-- the repeat's long word names its division, built once
+M.RP_LONG = { "REPEAT 1/2", "REPEAT 1/4", "REPEAT 1/8", "REPEAT 1/16", "REPEAT 1/32" }
+M.HPLUS = {}
+for i = 1, 8 do M.HPLUS[i] = "+" .. i end
+-- the width of a flag as a word (a writer's dot and its gap before it)
+local function hflag_w(f) return f.write and f.w + 5 or f.w end
+-- where the page's title is, for CPU's line under it, and what the flags
+-- hid (fields of M: this file is at Lua's limit of 200 locals)
 M.TITLE_X, M.TITLE_W = 0, 0
+M.hf_hidden, M.hf_more_x = 0, nil
 -- draw the lit flags from x, keeping clear of `lim` (the page dots)
 local function draw_hflags(x, lim, blink)
   local n = #HFLAGS
+  local words, hidden, wr, lit = 0, 0, false, 0
+  for i = 1, n do if HFLAGS[i].on then lit = lit + 1 end end
   for i = 1, n do
     local f = HFLAGS[i]
     f.x, f.full = nil, false
     if f.on then
-      local rest = 0
-      for j = i + 1, n do
-        if HFLAGS[j].on then rest = rest + hflag_pip(HFLAGS[j]) end
-      end
-      f.x = x
-      f.full = x + hflag_w(f) - 3 + rest <= lim
-      if f.write then
-        -- the letter stays; the dot before it is the blink
-        if f.full then
-          if blink then
-            screen.level(15)
-            screen.rect(x, 1, 3, 3)
-            screen.fill()
-          end
+      lit = lit - 1
+      -- room for this word, and for a +N after it while others are lit
+      if words < 2 and hidden == 0 and x + hflag_w(f) + (lit > 0 and 14 or 0) <= lim then
+        f.x, f.full = x, true
+        if f.write then
+          if blink then U.R(x, 2, 3, 3, 15) end
           ptext(f.ch, x + 5, 1, 1, 15)
         else
-          ptext(f.ch, x, 1, 1, blink and 15 or 6)
+          ptext(f.ch, x, 1, 1, f.lvl)
         end
-      elseif f.full then
-        ptext(f.ch, x, 1, 1, f.lvl)
+        x = x + hflag_w(f) + 4
+        words = words + 1
       elseif f.under then
-        screen.level(f.lvl)
-        screen.rect(M.TITLE_X, 7, M.TITLE_W, 1)
-        screen.fill()
+        U.R(M.TITLE_X, 7, M.TITLE_W, 1, f.lvl)
       else
-        screen.level(f.lvl)
-        screen.rect(x, 1, 2, 5)      -- a bar at cap height, not a page dot
-        screen.fill()
+        hidden = hidden + 1
+        if f.write then wr = true end
       end
-      x = x + (f.full and hflag_w(f) or hflag_pip(f))
     end
   end
+  M.hf_hidden, M.hf_more_x = hidden, nil
+  if hidden > 0 then
+    if wr then
+      if blink then U.R(x, 2, 3, 3, 15) end
+      x = x + 5
+    end
+    M.hf_more_x = x
+    ptext(M.HPLUS[min(hidden, 8)], x, 1, 1, 8)
+  end
+end
+-- K1 held while flags hide behind the +N (or CPU is a line): every lit flag
+-- in words, in the title row's band, on a second line when it must.
+local function hflag_rows(draw)
+  local x, y = 4, 13
+  for i = 1, #HFLAGS do
+    local f = HFLAGS[i]
+    if f.on then
+      local w = text_w(f.long, 1)
+      if x > 4 and x + w > 124 then x, y = 4, y + 8 end
+      if draw then ptext(f.long, x, y, 1, (f.write or f.id == "CPU") and U.HAND or U.VAL) end
+      x = x + w + 7
+    end
+  end
+  return y
+end
+function M.draw_hflag_list()
+  if not (M.hf_hidden > 0 or (HF.CPU.on and not HF.CPU.full)) then return false end
+  local h = hflag_rows(false) - 13 + 11
+  U.R(0, 9, 128, h + 2, 0)
+  U.R(0, 10, 128, h, U.RAIL)
+  hflag_rows(true)
+  return true
 end
 -- path dots, top-right. Every page has a fixed slot on one straight row: all
 -- dots share rows y=4..5 and a 3px pitch, and no dot ever moves when the page
@@ -3027,8 +3066,7 @@ local function draw_header()
   -- RP bright while the engine loops, dim while a press waits for its beat
   HF.RP.on = pget("beat_repeat", 0) == 1
   HF.RP.lvl = (C.repeat_live and C.repeat_live()) and 12 or 4
-  local rd = clamp(floor(pget("repeat_div", 3) + 0.5), 1, #RP_CH)
-  HF.RP.ch, HF.RP.w = RP_CH[rd], RP_W[rd]
+  HF.RP.long = M.RP_LONG[clamp(floor(pget("repeat_div", 3) + 0.5), 1, #M.RP_LONG)]
   HF.SQ.on = pget("step_run", 0) == 1
   HF.LF.on = C.lfo and C.lfo.active() or false
   draw_hflags(x, dx0 - 2, blink)
@@ -3161,6 +3199,7 @@ function M.redraw()
   draw_body()
   if C.pick and C.pick.page == C.page then M.draw_pick() end
   U.draw_say()
+  if C.alt and not C.mix_pop and not C.pick then M.draw_hflag_list() end
   draw_footer()
   if C.mix_pop then M.draw_mix_pop() else draw_page_flash() end
   draw_notice()
@@ -3179,7 +3218,6 @@ function M.init(ctx)
   ptext, ptext_c, ptext_r, chip, text_w =
     F.ptext, F.ptext_c, F.ptext_r, F.chip, F.text_w
   for _, f in ipairs(HFLAGS) do f.w = text_w(f.ch, 1) end
-  for i, ch in ipairs(RP_CH) do RP_W[i] = text_w(ch, 1) end
   M.VO.W_REV, M.VO.W_AMP = text_w("REV", 1), text_w("AMP", 1)   -- (the 108th change)
   layout_dots()
   if U then
