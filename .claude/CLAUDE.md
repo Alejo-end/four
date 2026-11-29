@@ -37,7 +37,7 @@ day. The device runs 199 since 2026-11-21.
   tempo and K1+E2 sets it. A track whose window is whole beats (`win_beats`, or a take
   on the clock, `rec_sync`) is locked: it keeps its length on a tempo move, and its head
   restarts on the clock (`loop_sync`, `head_sync`). A motion pass in bars counts from
-  the bar line before its first move. K1 held on MIX shows the input's two ways out
+  the bar line before its first move. K1 held on MASTER (the page MIX) shows the input's two ways out
   (MONITOR and DRY/WET).
 - Each track has a voice (OFF GRAIN WARP PV PLAY CLOUD LIVE), a window, a filter, COLOR
   (drive, crush), two EFFECT slots in series and its sends to the delay and the reverb.
@@ -59,7 +59,9 @@ day. The device runs 199 since 2026-11-21.
   its attack. A MIDI keyboard then plays the take as a multisample (`ctx.pad_notes`).
 - TRACKS (the seventy-third and seventy-fourth changes): E3 is the level in steps of
   0.5 dB, K2 MUTE, held SOLO, K3 held OFF. The bar is each track's meter.
-- Twelve pages: TAKE VOICE TRACKS TAPE FILTER EFFECT DELAY REVERB MIX PADS MOTION SCENE.
+- Twelve pages: TAKE VOICE TRACKS TAPE FILTER EFFECT DELAY REVERB MASTER PADS MOTION SCENE.
+  MASTER is the page MIX by its title since the ninety-second change: `PAGES`, the key
+  maps and every param id still say MIX.
   TRACKS is the hub: E2 picks the focused track, which TAKE, VOICE, FILTER and EFFECT
   then edit. K1 held on TRACKS shows the sends.
 - Each track's path is a lane of small synths (`buildLane`, `laneSet` in the engine).
@@ -209,6 +211,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 89th: LIVE, a granulator on the line input: a seventh voice that writes the input round its window and reads grains behind the write head, `pv_freeze` locks it (engine, Lua, test tools; branch `live`, doc/s4-plan.md) | no: the norns left the network before the deploy | no |
 | 90th: LIVE's review fixes: no writer while a voice change waits, the delay after a lock, the head where a short ring wraps, a ring that other writes lock first and UNDO can step over (engine, Lua, test tools; branch `live`) | no | no |
 | 91st: THE KIT, `lib/mui.lua`: the shared objects of the new screen (doc/ui-design.md). No page calls it yet (Lua, test tools) | no | nothing to hear |
+| 92nd: THE CHROME: MASTER, THE SAY in the title row on every page, the page pop with its dots, the value pop's leave, the opening's flight (Lua, test tools) | no | nothing to hear |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody

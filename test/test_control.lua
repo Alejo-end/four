@@ -4588,10 +4588,10 @@ do
   -- (d) double-tap K1: motion record on and off from any page
   T.goto_page("FILTER")
   key(1, 1); key(1, 0); _h.run_ticks(2); key(1, 1); key(1, 0)
-  ok(params:get("motion_rec") == 1 and CTX.pop_text == "MOTION REC", "a double tap of K1 arms motion record from FILTER")
+  ok(params:get("motion_rec") == 1 and CTX.say_text == "MOTION REC", "a double tap of K1 arms motion record from FILTER")
   _h.run_ticks(10)
   key(1, 1); key(1, 0); _h.run_ticks(1); key(1, 1); key(1, 0)
-  ok(params:get("motion_rec") == 0 and CTX.pop_text == "MOTION OFF", "...and another disarms it")
+  ok(params:get("motion_rec") == 0 and CTX.say_text == "MOTION OFF", "...and another disarms it")
   key(1, 1); enc(2, 1); key(1, 0); key(1, 1); key(1, 0)
   ok(params:get("motion_rec") == 0, "K1 used with a knob is not a tap")
   _h.run_ticks(10)
@@ -4916,6 +4916,7 @@ do
   params:set("pos_start", 0.2); params:set("pos_end", 0.4)
   CTX.wave_any = true
   T.goto_page("TAKE")
+  CTX.page_flash = nil      -- (the page pop reaches down to y 45)
   local y = 30 + 11 + 3
   local function mark_at(x) return _h.pixel(x, y) > 0 and _h.pixel(x - 1, y + 1) > 0 end
   params:set("pre_level", 0.5)
@@ -5018,7 +5019,7 @@ do
   ok(bpm > 120, "SCENE K1+E2 sets the tempo (" .. bpm .. ")")
   params:set("clock_source", 2)
   key(1, 1); enc(2, 3); key(1, 0)
-  ok(params:get("clock_tempo") == bpm and CTX.pop_text == "TEMPO: MIDI",
+  ok(params:get("clock_tempo") == bpm and CTX.say_text == "TEMPO: MIDI",
     "...and with MIDI leading it says so and moves nothing")
   params:set("clock_source", 1); params:set("clock_tempo", 120)
   T.goto_page("MIX")

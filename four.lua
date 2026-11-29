@@ -466,9 +466,12 @@ end
 -- full story to the log
 local function take_say(msg, detail)
   ctx.take_msg, ctx.take_msg_at = msg, ctx.frame or 0
-  print("four: " .. (detail or msg))
+  Mui.say(msg, detail)
 end
 ctx.take_say = take_say
+-- THE SAY (the ninety-second change): what the page just did, in the title
+-- row for 1.2 s, on every page. It prints the story to the log too.
+ctx.say = Mui.say
 
 Mui.init(ctx)
 Minput.init(ctx)
@@ -4219,9 +4222,8 @@ function enc(n, d)
       -- source). Another clock sets it: the turn says so and moves nothing.
       local src = ctx.clock_source()
       if src ~= "internal" or not params.lookup["clock_tempo"] then
-        ctx.pop_text = "TEMPO: " .. (src == "internal" and "PARAMS"
-          or CLOCK_WORD[src] or string.upper(src))
-        ctx.pop_until = ctx.frame + math.floor(FPS * 0.9)
+        ctx.say("TEMPO: " .. (src == "internal" and "PARAMS"
+          or CLOCK_WORD[src] or string.upper(src)), false)
       else
         params:delta("clock_tempo", d)
       end
@@ -4262,8 +4264,9 @@ function enc(n, d)
       id = nil
     end
     if id then
-      -- mark the param actively-turning: its footer value swells for ~1.2s
-      ctx.flash_id, ctx.flash_until = id, ctx.frame + math.floor(FPS * 1.2)
+      -- mark the param actively-turning: the value pop stays 0.7 s after
+      -- the last detent
+      ctx.flash_id, ctx.flash_until = id, ctx.frame + math.floor(FPS * 0.7)
     end
   end
   redraw()
@@ -4275,8 +4278,7 @@ end
 function ctx.motion_toggle()
   local on = pget("motion_rec", 0) ~= 1
   params:set("motion_rec", on and 1 or 0)
-  ctx.pop_text = on and "MOTION REC" or "MOTION OFF"
-  ctx.pop_until = ctx.frame + math.floor(FPS * 0.7)
+  ctx.say(on and "MOTION REC" or "MOTION OFF", false)
 end
 
 function key(n, z)

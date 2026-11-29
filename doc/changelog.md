@@ -5848,3 +5848,25 @@ DELAY and REVERB (99th), TAPE (100th), PADS (101st), MOTION (102nd), SCENE (103r
   over its whole range, the map, the two heads, the level bar, the ease tables, the picker.
 - The single-file build inlines 16 modules.
 - Not on the norns. Nothing to hear.
+
+four, ninety-second change: **THE CHROME (Lua, test tools, documents)**. 2026-11-29. The
+second step of doc/ui-design.md: what every page shares.
+- The page MIX is titled MASTER (`Mpages.TITLE`). `PAGES`, the key and encoder maps and
+  every param id still say MIX.
+- THE SAY: `ctx.say(msg, detail)` (the kit's `say`) puts one sentence in the title row,
+  a RAIL band with the words at HAND, for 1.2 s. Its last frame is at LAB. It belongs to
+  the page that said it. `take_say` goes through it, and the two pops that told the tempo
+  and MOTION REC are says now. The pages' own message places move to the say step by step.
+- THE VALUE POP is there on the first detent and stays 0.7 s after the last (it was 1.2 s).
+  It leaves in 2 frames: dim, then gone. Its frame ends at x 126.
+- THE PAGE POP: the name at 2x (with the track on a track page) and under it the twelve
+  dots at twice the header's size, this page as a block. It leaves the same way.
+- The header: a track that sounds is at VAL, one that does not at RAIL + 1.
+- The erase's ring in the footer is eight pips that fill.
+- THE OPENING: the four bars fly up in 4 frames (the kit's ease) and become the four track
+  cells of the header. The name fades as they fly. 22 frames, it was 24.
+- The render suite has two more shots: the opening at 17 and 19 (one at 21 is gone) and
+  the page pop over FILTER.
+- test_screen has a section H: MASTER, the say's band, its last frame and its page, the
+  value pop's three frames, the page pop's dots and its leave, the bars in the cells.
+- Not on the norns. Nothing to hear.

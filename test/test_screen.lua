@@ -836,4 +836,66 @@ do
   redraw()
 end
 
+-- ============================================================================
+-- H · THE CHROME (the ninety-second change): MASTER, the say, the two pops,
+-- the opening's flight
+-- ============================================================================
+do
+  local U = CTX.ui
+  T.goto_page("MIX"); CTX.page_flash = nil
+  redraw()
+  ok(Mp.TITLE.MIX == "MASTER", "the page MIX is titled MASTER")
+  local ink = 0
+  for x = 26, 60 do if px(x, 3) > 0 then ink = ink + 1 end end
+  ok(ink > 10, "...and the header draws the longer name")
+  -- THE SAY: a RAIL band across the title row with the sentence at HAND,
+  -- for 1.2 s, its last frame at LAB, then gone. One place on every page.
+  T.goto_page("FILTER"); CTX.page_flash = nil
+  CTX.say("SAID HERE", false)
+  redraw()
+  ok(px(0, 10) == U.RAIL and px(127, 20) == U.RAIL, "the say is a RAIL band across the title row")
+  local hand = false
+  for x = 30, 100 do for y = 13, 17 do if px(x, y) == 15 then hand = true end end end
+  ok(hand, "...with its sentence at HAND")
+  _h.run_ticks(U.SAY_FRAMES - 1); redraw()
+  local lab = false
+  for x = 30, 100 do for y = 13, 17 do if px(x, y) == U.LAB then lab = true end end end
+  ok(px(0, 10) == U.RAIL and lab, "...its last frame is at LAB")
+  _h.run_ticks(1); redraw()
+  ok(px(0, 10) ~= U.RAIL or px(127, 20) ~= U.RAIL, "...and then it is gone")
+  CTX.say("ON FILTER", false)
+  T.goto_page("EFFECT"); CTX.page_flash = nil; redraw()
+  ok(not U.saying(), "a say belongs to the page that said it")
+  -- THE VALUE POP: there on the first detent, dim on its last frame, gone after
+  T.goto_page("FILTER"); CTX.page_flash = nil
+  enc(2, 1); redraw()
+  local function pop_frame() return px(126, 47) end
+  ok(pop_frame() == U.VAL, "the value pop is there on the first detent, framed at VAL")
+  while CTX.frame < CTX.flash_until do _h.run_ticks(1) end
+  redraw()
+  ok(pop_frame() == U.LAB, "...dims on its last frame")
+  _h.run_ticks(1); redraw()
+  ok(pop_frame() ~= U.LAB and pop_frame() ~= U.VAL, "...and is gone on the next")
+  -- THE PAGE POP: the name with its track, and the twelve dots, this page a block
+  enc(1, 1); redraw()
+  local dx = 64 - math.floor((#CTX.PAGES * 4 - 2) / 2)
+  local pg = CTX.page
+  ok(px(dx + (pg - 1) * 4 - 1, 38) == 15 and px(dx + (pg - 1) * 4 + 2, 41) == 15,
+    "the page pop marks this page as a 4 px block")
+  local other = pg == 1 and 2 or 1
+  ok(px(dx + (other - 1) * 4, 39) == U.LAB and px(dx + (other - 1) * 4 - 1, 38) == 0,
+    "...and the other pages as small dots")
+  _h.run_ticks(12); redraw()
+  ok(px(dx + (pg - 1) * 4 - 1, 38) == 0, "...and it leaves")
+  -- THE OPENING: the bars fly up into the four header cells
+  CTX.splash_from = CTX.frame - 19
+  CTX.last_input = CTX.splash_from - 1
+  redraw()
+  local cells = true
+  for n = 0, 3 do if px(n * 6 + 2, 3) == 0 then cells = false end end
+  ok(cells and px(64, 30) == 0, "the opening's bars land in the four track cells")
+  CTX.splash_from = nil
+  redraw()
+end
+
 T.report("screen harness OK")

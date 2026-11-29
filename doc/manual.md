@@ -99,13 +99,18 @@ the code.
 | EFFECT | Two effects in series for the track | on | type |
 | DELAY | The echoes of the tracks that send to it | hold forever | kill |
 | REVERB | A room for the tracks that send to it | wash | bloom |
-| MIX | Engine, tape and output levels. K1 held: the input's two ways out | throw the engine | throw the tape |
+| MASTER | Engine, tape and output levels. K1 held: the input's two ways out | throw the engine | throw the tape |
 | PADS | The take as eight slices to play | play the slice | route notes |
 | MOTION | Record knob moves, and set the four modulators | record | play |
 | SCENE | Keep a sound, call it back, fade from A to B | recall, hold: peek | capture |
 
 TAKE, VOICE, FILTER and EFFECT edit the focused track. The header shows the focus as
-1 2 3 4.
+1 2 3 4. The page MASTER was called MIX, and its params keep their names.
+
+Every page answers in the same places. When a page does something (a snap, a capture, a
+refusal), one sentence fills the row under the header for about a second. A knob that
+turns shows its value big at the bottom right while it turns. E1 shows the page's name
+with a row of twelve dots, this page as a block.
 
 ### VOICE
 
@@ -181,7 +186,7 @@ The sixth type is ECHO, a delay of the track's own. On every type, E2 is the amo
 the rate. Hold K1 to turn the same two knobs of the second slot. The type of the second
 slot is in PARAMS.
 
-### DELAY, REVERB and MIX
+### DELAY, REVERB and MASTER
 
 | | |
 |---|---|
@@ -197,7 +202,7 @@ is `FourBBD`, a model of a bucket brigade chip: a long time is dark.
 | | |
 |---|---|
 | ![MIX](ui/mix.png) | ![TAPE](ui/tape.png) |
-| MIX: E2 fades between the engine and the tape. | TAPE: a loop deck with its own speed and direction. |
+| MASTER: E2 fades between the engine and the tape. | TAPE: a loop deck with its own speed and direction. |
 
 ### Where the input goes
 
@@ -209,14 +214,14 @@ The line input reaches the output in two ways, and both are always open:
    what four plays. Only the output level and the limiter act on it.
 
 Neither path has a filter, an effect, the delay or the reverb on it. With both up you hear
-the input twice, 6 ms apart, which sounds hollow. Hold K1 on MIX to see the two: K1+E2 is
+the input twice, 6 ms apart, which sounds hollow. Hold K1 on MASTER to see the two: K1+E2 is
 MONITOR and K1+E3 is DRY/WET. For the input alone through four, turn MONITOR down. For
 four alone, turn DRY/WET to 1 and MONITOR down. The input gain is `PARAMS > LEVELS > input`.
 
 A take records the input clean, whatever these two say.
 
 A tape pass records what four plays: the tracks and their effects, and the input as far
-as DRY/WET on MIX lets it through. The page says `SRC WET`. Hold K1 and turn E3 down to
+as DRY/WET on MASTER lets it through. The page says `SRC WET`. Hold K1 and turn E3 down to
 `SRC DRY`, and a pass records the line input alone. If the source is silent while the
 tape records, the page says `NO SOUND - K1+E3 SOURCE`. A new take starts at the start of
 the tape. A take longer than the tape's 60 seconds fills it, and the page says
@@ -486,7 +491,7 @@ is off, an effect at zero and a reverb at zero do not run.
 4. The delay or the reverb is silent. No track sends to it, and the page says `NO SEND`.
    On TRACKS, hold K1 and open the send D or R.
 5. Some reverb parameters do nothing. The room reads only decay, damp and size.
-6. A loop plays that is not the take. It is the tape. MIX shows which deck you hear. Erase
+6. A loop plays that is not the take. It is the tape. MASTER shows which deck you hear. Erase
    the tape on TAPE with K1 plus K3.
 7. The tape records nothing, and TAPE says `NO SOUND`. Its source is silent. At `SRC WET`
    it records what four plays, and at `SRC DRY` the line input alone. On TAPE, hold K1

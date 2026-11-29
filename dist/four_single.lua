@@ -6763,20 +6763,6 @@ local function src_flag(x, y)
   end
 end
 
--- the framed 2x readout: black pocket, level-12 frame, the text at 2x. The
--- turning knob's value and the page-name pop both use it, so it is legible
--- over any body.
-local function framed2x(str, bx, y)
-  local w = text_w(str, 2) + 9
-  screen.level(0)
-  screen.rect(bx, y, w + 2, 15)
-  screen.fill()
-  screen.level(12)
-  screen.rect(bx, y, w + 2, 15)
-  screen.stroke()
-  ptext(str, bx + 5, y + 3, 2, 15)
-end
-
 -- footer words per param id: the owning page's own vocabulary — these are
 -- also the MOTION lane names, so a lane says what its page says
 local SHORT = {
@@ -7185,13 +7171,19 @@ end
 -- framed black box just above the footer, right-anchored. the footer never
 -- changes shape; this box carries the number and vanishes with the swell.
 local function draw_big_value()
-  local tid
-  local e2, e3 = C.enc_param(2), C.enc_param(3)
-  if is_turning(e2) then tid = e2
-  elseif is_turning(e3) then tid = e3 end
-  if not tid then return end
-  local v = fmt_value(tid)
-  framed2x(v, 126 - (text_w(v, 2) + 9), 41)
+  -- THE VALUE POP: there on the first detent, y 40 to 54. It stays while the
+  -- knob turns and leaves in 2 frames: dim, gone.
+  local fid = C.flash_id
+  if not fid or C.mix_pop then return end
+  if fid ~= C.enc_param(2) and fid ~= C.enc_param(3) then return end
+  local left = C.flash_until - C.frame
+  if left < 0 then return end
+  local v = fmt_value(fid)
+  local w = text_w(v, 2) + 9
+  local bx = 125 - w       -- the frame's right edge is x 126
+  U.R(bx, 40, w + 2, 15, 0)
+  U.frame(bx, 40, w + 2, 15, left > 0 and U.VAL or U.LAB)
+  ptext(v, bx + 5, 43, 2, left > 0 and 15 or U.LAB)
 end
 
 -- footer: K2 K3 | E2· E3· — four quiet words that never lie about the keys.
@@ -7224,19 +7216,13 @@ local function draw_footer()
       keys_right = ax + 7
       FOOT.arc = ax + 4
       local frac = clamp(dt / C.ERASE_FRAMES, 0, 1)
-      screen.level(4)
-      for a = 0, 2 * math.pi, 0.22 do
-        screen.rect(ax + cos(a) * 3.2, ay + sin(a) * 3.2, 1, 1)
+      -- a ring of eight pips that fills
+      for i = 0, 7 do
+        local a = -PI / 2 + i * PI / 4
+        screen.level((i / 8) < frac and 15 or U.RAIL)
+        screen.rect(floor(ax + cos(a) * 3 + 0.5), floor(ay + sin(a) * 3 + 0.5), 1, 1)
+        screen.fill()
       end
-      screen.fill()
-      screen.level(15)
-      local a = -math.pi / 2
-      local a1 = -math.pi / 2 + 2 * math.pi * frac
-      while a < a1 do
-        screen.rect(ax + cos(a) * 3.2, ay + sin(a) * 3.2, 1, 1)
-        a = a + 0.1
-      end
-      screen.fill()
     end
   end
   local e3x = flabel_r(C.enc_param(3), 126, keys_right)
@@ -9263,8 +9249,12 @@ local TRACK_PAGE = { TAKE = true, VOICE = true, FILTER = true, EFFECT = true, TR
 local BADGE = { "1", "2", "3", "4" }
 local CELL_W = 6
 M.TRACKS_W = 4 * CELL_W   -- the strip's width; the title starts after it
+-- MIX is titled MASTER (the ninety-second change). The page's name in PAGES,
+-- the key and encoder maps and every param id stay.
+M.TITLE = { MIX = "MASTER" }
 local function page_title()
-  return PAGES[C.page]
+  local name = PAGES[C.page]
+  return M.TITLE[name] or name
 end
 -- a cell's outline (four 1px fills: a stroke's corners land half a pixel off)
 local function cell_frame(x)
@@ -9312,7 +9302,7 @@ local function draw_tracks(blink, own)
       screen.fill()
       M.CELL[n] = "line"
     else
-      ptext(BADGE[n], x + 1, 1, 1, sounds and 13 or 3)
+      ptext(BADGE[n], x + 1, 1, 1, sounds and U.VAL or U.RAIL + 1)
       M.CELL[n] = sounds and "lit" or "dim"
     end
   end
@@ -9389,15 +9379,24 @@ for _, p in ipairs({ "TAKE", "VOICE", "FILTER", "EFFECT" }) do
   for n = 1, 4 do FLASH_N[p][n] = n .. " " .. p end
 end
 local function draw_page_flash()
-  -- a word the instrument pops for a moment (double-tap K1: MOTION REC)
-  if C.pop_until and C.frame < C.pop_until and C.pop_text then
-    framed2x(C.pop_text, floor(64 - (text_w(C.pop_text, 2) + 9) / 2 + 0.5), 23)
-    return
-  end
-  if not (C.page_flash and C.frame < C.page_flash) then return end
+  -- THE PAGE POP: the page's name at 2x in a framed box, and under it the
+  -- twelve dots at twice the header's size, this page as a block. It leaves
+  -- in 2 frames: dim, gone.
+  if not C.page_flash then return end
+  local left = C.page_flash - C.frame
+  if left < 0 then return end
   local name = page_title()
   if FLASH_N[name] then name = FLASH_N[name][cur_track()] end
-  framed2x(name, floor(64 - (text_w(name, 2) + 9) / 2 + 0.5), 23)
+  local w = max(text_w(name, 2) + 12, 60)
+  local x = floor(64 - w / 2)
+  U.R(x, 20, w, 26, 0)
+  U.frame(x, 20, w, 26, left > 0 and U.VAL or U.LAB)
+  ptext_c(name, 64, 24, 2, left > 0 and 15 or U.LAB)
+  local dx = 64 - floor((#PAGES * 4 - 2) / 2)
+  for i = 1, #PAGES do
+    if i == C.page then U.R(dx + (i - 1) * 4 - 1, 38, 4, 4, left > 0 and 15 or U.LAB)
+    else U.R(dx + (i - 1) * 4, 39, 2, 2, left > 0 and U.LAB or U.RAIL) end
+  end
 end
 
 -- A NOTICE: what the player must do, once (C.notice, its lines; the plugin's
@@ -9428,28 +9427,35 @@ end
 -- THE OPENING: a second and a half, once, when the script starts. Four bars
 -- rise one after the other (the four tracks) and the name lands on them. Any
 -- key or knob ends it at once.
-local SPLASH_FRAMES = 24
+-- Frames 16 to 19 are THE FLIGHT: the bars fly up and become the four track
+-- cells of the header, where the four tracks live. The page is under them
+-- from frame 22.
+local SPLASH_FRAMES = 22
 local function draw_splash(t)
-  local fade = t > 18 and (SPLASH_FRAMES - t) / 6 or 1      -- out over the last frames
-  local function lv(l) return max(1, floor(l * fade + 0.5)) end
+  local fly = t >= 16 and U.ease(4, t - 15) or 0
   -- the four bars, each rising for five frames, two frames apart
   for k = 0, 3 do
     local g = clamp((t - k * 2) / 5, 0, 1)
     if g > 0 then
       local h = floor(22 * g * (2 - g) + 0.5)                -- ease out
-      screen.level(lv(t < 12 and 12 or 3))
-      screen.rect(37 + k * 14, 36 - h, 10, h)
-      screen.fill()
+      local x, y, w = 37 + k * 14, 40 - h, 10
+      if fly > 0 then
+        x = floor(x + (k * CELL_W - x) * fly + 0.5)
+        y = floor(y - y * fly + 0.5)
+        w = floor(w + (CELL_W - w) * fly + 0.5)
+        h = floor(h + (8 - h) * fly + 0.5)
+      end
+      U.R(x, y, w, h, t < 11 and U.VAL or (fly > 0 and (k == 0 and U.HAND or U.LAB) or U.RAIL + 1))
     end
   end
-  if t >= 11 then
-    -- the name, cut out of the bars' place and brightening
-    local b = clamp((t - 11) / 4, 0, 1)
+  if t >= 10 and t < 19 then
+    -- the name, cut out of the bars' place: it brightens, then leaves as
+    -- the bars fly
+    local b = clamp((t - 10) / 4, 0, 1)
+    local out = t >= 16 and (19 - t) / 3 or 1
     local w = text_w("FOUR", 3)
-    screen.level(0)
-    screen.rect(64 - w / 2 - 2, 17, w + 4, 19)
-    screen.fill()
-    ptext_c("FOUR", 64, 19, 3, lv(4 + floor(11 * b)))
+    U.R(64 - floor(w / 2) - 2, 20, w + 4, 19, 0)
+    ptext_c("FOUR", 64, 22, 3, max(1, floor((4 + 11 * b) * out)))
   end
 end
 
@@ -9475,6 +9481,7 @@ function M.redraw()
   screen.clear()
   draw_header()
   draw_body()
+  U.draw_say()
   draw_footer()
   draw_page_flash()
   draw_notice()
@@ -10130,9 +10137,12 @@ end
 -- full story to the log
 local function take_say(msg, detail)
   ctx.take_msg, ctx.take_msg_at = msg, ctx.frame or 0
-  print("four: " .. (detail or msg))
+  Mui.say(msg, detail)
 end
 ctx.take_say = take_say
+-- THE SAY (the ninety-second change): what the page just did, in the title
+-- row for 1.2 s, on every page. It prints the story to the log too.
+ctx.say = Mui.say
 
 Mui.init(ctx)
 Minput.init(ctx)
@@ -13883,9 +13893,8 @@ function enc(n, d)
       -- source). Another clock sets it: the turn says so and moves nothing.
       local src = ctx.clock_source()
       if src ~= "internal" or not params.lookup["clock_tempo"] then
-        ctx.pop_text = "TEMPO: " .. (src == "internal" and "PARAMS"
-          or CLOCK_WORD[src] or string.upper(src))
-        ctx.pop_until = ctx.frame + math.floor(FPS * 0.9)
+        ctx.say("TEMPO: " .. (src == "internal" and "PARAMS"
+          or CLOCK_WORD[src] or string.upper(src)), false)
       else
         params:delta("clock_tempo", d)
       end
@@ -13926,8 +13935,9 @@ function enc(n, d)
       id = nil
     end
     if id then
-      -- mark the param actively-turning: its footer value swells for ~1.2s
-      ctx.flash_id, ctx.flash_until = id, ctx.frame + math.floor(FPS * 1.2)
+      -- mark the param actively-turning: the value pop stays 0.7 s after
+      -- the last detent
+      ctx.flash_id, ctx.flash_until = id, ctx.frame + math.floor(FPS * 0.7)
     end
   end
   redraw()
@@ -13939,8 +13949,7 @@ end
 function ctx.motion_toggle()
   local on = pget("motion_rec", 0) ~= 1
   params:set("motion_rec", on and 1 or 0)
-  ctx.pop_text = on and "MOTION REC" or "MOTION OFF"
-  ctx.pop_until = ctx.frame + math.floor(FPS * 0.7)
+  ctx.say(on and "MOTION REC" or "MOTION OFF", false)
 end
 
 function key(n, z)

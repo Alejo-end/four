@@ -82,7 +82,7 @@ Two moves work on every page. K1 + K2 stops and starts everything. A tap of K1 +
 every effect off.
 
 The tempo is on SCENE (K1+E2), and `PARAMS > CLOCK > source` follows MIDI clock. Hold K1
-on MIX to see where the input goes: the norns MONITOR and four's DRY/WET both pass it
+on MASTER to see where the input goes: the norns MONITOR and four's DRY/WET both pass it
 through, with no effect on it. The guide explains both
 ([the clock](doc/manual.md#the-clock), [the input](doc/manual.md#where-the-input-goes)).
 
@@ -90,9 +90,9 @@ through, with no effect on it. The guide explains both
 
 ![The twelve pages of four](doc/ui/four.png)
 
-TAKE, VOICE, TRACKS, TAPE, FILTER, EFFECT, DELAY, REVERB, MIX, PADS, MOTION and SCENE.
+TAKE, VOICE, TRACKS, TAPE, FILTER, EFFECT, DELAY, REVERB, MASTER, PADS, MOTION and SCENE.
 E1 moves between them. The bottom line of the screen names what K2, K3, E2 and E3 do on
-each page.
+each page. MASTER was called MIX: its params keep the names `mix` and so on.
 
 ## Documentation
 

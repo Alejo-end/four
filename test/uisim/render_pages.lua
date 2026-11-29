@@ -743,11 +743,17 @@ print("done: " .. _h.ticks() .. " ticks")
 -- the opening picture (Mpages' draw_splash), at four moments
 if not VARIANT then
   local c = script_ctx()
-  for _, t in ipairs({ 4, 9, 14, 21 }) do
+  for _, t in ipairs({ 4, 9, 14, 17, 19 }) do
     c.splash_from = c.frame - t
     c.last_input = c.splash_from - 1
     redraw()
     export(string.format("%s_00_SPLASH_%02d", PREFIX, t))
   end
   c.splash_from = nil
+  -- THE PAGE POP over a track page: the name with its track, the twelve dots
+  goto_page("FILTER")
+  enc(1, 1)
+  redraw()
+  export(string.format("%s_00_PAGE_POP", PREFIX))
+  run_ticks(12)
 end
