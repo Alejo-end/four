@@ -845,9 +845,34 @@ end
 -- GRAIN on LIVE is the engine's mode 6 (the param's option 7) as before.
 -- The ninety-eighth change: the same picker on FILTER (LP HP BP) and EFFECT
 -- (E2 the slot, E3 its type).
+-- THE ROWS (the 114th change): a choice can bring a short list of its own
+-- knobs at the picker's right (GRAIN: SRC, SCALE, REV, AMP, and SYNC on
+-- LIVE). E2 turns the row in the hand and K2 steps to the next row. SRC is
+-- part of the choice and lands with it; the other rows are knobs and move at
+-- once, so they are heard while they turn. K1 puts them back as they were.
+-- (a row's `names` is the ctx table that names an option's values, `pct` a
+-- knob read in percent: the picker draws them from tables, built once)
+ctx.PICK_ROW = {
+  SRC = { word = "SRC", src = true },
+  SCALE = { word = "SCALE", id = "grain_scale", names = "GRAIN_SCALES" },
+  REV = { word = "REV", id = "grain_rev", pct = true },
+  AMP = { word = "AMP", id = "grain_amp", pct = true },
+  SYNC = { word = "SYNC", id = "live_sync", names = "LIVE_SYNC_NAMES" },
+}
+do
+  local R = ctx.PICK_ROW
+  ctx.PICK_ROWS = {
+    GRAIN = { R.SRC, R.SCALE, R.REV, R.AMP },
+    LIVE = { R.SRC, R.SCALE, R.REV, R.AMP, R.SYNC },
+  }
+end
 ctx.PICK = {
   VOICE = { words = { "OFF", "PLAY", "GRAIN", "WARP", "PV", "CLOUD" },
-    vals = { 1, 5, 2, 3, 4, 6 }, src = { "TAKE", "LIVE" }, enc = "@pick" },
+    vals = { 1, 5, 2, 3, 4, 6 }, src = { "TAKE", "LIVE" }, enc = "@pick",
+    rows = function(p)
+      if ctx.PICK.VOICE.vals[p.sel] ~= 2 then return nil end
+      return p.src == 2 and ctx.PICK_ROWS.LIVE or ctx.PICK_ROWS.GRAIN
+    end },
   FILTER = { words = { "LP", "HP", "BP" }, vals = { 1, 2, 3 }, enc = "@pick_type" },
   EFFECT = { words = EFFECT_NAMES, vals = { 1, 2, 3, 4, 5, 6, 7 }, slots = { "1", "2" },
     enc = "@pick_type" },
@@ -870,8 +895,53 @@ function ctx.pick_open(kind, id, n)
   local src = (kind == "VOICE" and cur == 7) and 2 or 1
   if kind == "VOICE" and cur == 7 then cur = 2 end
   for i, v in ipairs(P.vals) do if v == cur then sel = i end end
-  ctx.pick = { kind = kind, id = id, n = n, sel = sel, page = ctx.page, src = src, slot = 1 }
+  ctx.pick = { kind = kind, id = id, n = n, sel = sel, page = ctx.page, src = src, slot = 1,
+    row = 1, orig = {} }
+  if P.opened then P.opened(ctx.pick) end
 end
+-- the rows the wheel's choice brings now (nil for none)
+function ctx.pick_rows()
+  local p = ctx.pick
+  local P = p and ctx.PICK[p.kind]
+  local rows = P and P.rows and P.rows(p)
+  if rows and p.row > #rows then p.row = #rows end
+  return rows
+end
+-- the param a row turns (nil for SRC)
+function ctx.pick_row_id(row)
+  local p = ctx.pick
+  if not (p and row and row.id) then return nil end
+  local P = ctx.PICK[p.kind]
+  if P.row_id then return P.row_id(p, row) end
+  return tid_n(p.n or 1, row.id)
+end
+-- the row in the hand, and its word (the footer's E2 word in the picker)
+function ctx.pick_row()
+  local rows = ctx.pick_rows()
+  return rows and rows[ctx.pick.row] or nil
+end
+function ctx.pick_row_word()
+  local r = ctx.pick_row()
+  return r and r.word or "--"
+end
+-- E2 in the picker: the row in the hand
+function ctx.pick_row_turn(d)
+  local p, row = ctx.pick, ctx.pick_row()
+  if not row then return end
+  if row.src then
+    p.src = clamp(p.src + d, 1, #(ctx.PICK[p.kind].src or { 1 }))
+    return
+  end
+  local id = ctx.pick_row_id(row)
+  if not (id and params.lookup[id]) then return end
+  if p.orig[id] == nil then p.orig[id] = params:get(id) end
+  params:delta(id, d)
+end
+-- K2 in a picker with rows: the next row, round
+ctx.PICK_NEXT = { label = "NEXT", act = function()
+    local rows = ctx.pick_rows()
+    if rows then ctx.pick.row = ctx.pick.row % #rows + 1 end
+  end }
 -- EFFECT's E2 in the picker: the slot, and the wheel goes to its type
 function ctx.pick_slot(d)
   local p = ctx.pick
@@ -879,11 +949,6 @@ function ctx.pick_slot(d)
   if s == p.slot then return end
   p.slot, p.id = s, ctx.pick_id("EFFECT", p.n, s)
   p.sel = clamp(math.floor(pget(p.id, 1) + 0.5), 1, #EFFECT_NAMES)
-end
--- the picker's choice has a source (GRAIN)
-function ctx.pick_has_src()
-  local p = ctx.pick
-  return p and p.kind == "VOICE" and ctx.PICK[p.kind].vals[p.sel] == 2
 end
 -- what the say reads after slot 2's type is picked, built once
 ctx.EFFECT_SAY = {}
@@ -894,8 +959,15 @@ ctx.throw_mem = throw_mem   -- (FILTER draws OPEN's carved curve as a ghost)
 function ctx.pick_close(commit)
   local p = ctx.pick
   ctx.pick = nil
-  if not (commit and p) then return end
-  local v = ctx.PICK[p.kind].vals[p.sel]
+  if not p then return end
+  if not commit then
+    -- K1, E1, the menu: the rows' knobs go back as they were
+    for id, v in pairs(p.orig) do params:set(id, v) end
+    return
+  end
+  local P = ctx.PICK[p.kind]
+  local v = P.vals[p.sel]
+  if P.commit then return P.commit(p, v) end
   if p.kind ~= "VOICE" then
     if math.floor(pget(p.id, 1) + 0.5) ~= v then params:set(p.id, v) end
     -- the knobs stay on slot 1: say where slot 2's are (the review, finding 8)
@@ -1270,9 +1342,26 @@ local function key_def(n)
     return n == 2 and ALT_STOP or ALT_DRY
   end
   local page = PAGES[ctx.page]
+  -- a picker whose choice brings rows: K2 steps to the next row (the 114th
+  -- change)
+  if n == 2 and ctx.pick and ctx.pick.page == ctx.page and ctx.pick_rows() then
+    return ctx.PICK_NEXT
+  end
   -- an empty TAKE: K3 loads a file into the focused track (the 113th change)
   if page == "TAKE" and n == 3 and not ctx.wave_any and pget("rec", 0) ~= 1 then
     return ctx.TAKE_LOAD
+  end
+  if page == "VOICE" and n == 2 then
+    local m = pget(MODE_ID[tsel()], 1)
+    -- an empty VOICE asks as TAKE does, and K2 records; while a pass runs it
+    -- stops it, so a take begun here ends here (the 114th change)
+    if pget("rec", 0) == 1 or (not ctx.wave_any
+        and not (m == 7 and pget(tid("pv_freeze"), 0) ~= 1)) then
+      return TAKE_REC
+    end
+    -- LIVE's K2 is LOCK on every track (the 114th change: on tracks 2 to
+    -- 4 it read FRZ)
+    if m == 7 then return ctx.LOCK_K[tsel()] end
   end
   if TRACK_PAGES[page] and track2() then
     local tk = T_KEYS[tsel()][page]
@@ -1381,7 +1470,7 @@ local function enc_param(n)
   -- pan, or its send on DELAY and REVERB
   if ctx.pick and ctx.pick.page == ctx.page then
     if n == 3 then return ctx.PICK[ctx.pick.kind].enc end
-    if n == 2 and ctx.pick_has_src() then return "@pick_src" end
+    if n == 2 and ctx.pick_rows() then return "@pick_row" end
     if n == 2 and ctx.pick.kind == "EFFECT" then return "@pick_slot" end
     return nil
   end
@@ -4567,8 +4656,9 @@ function enc(n, d)
       if n == 3 then
         local P = ctx.PICK[ctx.pick.kind]
         ctx.pick.sel = clamp(ctx.pick.sel + d, 1, #P.words)
-      elseif n == 2 and ctx.pick_has_src() then
-        ctx.pick.src = clamp(ctx.pick.src + d, 1, 2)
+      elseif n == 2 and ctx.pick_rows() then
+        ctx.pick_row_turn(d)
+        ctx.flash_id, ctx.flash_until = "@pick_row", ctx.frame + math.floor(FPS * 0.7)
       elseif n == 2 and ctx.pick.kind == "EFFECT" then
         ctx.pick_slot(d)
       end

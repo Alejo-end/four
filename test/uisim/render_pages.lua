@@ -863,6 +863,10 @@ if not VARIANT then
   enc(2, 1)                             -- E2: GRAIN's source to LIVE
   redraw()
   export(string.format("%s_00_PICK_VOICE_LIVE", PREFIX))
+  key(2, 1); key(2, 0); enc(2, 2)       -- K2: the next row (SCALE), E2 turns it
+  key(2, 1); key(2, 0); enc(2, 30)      -- and REV
+  redraw()
+  export(string.format("%s_00_PICK_VOICE_ROWS", PREFIX))
   key(1, 1); key(1, 0); key(3, 0)       -- K1 closes it with no change
   params:set("mode", m0)
   run_ticks(2)

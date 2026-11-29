@@ -3385,11 +3385,16 @@ do
   enc(2, 5)
   ok(params:get("t2_size") > ts0 and params:get("size") == s0,
     "track 2's GRAIN face moves t2_size, not track 1's size")
+  -- (the 114th change: an empty VOICE's K2 is REC; FRZ needs material)
+  local wa2 = CTX.wave_any
+  CTX.wave_any = true
   ok(CTX.key_def(2).label == "FRZ", "K2 on track 2 is its FRZ")
   key(2, 1); key(2, 0)
   ok(params:get("t2_pv_freeze") == 1 and params:get("pv_freeze") == 0,
     "...and it holds track 2's freeze only")
   key(2, 1); key(2, 0)
+  CTX.wave_any = wa2
+  ok(CTX.key_def(2).label == "REC", "an empty VOICE's K2 is REC, as on TAKE")
   -- FILTER follows the same track
   T.goto_page("FILTER")
   ok(Mp.page_title() == "FILTER" and CTX.tsel() == 2, "FILTER on track 2 reads FILTER 2")
@@ -4018,7 +4023,7 @@ do
   -- THE FOLD (the ninety-seventh change): GRAIN's source on E2 of the picker
   T.goto_page("VOICE"); calls = 0
   key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1); enc(3, 1)
-  ok(CTX.enc_param(2) == "@pick_src" and CTX.pick.src == 1, "on GRAIN the picker's E2 is the source, TAKE first")
+  ok(CTX.enc_param(2) == "@pick_row" and CTX.pick.row == 1 and CTX.pick.src == 1, "on GRAIN the picker's E2 is its first row, the source, TAKE first")
   enc(2, 1)
   ok(CTX.pick.src == 2 and params:get("mode") == 5 and calls == 0, "...E2 turns it to LIVE and moves nothing")
   key(3, 0)
@@ -6042,6 +6047,60 @@ do
   ok(CTX.key_def(3) ~= CTX.TAKE_LOAD, "a TAKE with material keeps SNAP on K3")
   CTX.wave_any = wa
   package.loaded.fileselect = nil
+  params:set("track_sel", 1)
+end
+
+-- ============================================================================
+-- THE PICKER'S ROWS and the same keys on every track (the 114th change)
+-- ============================================================================
+do
+  -- (the frame clock does not run this late in the file: frames by hand)
+  local function hold3() key(3, 1); CTX.frame = CTX.frame + CTX.TAP_FRAMES + 1; CTX.tick_keys() end
+  params:set("track_sel", 2)
+  T.goto_page("VOICE")
+  local wa = CTX.wave_any
+  CTX.wave_any = true
+  params:set("t2_mode", 2)
+  params:set("t2_grain_rev", 0); params:set("t2_grain_scale", 1); params:set("t2_grain_amp", 0)
+  hold3()
+  ok(CTX.pick and CTX.pick_rows() and #CTX.pick_rows() == 4, "GRAIN in the picker brings four rows")
+  ok(CTX.key_def(2) == CTX.PICK_NEXT, "...K2 steps them (NEXT)")
+  key(2, 1); key(2, 0)
+  ok(CTX.pick_row().word == "SCALE" and CTX.enc_param(2) == "@pick_row", "...K2: the next row, SCALE")
+  enc(2, 2)
+  ok(params:get("t2_grain_scale") == 3, "...E2 turns the focused track's grain_scale at once")
+  key(2, 1); key(2, 0); enc(2, 20)
+  ok(params:get("t2_grain_rev") > 0.15 and params:get("grain_rev") == 0, "...REV, on track 2 only")
+  -- K1 closes it and puts the rows back
+  key(1, 1); key(1, 0)
+  ok(not CTX.pick and params:get("t2_grain_scale") == 1 and params:get("t2_grain_rev") == 0,
+    "K1 closes the picker and puts the rows' knobs back")
+  key(3, 0)
+  -- the release keeps them
+  hold3()
+  key(2, 1); key(2, 0); key(2, 1); key(2, 0); key(2, 1); key(2, 0)
+  ok(CTX.pick_row().word == "AMP", "...three K2s reach AMP")
+  enc(2, 10)
+  key(3, 0)
+  ok(not CTX.pick and params:get("t2_grain_amp") > 0.05, "...and the release keeps what they turned")
+  params:set("t2_grain_amp", 0)
+  -- LIVE adds SYNC
+  hold3()
+  enc(2, 1)
+  ok(CTX.pick.src == 2 and #CTX.pick_rows() == 5 and CTX.pick_rows()[5].word == "SYNC",
+    "GRAIN on LIVE brings SYNC as a fifth row")
+  key(1, 1); key(1, 0); key(3, 0)
+  -- a voice with no rows: K2 is the voice's own
+  params:set("t2_mode", 4)
+  hold3()
+  ok(CTX.pick_rows() == nil and CTX.key_def(2) ~= CTX.PICK_NEXT, "PV brings no rows")
+  key(1, 1); key(1, 0); key(3, 0)
+  -- 11: LIVE's K2 is LOCK on every track, as on track 1
+  params:set("t2_mode", 7)
+  ok(CTX.key_def(2).label == "LOCK", "VOICE K2 on LIVE is LOCK on track 2 too")
+  params:set("t2_pv_freeze", 0)
+  params:set("t2_mode", 1)
+  CTX.wave_any = wa
   params:set("track_sel", 1)
 end
 

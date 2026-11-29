@@ -561,7 +561,7 @@ local SELECTOR_IDS = {
   -- pop covers the column heads on the floor (the ninety-third change)
   ["@route_amt"] = true,
 }
-M.NO_POP = { ["@route_amt"] = true }
+M.NO_POP = { ["@route_amt"] = true, ["@pick_row"] = true }   -- (the rows read their own value)
 
 local FY = 58  -- the footer text row (four quiet words)
 
@@ -626,6 +626,8 @@ for k in pairs(SHORT) do
 end
 local function label_for(id, full)
   if not id then return "--" end
+  -- the picker's row in the hand names itself (the 114th change)
+  if id == "@pick_row" then return C.pick_row_word and C.pick_row_word() or "--" end
   id = T2_BASE[id] or id
   if full then return FULL[id] or SHORT[id] or string.upper(id) end
   return SHORT[id] or "--"
@@ -1176,6 +1178,21 @@ function M.VO.ground(l, x0, x1, half)
     if a > 0 then U.R(x, 33 - a, 1, 2 * a, l) end
   end
 end
+-- the take in the window as its outline: the top and the bottom edge, 1 px,
+-- joined from column to column (a voice that is off, a track that is silent)
+function M.VO.outline(l)
+  local A = M.VO.A
+  local prev = A[2]
+  screen.level(l)
+  for x = 2, 125 do
+    local a = A[x]
+    local lo, hi = min(a, prev), max(a, prev)
+    screen.rect(x, 33 - hi, 1, hi - lo + 1)
+    screen.rect(x, 33 + lo, 1, hi - lo + 1)
+    prev = a
+  end
+  screen.fill()
+end
 -- PLAY: the take solid at VAL, and a comet behind the needle as long as the
 -- speed, on the side the head came from. With erosion the take loses pieces.
 function M.VO.play(frame, hx, scan, dim)
@@ -1313,8 +1330,9 @@ local function body_VOICE(frame)
     U.t_state(M.VO.GEN[min(eros_gen, 99)], U.VAL)
   end
   if empty then
+    -- the one invitation, and K2 records here (the 114th change)
     U.hl(2, 125, 33, U.HAIR)
-    U.invite("EMPTY - REC ON TAKE")
+    U.invite(M.TK.EMPTY)
     U.map(nil, nil, nil, nil)
     return
   end
@@ -1322,8 +1340,9 @@ local function body_VOICE(frame)
   local ph = clamp(track_phase(), 0, 1)
   local hx = 2 + floor(clamp((ph - lo) / max(hi - lo, 0.0001), 0, 1) * 123 + 0.5)
   if mode == 1 or silent then
-    -- OFF, or nothing heard: the take lies flat and dim, nothing white
-    V.ground(U.RAIL, nil, nil, 5)
+    -- OFF, or nothing heard: the take's outline at RAIL, nothing white (the
+    -- 114th change: a filled ground read as a grey slab)
+    V.outline(U.RAIL)
   elseif mode == 7 then
     V.ring(frame, hx, scan, held_pv)
   else
@@ -1364,13 +1383,45 @@ function M.draw_pick()
       "SLOT", P.slots, p.slot)
     return
   end
+  if P.draw then return P.draw(p, v) end
   if v == 2 and p.src == 2 then v = 7 end      -- GRAIN on LIVE
+  local rows = C.pick_rows and C.pick_rows()
+  if rows then
+    -- GRAIN brings its rows: they take the place of its words
+    U.picker(P.words, p.sel)
+    M.pick_rows(rows, p, P)
+    return
+  end
   local d = M.PICK_DESC[v]
   local face = v ~= 1 and C.VOICE_FACE and C.VOICE_FACE[v]
-  local side = P.vals[p.sel] == 2
   U.picker(P.words, p.sel, d[1], d[2],
-    face and label_for(face[1], true), face and label_for(face[2], true),
-    side and "SRC" or nil, side and P.src or nil, p.src)
+    face and label_for(face[1], true), face and label_for(face[2], true))
+end
+-- THE PICKER'S ROWS (the 114th change): at the right of the rail, one row
+-- every 8 px from y 13. The row in the hand stands on a HAIR band at HAND;
+-- the others' words are at LAB and their values at VAL. K2 steps the hand
+-- down the rows, E2 turns its value.
+function M.pick_rows(rows, p, P)
+  for i = 1, #rows do
+    local row = rows[i]
+    local y = 13 + (i - 1) * 8
+    local cur = i == p.row
+    if cur then U.R(68, y - 2, 60, 9, U.HAIR) end
+    ptext(row.word, 70, y, 1, cur and U.HAND or U.LAB)
+    local s
+    if row.src then
+      s = P.src[p.src]
+    else
+      local id = C.pick_row_id(row)
+      local v = pget(id, 0)
+      if row.names then s = C[row.names][clamp(floor(v + 0.5), 1, #C[row.names])]
+      elseif row.pct then s = U.pct(v)
+      elseif row.ms then s = v < 2 and U.ms(v) or U.secs(v)
+      elseif row.track then s = M.MO.TRK[clamp(floor(v + 0.5), 1, 4)]
+      else s = U.NUM[clamp(floor(v + 0.5), 0, 999)] end
+    end
+    ptext_r(s, 126, y, 1, cur and U.HAND or U.VAL)
+  end
 end
 
 -- ============================================================================
@@ -2420,7 +2471,7 @@ end
 --     limit of 200 locals.)
 -- ============================================================================
 local LFO_N = 4
-M.MO = { Y = { 24, 34, 44 }, GX0 = 50, GX1 = 120, CELL = {}, LOOP = {},
+M.MO = { TRK = { "T1", "T2", "T3", "T4" }, Y = { 24, 34, 44 }, GX0 = 50, GX1 = 120, CELL = {}, LOOP = {},
   TAG = { "1>", "2>", "3>", "4>" }, OFF = { "1 OFF", "2 OFF", "3 OFF", "4 OFF" },
   NONE = "--", SHARED = "-", ARM = "MOVE A KNOB", EMPTY = "EMPTY - K2 ARM",
   PID = {} }

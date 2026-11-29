@@ -119,7 +119,10 @@ The voice's name is the box at the top left (dim when the track is silent). The 
 the window of the take, and each voice draws how it reads it: PLAY the take with a comet
 behind the head, GRAIN the grains over a dim take, WARP its overlapping windows, PV the
 take as spectral columns, CLOUD soft blocks. The line at the bottom is the window in the
-60 seconds. A change of voice shows the old picture fading under the new one.
+60 seconds. A change of voice shows the old picture fading under the new one. A voice that
+is OFF, or a track that is silent, leaves the take as a dim outline. An empty track says
+`EMPTY - K2 REC`, and there K2 records as on TAKE (while a pass records, K2 on VOICE stops
+it).
 
 K3 steps to the next voice. Hold K3 for the picker: the voices as a wheel, with what each
 one is and the knobs it brings. Turn E3 to choose, and let go of K3 to change the voice
@@ -165,7 +168,10 @@ and the spread is then its reach (12 st is four steps each way); `grain level ra
 each grain's level up or down while the cloud keeps its loudness (with the FourStretch
 plugin only). A scene keeps them, a copy carries them, a modulator and a motion lane can
 move the reverse and the level. VOICE names the ones that are up after the voice's box
-(`REV`, the scale, `AMP`). They have no encoder.
+(`REV`, the scale, `AMP`). They are in the picker too: hold K3 with GRAIN in the wheel,
+and its rows stand at the right, SRC, SCALE, REV, AMP, and SYNC (the live delay sync) on
+LIVE. K2 (NEXT) steps the row, E2 turns it, and the sound follows at once. Let go of K3
+to keep them, or press K1 to put them back as they were.
 
 In PLAY on track 1, hold K1 for erode and wear. Each pass of the loop then rewrites the
 take a little darker and quieter, and GEN counts the passes. K2 becomes HEAL: it parks the

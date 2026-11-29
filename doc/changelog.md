@@ -6444,3 +6444,30 @@ Lua only.
 - Not on the norns. Nothing to hear. The file browser has not been opened from a script's
   key on the device yet: norns's `fileselect.enter` takes the keys and the screen until it
   calls back, as it does for PARAMS.
+
+## The 114th change: VOICE, the picker's rows, the same keys on every track (2026-11-29)
+
+Lua only.
+- THE PICKER'S ROWS: a choice can bring a short list of its own knobs at the picker's
+  right, in place of its words. GRAIN brings SRC (TAKE or LIVE, as before), SCALE, REV and
+  AMP, and on LIVE also SYNC (the live delay sync): the 108th and 109th changes' knobs had
+  no key until now. The row in the hand stands on a HAIR band at HAND. K2 is NEXT while
+  the picker shows rows; E2 turns the row in the hand. SRC is part of the choice and lands
+  with it at the release; the other rows are knobs that move at once, so they are heard,
+  and K1 (or E1, or the menu) puts them back. `ctx.PICK_ROW`, `ctx.PICK_ROWS`,
+  `ctx.pick_rows`, `ctx.pick_row_turn`, `ctx.PICK_NEXT`, `M.pick_rows`; the footer's E2
+  word is the row's (`@pick_row`), with no value pop (the row reads its own value). The
+  framework takes a kind's `rows`, `row_id`, `commit` and `draw`, for MOTION's and
+  SCENE's pickers to come.
+- VOICE OFF, or a silent track: the take is its outline at RAIL (`M.VO.outline`), 1 px at
+  its top and its bottom. The filled ground read as a solid grey slab.
+- An empty VOICE says `EMPTY - K2 REC`, the one invitation, and K2 records there as on
+  TAKE; while a pass records K2 on VOICE is REC, so a take begun there ends there.
+- THE SAME KEYS ON EVERY TRACK: VOICE K2 on LIVE was LOCK on track 1 and FRZ on tracks 2
+  to 4; it is LOCK on all four. What stays different is engine work: the erosion (ERODE,
+  WEAR, HEAL) runs on track 1 alone, so VOICE in PLAY keeps SPEED and PITCH on K1 and FRZ
+  on K2 on tracks 2 to 4 (doc/controls.md lists it).
+- test_control: the rows (four on GRAIN, five on LIVE, NEXT, E2 on the focused track's
+  knob, K1 puts them back, the release keeps them, none on PV), REC on an empty VOICE,
+  LOCK on track 2. The render suite has `00_PICK_VOICE_ROWS`.
+- Not on the norns. Not heard.
