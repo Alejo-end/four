@@ -783,6 +783,9 @@ if not VARIANT then
   key(3, 1); run_ticks(6); enc(3, 1)
   redraw()
   export(string.format("%s_00_PICK_VOICE", PREFIX))
+  enc(2, 1)                             -- E2: GRAIN's source to LIVE
+  redraw()
+  export(string.format("%s_00_PICK_VOICE_LIVE", PREFIX))
   key(1, 1); key(1, 0); key(3, 0)       -- K1 closes it with no change
   params:set("mode", m0)
   run_ticks(2)

@@ -42,8 +42,9 @@ day. The device runs 199 since 2026-11-21.
   restarts on the clock (`loop_sync`, `head_sync`). A motion pass in bars counts from
   the bar line before its first move. K1 held on MASTER (the page MIX) shows the input's two ways out
   (MONITOR and DRY/WET).
-- Each track has a voice (OFF GRAIN WARP PV PLAY CLOUD LIVE; VOICE K3 steps it, K3 held is
-  THE PICKER, a wheel that changes the voice once at the release), a window, a filter, COLOR
+- Each track has a voice (OFF GRAIN WARP PV PLAY CLOUD; VOICE K3 steps it, K3 held is
+  THE PICKER, a wheel that changes the voice once at the release; GRAIN's source TAKE or
+  LIVE is on the picker's E2), a window, a filter, COLOR
   (drive, crush), two EFFECT slots in series and its sends to the delay and the reverb.
   The effect types are OFF CHORUS FLANGE WOBBLE RESON RING ECHO, each with an amount and
   a rate. The second slot's type has no key yet: it is in PARAMS. The amount knob rises
@@ -53,7 +54,9 @@ day. The device runs 199 since 2026-11-21.
   regular to Poisson. A cloud holds 48 pairs with the plugin and 32 without. CLOUD is
   Mutable Instruments Clouds: `FourCloud` from our plugin, else an installed MiClouds,
   else the GRAIN granulator. The log says which (`four: CLOUD is FourCloud`).
-- LIVE (the eighty-ninth change, doc/s4-plan.md) grains the line input with no take: the
+- LIVE (the eighty-ninth change, doc/s4-plan.md) grains the line input with no take. Since
+  the ninety-seventh change it is GRAIN with the source LIVE (`grain_src` and its twins,
+  a view of the mode: the mode param's option 7 and engine mode 6 stay the truth). The
   track writes the input round its window (`\four_live_w`) and `\four_live` reads behind
   the write head. `clouds_pos` is the distance, `scan` the read's speed against the head,
   `pv_freeze` the lock. A locked ring is a take. No command was added.
@@ -221,6 +224,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 94th: THE MIX POP: K1+E1 on any page but TRACKS shows the four rows, E3 the level, E2 the pan or the send (Lua, test tools) | no | nothing to hear |
 | 95th: TAKE: the stage is the take (1024 bins), the map, the flag, the landing, the count from a table (Lua, test tools) | no | nothing to hear |
 | 96th: VOICE on the window with each voice's picture, the cross, THE PICKER on K3 held (VOICE, TRACKS) (Lua, test tools) | no | nothing to hear |
+| 97th: THE FOLD: LIVE is GRAIN with the source LIVE (`grain_src` and twins, the picker's E2, K2 LOCK, E2 SIZE E3 POS) (Lua, test tools) | no | nothing to hear |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody

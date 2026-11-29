@@ -136,6 +136,8 @@ local MOTION_EXCLUDE = {
   "rec", "tape_rec", "rec_level", "pre_level", "resample", "regen",
   "rec_wait", "rec_thresh", "rec_end", "rec_source", "rec_align", "rec_sync",
   "loop_sync",
+  -- GRAIN's source is a view of the mode, which a lane records
+  "grain_src", "t2_grain_src", "t3_grain_src", "t4_grain_src",
   "take_undo", "undo_keep",
   "clear_rec", "sample_file", "export_take", "take_tighten", "print_take",
   "t2_file", "t3_file", "t4_file",   -- four: each track's own material

@@ -254,6 +254,8 @@ local SCENE_EXCLUDE = {
   "rec", "tape_rec", "rec_level", "pre_level", "clear_rec", "sample_file",
   "t2_file", "t3_file", "t4_file",   -- four: each track's own material
   "rec_wait", "rec_thresh", "rec_end", "rec_source", "rec_align", "rec_sync",
+  -- GRAIN's source is a view of the mode, which a scene recalls
+  "grain_src", "t2_grain_src", "t3_grain_src", "t4_grain_src",
   "loop_sync",
   "take_undo", "undo_keep",
   "export_take", "take_tighten", "print_take", "print_len",

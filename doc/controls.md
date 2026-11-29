@@ -52,7 +52,7 @@ modes, and VOICE draws HELD dim.
 | VOICE (WARP) | WIN `warp_window` | RANDOM `warp_rand` | SPEED `scan` | PITCH `pitch` | FRZ* | VOICE, hold VOICE | no |
 | VOICE (PV) | SPEED `scan` | PITCH `pitch` | SPEED `scan` | PITCH `pitch` | FRZ* | VOICE, hold VOICE | no |
 | VOICE (CLOUD) | SIZE `size` | DENSITY `density` | SPEED `scan` | PITCH `pitch` | FRZ* | VOICE, hold VOICE | no |
-| VOICE (LIVE) | POS `clouds_pos` | SIZE `size` | SPEED `scan` | PITCH `pitch` | FRZ* | VOICE, hold VOICE | no |
+| VOICE (LIVE) | SIZE `size` | POS `clouds_pos` | SPEED `scan` | PITCH `pitch` | LOCK* | VOICE, hold VOICE | no |
 | VOICE (OFF) | SPEED `scan` | PITCH `pitch` | SPEED `scan` | PITCH `pitch` | FRZ* | VOICE, hold VOICE | no |
 | TRACKS | TRACK `track_sel` | LEVEL `@trk_level` | TO `@route_to` | AMT `@route_amt` | MUTE, hold SOLO | VOICE, hold VOICE | no |
 | TAPE | RATE `tape_rate` | LOOP `loop_end` | PRE `tape_pre` | SOURCE `cut_source` | REC* | REV* | yes |
@@ -76,3 +76,4 @@ on K1 and FRZ on K2.
 | Page | E2 | E3 | K1+E2 | K1+E3 | K2 | K3 | Erase |
 |---|---|---|---|---|---|---|---|
 | VOICE 2 (PLAY) | SPEED `t2_scan` | PITCH `t2_pitch` | SPEED `t2_scan` | PITCH `t2_pitch` | FRZ* | VOICE, hold VOICE | no |
+| VOICE 2 (LIVE) | SIZE `t2_size` | POS `t2_clouds_pos` | SPEED `t2_scan` | PITCH `t2_pitch` | FRZ* | VOICE, hold VOICE | no |

@@ -717,8 +717,15 @@ function M.picker(list, sel, d1, d2, b1, b2, side, opts, at)
     if b2 then ptext(b2, 69 + text_w(b1, 1) + 5, 36, 1, LAB) end
   end
   if side then
-    ptext(side, 69, 47, 1, LAB)
-    local x = 69 + text_w(side, 1) + 4
+    -- the options' width; the label goes when they would not fit by x 126
+    -- (the footer's E2 word names it too)
+    local ow = 0
+    for i = 1, #opts do ow = ow + text_w(opts[i], 1) + (i == at and 7 or 7) end
+    local x = 69
+    if 69 + text_w(side, 1) + 4 + ow <= 127 then
+      ptext(side, 69, 47, 1, LAB)
+      x = 69 + text_w(side, 1) + 4
+    end
     for i = 1, #opts do
       if i == at then x = x + M.chip(opts[i], x, 45) + 2
       else
@@ -2970,6 +2977,8 @@ local MOTION_EXCLUDE = {
   "rec", "tape_rec", "rec_level", "pre_level", "resample", "regen",
   "rec_wait", "rec_thresh", "rec_end", "rec_source", "rec_align", "rec_sync",
   "loop_sync",
+  -- GRAIN's source is a view of the mode, which a lane records
+  "grain_src", "t2_grain_src", "t3_grain_src", "t4_grain_src",
   "take_undo", "undo_keep",
   "clear_rec", "sample_file", "export_take", "take_tighten", "print_take",
   "t2_file", "t3_file", "t4_file",   -- four: each track's own material
@@ -4769,6 +4778,8 @@ local SCENE_EXCLUDE = {
   "rec", "tape_rec", "rec_level", "pre_level", "clear_rec", "sample_file",
   "t2_file", "t3_file", "t4_file",   -- four: each track's own material
   "rec_wait", "rec_thresh", "rec_end", "rec_source", "rec_align", "rec_sync",
+  -- GRAIN's source is a view of the mode, which a scene recalls
+  "grain_src", "t2_grain_src", "t3_grain_src", "t4_grain_src",
   "loop_sync",
   "take_undo", "undo_keep",
   "export_take", "take_tighten", "print_take", "print_len",
@@ -6833,7 +6844,7 @@ local SHORT = {
   -- the ROUTE page: its cursor and the selected send's amount
   route_sel = "SEND", ["@route_amt"] = "AMT",
   track_sel = "TRACK", ["@route_to"] = "TO", ["@trk_level"] = "LEVEL",
-  ["@trk_pan"] = "PAN", ["@pop_send"] = "SEND", ["@pick"] = "VOICE",
+  ["@trk_pan"] = "PAN", ["@pop_send"] = "SEND", ["@pick"] = "VOICE", ["@pick_src"] = "SRC",
 }
 -- tracks 3 and 4 (four): track 2's words with the number changed, and the
 -- sends as "2>3" (from track 2 into track 3). Built once, at load.
@@ -7627,7 +7638,8 @@ end
 -- take, and each voice draws how it reads it. (Fields of M.VO: this file is
 -- at Lua's limit of 200 locals.)
 M.VO = { A = {}, X0 = 2, X1 = 125, prev = nil, from = nil, at = -99,
-  NAME = { "OFF", "GRAIN", "WARP", "PV", "PLAY", "CLOUD", "LIVE" } }
+  -- (LIVE is GRAIN on LIVE since the ninety-seventh change: its tag says so)
+  NAME = { "OFF", "GRAIN", "WARP", "PV", "PLAY", "CLOUD", "GRAIN" } }
 for x = 0, 127 do M.VO.A[x] = 0 end
 M.VO.GEN = {}
 for g = 0, 99 do M.VO.GEN[g] = "GEN " .. g end
@@ -7771,6 +7783,7 @@ local function body_VOICE(frame)
   -- quiet words, one state word
   U.title()
   U.t_chip(V.NAME[mode], mode ~= 1 and not silent)
+  if mode == 7 then U.t_tag("LIVE", silent and U.LAB or U.HAND) end
   if mode == 5 and not on_t2() and pget("erode", 0) > 0 then U.t_word("ERODE") end
   if mode == 7 then
     U.t_state(held_pv and "LOCKED" or "WRITING", held_pv and U.HAND or U.VAL)
@@ -7814,10 +7827,13 @@ function M.draw_pick()
   local p = C.pick
   local P = C.PICK[p.kind]
   local v = P.vals[p.sel]
+  if v == 2 and p.src == 2 then v = 7 end      -- GRAIN on LIVE
   local d = M.PICK_DESC[v]
   local face = v ~= 1 and C.VOICE_FACE and C.VOICE_FACE[v]
+  local side = P.vals[p.sel] == 2
   U.picker(P.words, p.sel, d[1], d[2],
-    face and label_for(face[1], true), face and label_for(face[2], true))
+    face and label_for(face[1], true), face and label_for(face[2], true),
+    side and "SRC" or nil, side and P.src or nil, p.src)
 end
 
 -- ============================================================================
@@ -10492,7 +10508,9 @@ end
 -- PARAMS). Tracks 2 to 4 start OFF, so their first tap lands on PLAY. The
 -- options are append-only (a PSET stores the index): CLOUD is the sixth and
 -- LIVE the seventh.
-local MODE_NEXT = { 5, 3, 4, 6, 2, 7, 5 }
+-- (the ninety-seventh change: LIVE left the cycle. It is GRAIN with the
+-- source LIVE, picked on K3 held; from it the cycle goes on as from GRAIN)
+local MODE_NEXT = { 5, 3, 4, 6, 2, 5, 3 }
 local function cycle_mode(id)
   local m = math.floor(pget(id, 5) + 0.5)
   params:set(id, MODE_NEXT[m] or 5)
@@ -10560,21 +10578,32 @@ end
 -- turns, and the choice lands ONCE, at the release. K1 closes it with no
 -- change, and so do E1 and the norns menu. (Fields of ctx: this chunk is at
 -- Lua's limit of 200 locals.)
+-- THE FOLD (the ninety-seventh change): LIVE is GRAIN with the source LIVE.
+-- The wheel has no LIVE: on GRAIN, E2 picks the source (TAKE or LIVE), and
+-- GRAIN on LIVE is the engine's mode 6 (the param's option 7) as before.
 ctx.PICK = {
-  VOICE = { words = { "OFF", "PLAY", "GRAIN", "WARP", "PV", "CLOUD", "LIVE" },
-    vals = { 1, 5, 2, 3, 4, 6, 7 } },
+  VOICE = { words = { "OFF", "PLAY", "GRAIN", "WARP", "PV", "CLOUD" },
+    vals = { 1, 5, 2, 3, 4, 6 }, src = { "TAKE", "LIVE" } },
 }
 function ctx.pick_open(kind, id, n)
   local P = ctx.PICK[kind]
   local cur, sel = math.floor(pget(id, 1) + 0.5), 1
+  local src = cur == 7 and 2 or 1
+  if cur == 7 then cur = 2 end
   for i, v in ipairs(P.vals) do if v == cur then sel = i end end
-  ctx.pick = { kind = kind, id = id, n = n, sel = sel, page = ctx.page }
+  ctx.pick = { kind = kind, id = id, n = n, sel = sel, page = ctx.page, src = src }
+end
+-- the picker's choice has a source (GRAIN)
+function ctx.pick_has_src()
+  local p = ctx.pick
+  return p and ctx.PICK[p.kind].vals[p.sel] == 2
 end
 function ctx.pick_close(commit)
   local p = ctx.pick
   ctx.pick = nil
   if not (commit and p) then return end
   local v = ctx.PICK[p.kind].vals[p.sel]
+  if v == 2 and p.src == 2 then v = 7 end
   if math.floor(pget(p.id, 1) + 0.5) == v then return end
   -- OFF remembers the voice, so K2 (ON) brings it back
   if v == 1 and p.n and ctx.T_ON then ctx.T_ON[p.n].poff(); return end
@@ -10657,6 +10686,11 @@ for n = 1, NTRACKS do
 end
 
 ctx.T_ON = T_ON   -- (the picker's OFF goes through ON's memory)
+-- VOICE K2 on GRAIN on LIVE: LOCK, the ring's lock (the PV freeze)
+ctx.LOCK_K = {}
+for n = 1, NTRACKS do
+  ctx.LOCK_K[n] = pk("LOCK", n == 1 and "pv_freeze" or ("t" .. n .. "_pv_freeze"))
+end
 
 -- ---- the routing (four) -------------------------------------------------
 -- The S-4's sends: each track's filtered output can feed any other track's
@@ -10874,7 +10908,11 @@ local function key_def(n)
     if ctx.solo == t then return T_SOLO[t] end
     return pget(MODE_ID[t], 1) == 1 and T_ON[t] or T_MUTE[t]
   end
-  -- VOICE K2 is mode-contextual, like its encoders: PLAY = HEAL, else FRZ
+  -- VOICE K2 is mode-contextual, like its encoders: PLAY = HEAL, LIVE =
+  -- LOCK (the ring's lock is the PV freeze), else FRZ
+  if page == "VOICE" and n == 2 and pget(MODE_ID[tsel()], 1) == 7 then
+    return ctx.LOCK_K[tsel()]
+  end
   if page == "VOICE" and n == 2 and pget("mode", 5) == 5 then
     return VOICE_HEAL
   end
@@ -10935,7 +10973,7 @@ local VOICE_FACE = {
   { "scan", "pitch" },            -- PV
   { "scan", "pitch" },            -- PLAY
   { "size", "density" },          -- CLOUD
-  { "clouds_pos", "size" },       -- LIVE
+  { "size", "clouds_pos" },       -- LIVE (GRAIN on LIVE: SIZE, then POS)
 }
 ctx.VOICE_FACE = VOICE_FACE
 -- GRAIN's K1 pair: SPRAY (how far grains land from the head) and the pitch
@@ -10959,6 +10997,7 @@ local function enc_param(n)
   -- pan, or its send on DELAY and REVERB
   if ctx.pick and ctx.pick.page == ctx.page then
     if n == 3 then return "@pick" end
+    if n == 2 and ctx.pick_has_src() then return "@pick_src" end
     return nil
   end
   if ctx.mix_pop then
@@ -12020,7 +12059,24 @@ function ctx.live_lock(n)
   LV.sync(n)
   return true
 end
+-- GRAIN's SOURCE (the ninety-seventh change): `grain_src` and its twins,
+-- TAKE or LIVE. It is a view of the mode: LIVE is GRAIN on LIVE, so the
+-- mode stays the one truth (and every PSET reads as it did). Setting the
+-- source on GRAIN moves the mode, and the mode keeps the source in step.
+ctx.SRC_ID = { "grain_src", "t2_grain_src", "t3_grain_src", "t4_grain_src" }
+function ctx.add_grain_src(n)
+  local id = ctx.SRC_ID[n]
+  params:add_option(id, (n == 1 and "" or ("t" .. n .. " ")) .. "grain source", { "TAKE", "LIVE" }, 1)
+  params:set_action(id, function(v)
+    local mid = LV.mode_id(n)
+    local m = math.floor(pget(mid, 1) + 0.5)
+    if v == 2 and m == 2 then params:set(mid, LV.MODE)
+    elseif v == 1 and m == LV.MODE then params:set(mid, 2) end
+  end)
+end
 function ctx.live_mode(n, v)
+  local sid = ctx.SRC_ID[n]
+  if params.lookup[sid] then params:set(sid, v == LV.MODE and 2 or 1, true) end
   local f = engine[LV.mode_id(n)]
   if v == LV.MODE and pget(LV.freeze_id(n), 0) == 0 and (take_of(n)) then
     -- (set first, so the engine never makes a writer over the take)
@@ -13166,7 +13222,7 @@ local function init_params()
     { "GRANULAR", "STRETCH", "LOOP", "SPECTRAL" }, 1)
   add_eng_control("clouds_lofi", "grain lofi", unit(0.0))
 
-  params:add_group("grp_stretch", "voice - stretch", 5)
+  params:add_group("grp_stretch", "voice - stretch", 6)
   -- mode swaps the playback synth in the engine: only the active algorithm
   -- costs CPU; OFF frees the SC voice entirely
   -- PLAY (clean straight loop = the exact recorded sample) is the
@@ -13174,6 +13230,7 @@ local function init_params()
   -- on for mangling. appended (not reordered) so 1..4 keep their meaning.
   add_eng_option("mode", "mode", MODE_NAMES, 5)
   params:set_action("mode", function(v) ctx.live_mode(1, v) end)
+  ctx.add_grain_src(1)
   add_eng_control("warp_window", "warp window",
     controlspec.new(0.05, 0.5, "exp", 0, 0.25, "s"))
   params:add_number("warp_overlaps", "warp overlaps", 1, 8, 4)
@@ -13323,12 +13380,13 @@ local function init_params()
   end
   for n = 2, NTRACKS do
     local pre, lab = "t" .. n .. "_", "t" .. n .. " "
-    params:add_group("grp_t" .. n, "track " .. n, 35)
+    params:add_group("grp_t" .. n, "track " .. n, 36)
     -- its own material from a file (the take of track n), like `sample_file`
     params:add_file(pre .. "file", lab .. "load file", _path.audio)
     params:set_action(pre .. "file", function(f) ctx.track_load(n, f) end)
     add_eng_option(pre .. "mode", lab .. "mode", MODE_NAMES, 1)
     params:set_action(pre .. "mode", function(v) ctx.live_mode(n, v) end)
+    ctx.add_grain_src(n)
     add_eng_control(pre .. "level", lab .. "level", controlspec.new(0, 1.5, "lin", 0, 1.0, ""),
       function(v) return v * ctx.track_gain(n) end)
     add_eng_control(pre .. "pos_start", lab .. "win start", fine_unit(0.0))
@@ -14013,6 +14071,8 @@ function enc(n, d)
       if n == 3 then
         local P = ctx.PICK[ctx.pick.kind]
         ctx.pick.sel = clamp(ctx.pick.sel + d, 1, #P.words)
+      elseif n == 2 and ctx.pick_has_src() then
+        ctx.pick.src = clamp(ctx.pick.src + d, 1, 2)
       end
       redraw()
       return

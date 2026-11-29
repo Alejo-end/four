@@ -324,8 +324,15 @@ function M.picker(list, sel, d1, d2, b1, b2, side, opts, at)
     if b2 then ptext(b2, 69 + text_w(b1, 1) + 5, 36, 1, LAB) end
   end
   if side then
-    ptext(side, 69, 47, 1, LAB)
-    local x = 69 + text_w(side, 1) + 4
+    -- the options' width; the label goes when they would not fit by x 126
+    -- (the footer's E2 word names it too)
+    local ow = 0
+    for i = 1, #opts do ow = ow + text_w(opts[i], 1) + (i == at and 7 or 7) end
+    local x = 69
+    if 69 + text_w(side, 1) + 4 + ow <= 127 then
+      ptext(side, 69, 47, 1, LAB)
+      x = 69 + text_w(side, 1) + 4
+    end
     for i = 1, #opts do
       if i == at then x = x + M.chip(opts[i], x, 45) + 2
       else

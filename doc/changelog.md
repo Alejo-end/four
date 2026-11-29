@@ -5989,3 +5989,26 @@ four, ninety-sixth change: **VOICE and THE PICKER (Lua, test tools, documents)**
   a section for the picker (one mode call at the release, K1, E1, track 2) and the track
   switch and TRACKS's OFF rewritten for it.
 - Not on the norns. Nothing to hear.
+
+four, ninety-seventh change: **THE FOLD: LIVE is GRAIN with the source LIVE (Lua, test
+tools, documents)**. 2026-11-29. The seventh step of doc/ui-design.md (3.2, 4), the user's
+decision, with the review's finding 6 (the tag reads LIVE, not IN).
+- Four new params: `grain_src` and its twins `t2_grain_src` to `t4_grain_src`, TAKE or
+  LIVE, in `voice - stretch` and each track's group. They are a view of the mode: the
+  mode param keeps its option 7 (LIVE) and the engine its mode 6, so every PSET, scene,
+  MIDI map and motion lane reads as it did, and no load shim is needed. Setting the source
+  to LIVE on GRAIN sets the mode to 7, TAKE on mode 7 sets GRAIN, and the mode keeps the
+  source in step. The source is in SCENE_EXCLUDE and MOTION_EXCLUDE: the mode is what a
+  scene recalls and a lane records.
+- LIVE leaves the K3 cycle (PLAY GRAIN WARP PV CLOUD) and the picker's wheel. On GRAIN the
+  picker's E2 picks the source (`SRC` in the footer), and the release lands GRAIN on LIVE
+  once. The picker says `GRAINS OF THE INPUT` and brings SIZE and POS. The picker's source
+  row drops its label when the options would not fit by x 126.
+- VOICE on LIVE: the chip GRAIN and the tag LIVE, the state word WRITING or LOCKED. E2 is
+  SIZE and E3 POS (the user's decision; they were POS and SIZE). K2 is LOCK.
+- TRACKS still names a live track LIVE in its row: the source is what tells it apart there.
+- test_control: the cycle without LIVE, the face SIZE POS, and a section for the fold (the
+  source on the picker's E2, one mode call, LOCK, the picker opening on GRAIN LIVE, the
+  source param both ways and on another voice, the twins). The render suite has the
+  picker with the source LIVE.
+- Not on the norns. Nothing to hear.

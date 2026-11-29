@@ -52,8 +52,9 @@ the plugin yourself, see [ugen/README.md](../ugen/README.md).
 1. Plug in your gear. On TAKE, press K2, play a phrase and press K2 again. The take loops
    back dry. The small diamond beside the title means that you hear the recording exactly.
 2. Turn E2 and E3 to move the edges of the loop.
-3. Turn E1 to VOICE. K3 steps through PLAY, GRAIN, WARP, PV, CLOUD and LIVE. The picture
-   is the voice's own mechanism.
+3. Turn E1 to VOICE. K3 steps through PLAY, GRAIN, WARP, PV and CLOUD. Hold K3 for the
+   picker, where GRAIN can also take the live input. The picture is the voice's own
+   mechanism.
 4. FILTER and EFFECT start at zero. Turn them up.
 5. DELAY and REVERB are silent until a track sends to them. On TRACKS, hold K1 and open
    the send D or R of the track.
@@ -136,17 +137,20 @@ CLOUD is Mutable Instruments Clouds, for texture: `FourCloud` from the plugin, o
 MiClouds. OFF silences the track and frees its CPU. A change of voice on a track that
 plays crosses over: the sound does not stop, and the loop goes on from where it is.
 
-LIVE is a granulator on the line input, with no take needed. The track writes the input
-round its window, and the grains read behind the write head. E2 (POS) sets how far behind:
-0 is as near as the grains can read, the middle is 1 second, the top is 4 seconds. E3 is
-the grain size. Hold K1 for scan and pitch. In LIVE, scan is the speed of the read against
-the write head: 1 follows it at the same distance, 0 stands on one place until the ring
-comes round, and the values between them stretch the sound and catch up a ring later.
-K2 locks the ring (LOCKED): nothing more is written, and the grains go on over what the
-ring holds. A locked ring is a take, so PLAY, WARP and PV can play it. A track that holds
-a take starts LIVE locked, so nothing is lost. K2 then opens it, after four keeps an UNDO
-copy of the take. An empty track starts LIVE open. The window is the ring: a shorter
-window is a shorter ring. The density, spray and the other grain knobs are in PARAMS.
+GRAIN can read the line input live, with no take needed: hold K3, turn E3 to GRAIN, turn
+E2 to LIVE and let go. The box `LIVE` beside GRAIN says so (this was the voice LIVE before;
+`PARAMS > voice - stretch > grain source` is the same switch). The track writes the input
+round its window, and the grains read behind the write head, which is the small flag. E2
+is the grain size and E3 (POS) sets how far behind the flag the grains read: 0 is as near
+as the grains can read, the middle is 1 second, the top is 4 seconds. Hold K1 for scan and
+pitch. Here scan is the speed of the read against the write head: 1 follows it at the same
+distance, 0 stands on one place until the ring comes round, and the values between them
+stretch the sound and catch up a ring later. K2 is LOCK: nothing more is written, and the
+grains go on over what the ring holds (LOCKED, the flag hollow). A locked ring is a take,
+so PLAY, WARP and PV can play it. A track that holds a take starts locked, so nothing is
+lost. K2 then opens it, after four keeps an UNDO copy of the take. An empty track starts
+open (WRITING). The window is the ring: a shorter window is a shorter ring. The density,
+spray and the other grain knobs are in PARAMS.
 
 In PLAY on track 1, hold K1 for erode and wear. Each pass of the loop then rewrites the
 take a little darker and quieter, and GEN counts the passes. K2 becomes HEAL: it parks the

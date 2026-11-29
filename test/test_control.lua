@@ -927,15 +927,16 @@ do
     "VOICE K1+E2/E3 in GRAIN move SPRAY and the pitch spread")
   params:set("pos_jitter", j0); params:set("grain_pitch_spread", s0)
   key(1, 0)
-  -- the K3 cycle: PLAY > GRAIN > WARP > PV > CLOUD > LIVE > PLAY, OFF skipped
+  -- the K3 cycle: PLAY > GRAIN > WARP > PV > CLOUD > PLAY, OFF skipped, and
+  -- LIVE too: it is GRAIN on LIVE, on the picker (the ninety-seventh change)
   params:set("mode", 5)
   local seen = {}
   for _ = 1, 6 do
     key(3, 1); key(3, 0)
     seen[#seen + 1] = params:string("mode")
   end
-  ok(table.concat(seen, " ") == "GRAIN WARP PV CLOUD LIVE PLAY",
-    "VOICE K3 cycles GRAIN WARP PV CLOUD LIVE and back to PLAY (" .. table.concat(seen, " ") .. ")")
+  ok(table.concat(seen, " ") == "GRAIN WARP PV CLOUD PLAY GRAIN",
+    "VOICE K3 cycles GRAIN WARP PV CLOUD and back to PLAY (" .. table.concat(seen, " ") .. ")")
   local sent_mode
   local real_mode = engine.mode
   engine.mode = function(v) sent_mode = v end
@@ -3973,7 +3974,7 @@ do
   local sz, sc, p0 = params:get("size"), params:get("scan"), params:get("pitch")
   key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1)
   ok(CTX.pick ~= nil and params:get("track_sel") == 1, "K3 held opens the picker, and the focus stays")
-  enc(3, 1); enc(3, 1); enc(3, -1); enc(2, 3)
+  enc(3, 1); enc(3, 1); enc(2, 3); enc(3, -1)
   ok(calls == 0 and params:get("mode") == 5 and params:get("size") == sz
     and params:get("scan") == sc and params:get("pitch") == p0,
     "E2 and E3 under a held K3 move no param and send no mode")
@@ -3994,6 +3995,33 @@ do
   key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1); enc(3, 3); key(3, 0)
   ok(params:get("t2_mode") == 3 and params:get("mode") == 2, "on track 2 it picks track 2's voice (OFF to WARP)")
   params:set("t2_mode", 1); params:set("track_sel", 1); params:set("mode", 5)
+  -- THE FOLD (the ninety-seventh change): GRAIN's source on E2 of the picker
+  T.goto_page("VOICE"); calls = 0
+  key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1); enc(3, 1)
+  ok(CTX.enc_param(2) == "@pick_src" and CTX.pick.src == 1, "on GRAIN the picker's E2 is the source, TAKE first")
+  enc(2, 1)
+  ok(CTX.pick.src == 2 and params:get("mode") == 5 and calls == 0, "...E2 turns it to LIVE and moves nothing")
+  key(3, 0)
+  ok(params:get("mode") == 7 and params:get("grain_src") == 2 and calls == 1,
+    "the release lands GRAIN on LIVE once: the engine's LIVE (mode 7)")
+  ok(CTX.key_def(2).label == "LOCK", "VOICE K2 on GRAIN on LIVE is LOCK")
+  key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1)
+  ok(CTX.pick.sel == 3 and CTX.pick.src == 2, "the picker opens on GRAIN with the source LIVE")
+  key(1, 1); key(3, 0); key(1, 0)
+  -- the source param: a view of the mode, kept in step both ways
+  params:set("grain_src", 1)
+  ok(params:get("mode") == 2, "grain_src TAKE takes GRAIN on LIVE back to GRAIN on the take")
+  params:set("grain_src", 2)
+  ok(params:get("mode") == 7, "...and LIVE on GRAIN is the ring again")
+  params:set("mode", 5)
+  ok(params:get("grain_src") == 1, "another voice puts the source back to TAKE")
+  params:set("grain_src", 2)
+  ok(params:get("mode") == 5, "the source alone moves no other voice")
+  params:set("grain_src", 1)
+  params:set("t3_mode", 7)
+  ok(params:get("t3_grain_src") == 2, "the twins follow their own track's mode")
+  params:set("t3_mode", 1)
+  params:set("pv_freeze", 0)
   engine.mode = real
   _h.run_ticks(2)
 end
@@ -5185,8 +5213,8 @@ do
   params:set("mode", 7)
   ok(params:get("pv_freeze") == 1 and table.concat(sent, ",") == "fz 1,mode 6",
     "LIVE on a take locks first, then sends the mode (" .. table.concat(sent, ",") .. ")")
-  ok(CTX.enc_param(2) == "clouds_pos" and CTX.enc_param(3) == "size",
-    "LIVE's face is POS and SIZE")
+  ok(CTX.enc_param(2) == "size" and CTX.enc_param(3) == "clouds_pos",
+    "GRAIN on LIVE's face is SIZE and POS (the user's decision)")
   sent = {}
   params:set("mode", 5)
   ok(params:get("pv_freeze") == 0 and table.concat(sent, ",") == "mode 4,fz 0",

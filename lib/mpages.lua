@@ -335,7 +335,7 @@ local SHORT = {
   -- the ROUTE page: its cursor and the selected send's amount
   route_sel = "SEND", ["@route_amt"] = "AMT",
   track_sel = "TRACK", ["@route_to"] = "TO", ["@trk_level"] = "LEVEL",
-  ["@trk_pan"] = "PAN", ["@pop_send"] = "SEND", ["@pick"] = "VOICE",
+  ["@trk_pan"] = "PAN", ["@pop_send"] = "SEND", ["@pick"] = "VOICE", ["@pick_src"] = "SRC",
 }
 -- tracks 3 and 4 (four): track 2's words with the number changed, and the
 -- sends as "2>3" (from track 2 into track 3). Built once, at load.
@@ -1129,7 +1129,8 @@ end
 -- take, and each voice draws how it reads it. (Fields of M.VO: this file is
 -- at Lua's limit of 200 locals.)
 M.VO = { A = {}, X0 = 2, X1 = 125, prev = nil, from = nil, at = -99,
-  NAME = { "OFF", "GRAIN", "WARP", "PV", "PLAY", "CLOUD", "LIVE" } }
+  -- (LIVE is GRAIN on LIVE since the ninety-seventh change: its tag says so)
+  NAME = { "OFF", "GRAIN", "WARP", "PV", "PLAY", "CLOUD", "GRAIN" } }
 for x = 0, 127 do M.VO.A[x] = 0 end
 M.VO.GEN = {}
 for g = 0, 99 do M.VO.GEN[g] = "GEN " .. g end
@@ -1273,6 +1274,7 @@ local function body_VOICE(frame)
   -- quiet words, one state word
   U.title()
   U.t_chip(V.NAME[mode], mode ~= 1 and not silent)
+  if mode == 7 then U.t_tag("LIVE", silent and U.LAB or U.HAND) end
   if mode == 5 and not on_t2() and pget("erode", 0) > 0 then U.t_word("ERODE") end
   if mode == 7 then
     U.t_state(held_pv and "LOCKED" or "WRITING", held_pv and U.HAND or U.VAL)
@@ -1316,10 +1318,13 @@ function M.draw_pick()
   local p = C.pick
   local P = C.PICK[p.kind]
   local v = P.vals[p.sel]
+  if v == 2 and p.src == 2 then v = 7 end      -- GRAIN on LIVE
   local d = M.PICK_DESC[v]
   local face = v ~= 1 and C.VOICE_FACE and C.VOICE_FACE[v]
+  local side = P.vals[p.sel] == 2
   U.picker(P.words, p.sel, d[1], d[2],
-    face and label_for(face[1], true), face and label_for(face[2], true))
+    face and label_for(face[1], true), face and label_for(face[2], true),
+    side and "SRC" or nil, side and P.src or nil, p.src)
 end
 
 -- ============================================================================
