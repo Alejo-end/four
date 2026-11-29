@@ -6199,3 +6199,36 @@ four, hundred and fifth change: **FOLLOW from any track (Lua, test tools, docume
   clock. The render suite has a shot of the row (`MOTION_FOLLOW`); the other shots are
   byte for byte as before.
 - Not on the norns. Not heard.
+
+four, hundred and sixth change: **SCENES THAT CHAIN, and Program Change (Lua, test tools,
+documents)**. 2026-11-29. Section 5 of doc/s4-build-plan.md (the plan's 94th change).
+- Four params in `scenes` (17, it was 13), before `chaos_throw`: `scene_rule` (STAY, NEXT,
+  RANDOM, SAME), `scene_chance` (0 to 100 %), `scene_hold` (`scene bars`, 1 to 64) and
+  `scene_pc` (`program change`, off). One rule for the whole bank (CHOICE 5). All four in
+  SCENE_EXCLUDE and MOTION_EXCLUDE.
+- The law (lib/mscenes.lua): a scene lands and the rule is not STAY. One clock coroutine
+  counts `scene_hold` bar lines, then draws `scene_chance`. On a yes it picks NEXT (the
+  next filled slot), RANDOM (another filled slot; the one that plays when no other is
+  filled) or SAME (the one that plays: the knobs a hand moved go back), sets the slot,
+  marks the way back and lands at once. In GLIDE it calls the recall, so the glide starts
+  on the bar. On a no it counts again. At STAY nothing draws `math.random`.
+- `chain_arm` is called where a scene lands: the recall's NOW and queued paths, the
+  glide's landing and the chain's own. It cancels the old coroutine first; the coroutine
+  drops its own handle before it lands, so an arm never cancels the thread that runs it.
+  The way back, a clear of the scene that plays, the orbit, a PSET load, cleanup and STAY
+  cancel it. Setting a rule while a scene plays arms it. The orbit and the chain do not
+  walk together.
+- Program Change (lib/minput.lua): with `scene_pc` on and a channel that passes, program 0
+  to 7 sets `scene_slot` to 1 to 8 and pulses `scene_recall`, so it lands by the recall
+  quantize, and an empty slot says so. A higher program prints one line (CHOICE 6: off at
+  first).
+- SCENE: while a chain runs the title row's right end reads `NEXT 3`, `RND 3` or `SAME 3`
+  (the bars left, at level 9) in place of the quantize word. The strings are built once.
+- test_control has a section with the clock stubbed: STAY arms nothing and draws nothing,
+  NEXT walks 1, 3, 5, 1, chance 0, RANDOM never the one that plays, SAME puts a cutoff
+  back, a hand recall cancels and re-arms, the BAR and GLIDE landings arm it, the six ways
+  that stop it, a chain that swaps the voice sends what a hand recall sends, and Program
+  Change on, off, out of range and on another channel. test_screen has a section C: the
+  word reads at the right end and the widest (`SAME 64`) clears the words before it. The
+  render suite has a shot `SCENE_CHAIN`; the other shots are byte for byte as before.
+- Not on the norns. Not heard.

@@ -2511,6 +2511,13 @@ M.SC = { X0 = 38, X1 = 104, FADES = "K1+E3 FADES", LAND = "K2 TO LAND THE REST",
   BACK = "K2 = THE WAY BACK", FILLS = "< FILLS ON RECALL/CHAOS", EMPTY = "EMPTY - K3 CAP",
   SLOT_EMPTY = {} }
 for i = 1, 8 do M.SC.SLOT_EMPTY[i] = "SLOT " .. i .. " EMPTY - K3 CAP" end
+-- the chain's word (the 106th change): the rule and the bars left, built once,
+-- CHAIN[rule][left] (rule 2 to 4, left 0 to 64)
+M.SC.CHAIN = {}
+for r, w in pairs({ [2] = "NEXT", [3] = "RND", [4] = "SAME" }) do
+  M.SC.CHAIN[r] = {}
+  for b = 0, 64 do M.SC.CHAIN[r][b] = w .. " " .. b end
+end
 function M.SC.cell_x(i) return 16 + (i - 1) * 14 end
 local function body_SCENE(frame)
   local S = M.SC
@@ -2531,7 +2538,15 @@ local function body_SCENE(frame)
   if not orbit and amt <= 0.001 and sel >= 1 and sc.slots[sel] then
     U.t_word(S.FADES)                  -- at rest with B filled (DECISION 2)
   end
-  U.t_state(params:string("scene_recall_mode"), U.LAB)
+  -- a chain that runs takes the quantize word's place: its rule and the bars
+  -- left (the 106th change)
+  local ch = sc.chain
+  local cw = ch and S.CHAIN[floor(pget("scene_rule", 1) + 0.5)]
+  if cw then
+    U.t_state(cw[clamp(ch.left, 0, 64)], 9)
+  else
+    U.t_state(params:string("scene_recall_mode"), U.LAB)
+  end
   -- what the page just did, and the cue at the end of a fade: K1 held makes
   -- K2 the STOP, so the cue says to let go first (the review, finding 4)
   if msg_live then

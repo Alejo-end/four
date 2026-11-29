@@ -303,6 +303,8 @@ local SCENE_EXCLUDE = {
   "scene_capture",
   "scene_recall", "scene_next", "scene_clear", "scene_safe_capture",
   "scene_safe_restore", "chaos_throw",
+  -- the chain (the 106th change): how the bank walks, not a sound
+  "scene_rule", "scene_chance", "scene_hold", "scene_pc",
 }
 
 -- ===========================================================================
@@ -605,6 +607,44 @@ end
 -- the orbit's state (declared here: capture reads it)
 local orbit = { on = false, live = false, leg_start = 0, leg_len = 1,
                 wrote = nil, hand_at = nil }
+
+-- ===========================================================================
+-- SCENES THAT CHAIN (the 106th change, doc/s4-build-plan.md section 5)
+-- ===========================================================================
+-- A scene lands and `scene_rule` is not STAY: one clock coroutine counts
+-- `scene_bars` bar lines and draws once (`scene_chance`). On a yes it picks
+-- the next scene (NEXT: the next filled slot, RANDOM: another filled slot,
+-- SAME: the one that plays, so the knobs a hand moved go back) and lands it
+-- at once: it is on the bar already. In GLIDE the glide starts on the bar. On
+-- a no it counts again. One rule for the whole bank (CHOICE 5). At STAY
+-- nothing draws math.random. M.chain = { slot, left } is for the page.
+local RULE_STAY, RULE_NEXT, RULE_RANDOM, RULE_SAME = 1, 2, 3, 4
+local chain_clock     -- the one chain coroutine (nil = none)
+local chain_arm       -- defined below: it lands through say_recall
+local chain_filled = {}
+local function chain_cancel()
+  if chain_clock then clock.cancel(chain_clock) end
+  chain_clock, M.chain = nil, nil
+end
+-- the slot the rule picks after `from`, or nil
+local function chain_pick(rule, from)
+  if rule == RULE_SAME then return M.slots[from] and from or nil end
+  if rule == RULE_NEXT then
+    for i = 1, NUM_SLOTS do
+      local s = ((from - 1 + i) % NUM_SLOTS) + 1
+      if M.slots[s] then return s end
+    end
+    return nil
+  end
+  local filled = chain_filled
+  for k = #filled, 1, -1 do filled[k] = nil end
+  for s = 1, NUM_SLOTS do
+    if M.slots[s] and s ~= from then filled[#filled + 1] = s end
+  end
+  if #filled == 0 then return M.slots[from] and from or nil end
+  return filled[math.random(#filled)]
+end
+M.chain_cancel = function() chain_cancel() end
 local capture_free   -- defined below capture, which it calls
 
 -- ===========================================================================
@@ -694,6 +734,7 @@ function M.recall(slot)
       pending_clock, M.pending = nil, nil
       M.auto_safe()   -- ◄ = where you just were, even for a queued landing
       say_recall(slot, land(M.slots[slot], SCENE_RECALL_IDS))
+      chain_arm(slot)
     end)
     return true
   end
@@ -701,7 +742,54 @@ function M.recall(slot)
   -- undo that never needed arming. (quiet: the recall is the news here.)
   M.auto_safe()
   say_recall(slot, land(scene, SCENE_RECALL_IDS))
+  chain_arm(slot)
   return true
+end
+
+-- the chain's count and its landing. The coroutine drops its own handle
+-- before it lands, so the new arm never cancels the thread that runs it.
+chain_arm = function(slot)
+  chain_cancel()
+  local rule = floor(pget("scene_rule", 1) + 0.5)
+  if rule == RULE_STAY or orbit.on or not M.slots[slot] then return end
+  local ch = { slot = slot, left = 0 }
+  M.chain = ch
+  chain_clock = clock.run(function()
+    while true do
+      local hold = math.max(1, floor(pget("scene_hold", 4) + 0.5))
+      ch.left = hold
+      for b = 1, hold do
+        clock.sync(4)
+        ch.left = hold - b
+      end
+      local r = floor(pget("scene_rule", 1) + 0.5)
+      if r ~= RULE_STAY and math.random() * 100 < pget("scene_chance", 100) then
+        local s = chain_pick(r, ch.slot)
+        if s then
+          chain_clock, M.chain = nil, nil
+          if floor(pget("scene_slot", 1) + 0.5) ~= s then pset("scene_slot", s) end
+          if floor(pget("scene_recall_mode", 1) + 0.5) == GLIDE_MODE then
+            M.recall(s)            -- the glide starts on the bar and arms at its landing
+          else
+            cancel_pending()       -- a queued hand recall is overtaken by this landing
+            M.auto_safe()
+            say_recall(s, land(M.slots[s], SCENE_RECALL_IDS))
+            chain_arm(s)
+          end
+          return
+        end
+      end
+    end
+  end)
+end
+-- the rule's action: STAY stops the chain, another rule arms it on the scene
+-- that plays (when none runs yet)
+function M.chain_rule()
+  if floor(pget("scene_rule", 1) + 0.5) == RULE_STAY then
+    chain_cancel()
+  elseif not M.chain and M.plays then
+    chain_arm(M.plays)
+  end
 end
 
 -- advance to the NEXT FILLED slot (cycling, skipping empties) and recall it —
@@ -762,6 +850,7 @@ function M.clear(slot)
   local had = M.slots[slot] ~= nil
   M.slots[slot] = nil   -- in place: the grid and the page read this table
   if M.plays == slot then M.plays = nil end
+  if M.chain and M.chain.slot == slot then chain_cancel() end
   if M.pending == slot or (M.glide and M.glide.slot == slot) then
     cancel_pending()
   end
@@ -1094,6 +1183,7 @@ end
 
 function M.orbit_set(on)
   orbit.on = on
+  if on then chain_cancel() end   -- the orbit and the chain do not walk together
   orbit.wrote, orbit.hand_at = nil, nil
   orbit_park()                 -- depart from (or stop on) wherever we stand
   orbit.live = on and orbit_new_leg()
@@ -1155,6 +1245,7 @@ local function glide_tick()
   if t >= 1 then
     M.glide = nil
     say_recall(g.slot, land(M.slots[g.slot], SCENE_RECALL_IDS))
+    chain_arm(g.slot)
     return
   end
   pset("scene_morph_amt", g.a0 + (1 - g.a0) * t)
@@ -1203,6 +1294,7 @@ function M.safe_restore()
     return false
   end
   cancel_pending()   -- a queued recall must not undo the rescue a beat later
+  chain_cancel()     -- ...and a rescue stops the chain
   local n, moved = land(M.safe, SAFE_SNAPSHOT_IDS)
   say(moved == 0 and "UNDO - SAME" or "UNDO",
     "safe state restored — " .. moved .. " of " .. n .. " params moved")
@@ -1302,6 +1394,7 @@ function M.pset_read(number)
   -- and saved, one frame after the load, silently. the morph re-engages on the
   -- next move of the knob. (this runs from action_read, i.e. after the values.)
   dirty = false
+  chain_cancel()
   -- a LOAD is authoritative: cancel any queued (BEAT/BAR) recall FIRST, before
   -- any early return — otherwise a coroutine armed just before the load survives
   -- and fires an old slot over the freshly loaded session a beat later.
@@ -1346,6 +1439,7 @@ end
 
 function M.cleanup()
   cancel_pending()
+  chain_cancel()
 end
 
 return M

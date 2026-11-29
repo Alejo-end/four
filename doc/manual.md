@@ -386,6 +386,17 @@ while a modulator follows a track.
 - `recall quantize` sets the moment of a recall: NOW, the next BEAT or BAR, or GLIDE, a
   morph over `glide beats`.
 - `capture scope` makes a scene of the effects only. It then lands on any material.
+- Scenes can chain. In PARAMS > scenes, `scene rule` is STAY (the default: a scene stays),
+  NEXT (the next filled slot), RANDOM (another filled slot) or SAME (the scene that plays
+  lands again, so the knobs a hand moved go back). After a scene lands, four counts
+  `scene bars` bar lines, then draws `scene chance`: on a yes the next scene lands on the
+  bar line, on a no it counts again. In GLIDE the glide starts on the bar line. The rule
+  is one for the whole bank. While a chain runs, the top right reads the rule and the
+  bars left (`NEXT 3`, `RND 3`, `SAME 3`) in place of the quantize word. The way back, the
+  orbit, a PSET load, a clear of the scene that plays and STAY stop it.
+- `program change` (off at first: an Octatrack sends one at every pattern change) lets a
+  MIDI Program Change 0 to 7 recall slots 1 to 8, by the recall quantize, on the MIDI
+  channel of PARAMS > keys. A higher program does nothing.
 
 ## The header
 

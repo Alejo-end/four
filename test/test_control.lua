@@ -5556,4 +5556,154 @@ do
   T.goto_page("TAKE")
 end
 
+
+-- ============================================================================
+-- SCENES THAT CHAIN, and Program Change (the 106th change)
+-- ============================================================================
+-- The clock is stubbed: clock.run keeps the job, clock.sync yields a bar,
+-- clock.cancel is counted. math.random is stubbed where a rule draws.
+do
+  local sc = CTX.scene
+  local real = { clock.run, clock.sync, clock.cancel, math.random }
+  local jobs, cancels = {}, 0
+  clock.run = function(fn)
+    local co = coroutine.create(fn)
+    jobs[#jobs + 1] = co
+    return co
+  end
+  clock.sync = function() coroutine.yield() end
+  clock.cancel = function(co)
+    cancels = cancels + 1
+    for k = #jobs, 1, -1 do if jobs[k] == co then table.remove(jobs, k) end end
+  end
+  local function live() local n = 0; for _, co in ipairs(jobs) do if coroutine.status(co) ~= "dead" then n = n + 1 end end; return n end
+  -- run the newest job one bar at a time
+  local function bars(n)
+    for _ = 1, n do
+      local co = jobs[#jobs]
+      if co and coroutine.status(co) ~= "dead" then assert(coroutine.resume(co)) end
+    end
+  end
+  params:set("orbit_on", 0); params:set("scene_morph_amt", 0)
+  params:set("scene_recall_mode", 1)
+  for s = 1, 8 do sc.slots[s] = nil end
+  for _, s in ipairs({ 1, 3, 5 }) do
+    params:set("cutoff", 1000 * s)
+    params:set("scene_slot", s); T.pulse("scene_capture")
+  end
+  -- STAY: a recall arms nothing and draws nothing
+  local draws = 0
+  math.random = function(...) draws = draws + 1; return real[4](...) end
+  params:set("scene_slot", 1); T.pulse("scene_recall")
+  ok(#jobs == 0 and sc.chain == nil and draws == 0, "at STAY a recall arms no chain and draws nothing")
+  -- NEXT, two bars, chance 100: 1, 3, 5, 1
+  params:set("scene_hold", 2); params:set("scene_chance", 100)
+  params:set("scene_rule", 2)
+  ok(live() == 1 and sc.chain and sc.chain.slot == 1, "NEXT set while 1 plays arms one job on it")
+  bars(1)
+  ok(sc.chain.left == 2, "...it counts the bars (" .. sc.chain.left .. " left)")
+  bars(2)
+  ok(params:get("scene_slot") == 3 and sc.plays == 3 and live() == 1,
+    "after two bars slot 3 landed, and one new job waits")
+  near(params:get("cutoff"), 3000, 1e-6, "...with slot 3's sound")
+  bars(3); ok(params:get("scene_slot") == 5, "then 5")
+  bars(3); ok(params:get("scene_slot") == 1, "then 1 again")
+  -- chance 0: the job draws, nothing lands, it counts again
+  params:set("scene_chance", 0)
+  bars(3)
+  ok(params:get("scene_slot") == 1 and live() == 1, "chance 0: nothing lands, the job waits again")
+  params:set("scene_chance", 100)
+  -- RANDOM never picks the playing slot; with one other it is that one
+  sc.slots[5] = nil
+  params:set("scene_rule", 3)
+  local seen = true
+  for _ = 1, 6 do
+    local was = params:get("scene_slot")
+    bars(3)
+    if params:get("scene_slot") == was then seen = false end
+  end
+  ok(seen, "RANDOM with two slots never picks the one that plays")
+  -- SAME puts a moved cutoff back
+  params:set("scene_rule", 4)
+  local s0 = params:get("scene_slot")
+  local c0 = params:get("cutoff")
+  params:set("cutoff", 123)
+  bars(3)
+  ok(params:get("scene_slot") == s0 and math.abs(params:get("cutoff") - c0) < 1e-6,
+    "SAME lands the scene that plays: the moved cutoff goes back")
+  -- a hand recall mid-wait cancels the old job and arms one
+  params:set("scene_rule", 2)
+  bars(1)
+  local c = cancels
+  params:set("scene_slot", 3); T.pulse("scene_recall")
+  ok(cancels == c + 1 and live() == 1 and sc.chain.slot == 3 and sc.chain.left == 0,
+    "a hand recall mid-wait cancels the old job and arms a new one")
+  -- BAR: the queued landing arms; GLIDE: the glide's landing arms
+  params:set("scene_recall_mode", 3)
+  params:set("scene_slot", 1); T.pulse("scene_recall")
+  local q = jobs[#jobs]
+  assert(coroutine.resume(q))               -- it waits for the bar line
+  assert(coroutine.resume(q))               -- the bar line: the queued recall lands
+  ok(sc.plays == 1 and sc.chain and sc.chain.slot == 1, "a queued (BAR) landing arms the chain")
+  params:set("scene_recall_mode", 4); params:set("scene_glide", 1)
+  bars(3)                                   -- the chain's own landing starts a glide
+  ok(sc.glide and sc.glide.slot == 3 and sc.chain == nil, "in GLIDE the chain starts a glide on the bar")
+  CTX.tempo = CTX.tempo or function() return 120 end
+  for _ = 1, 20 do sc.tick(); CTX.frame = CTX.frame + 1 end
+  ok(sc.plays == 3 and sc.chain and sc.chain.slot == 3, "...and the glide's landing arms it again")
+  params:set("scene_recall_mode", 1)
+  -- the rescue, the orbit, a PSET load, cleanup and STAY leave no job
+  local function none(what) ok(sc.chain == nil and live() == 0, what .. " leaves no job") end
+  params:set("scene_slot", 0); T.pulse("scene_safe_restore"); none("the way back")
+  params:set("scene_slot", 1); T.pulse("scene_recall")
+  params:set("orbit_on", 1); none("the orbit"); params:set("orbit_on", 0)
+  params:set("scene_slot", 1); T.pulse("scene_recall")
+  sc.pset_read(98760); none("a PSET load")
+  params:set("scene_slot", 1); T.pulse("scene_recall")
+  sc.cleanup(); none("cleanup")
+  params:set("scene_slot", 1); T.pulse("scene_recall")
+  sc.clear(1); none("a clear of the scene that plays")
+  params:set("scene_slot", 3); T.pulse("scene_recall")
+  params:set("scene_rule", 1); none("STAY")
+  -- the chain lands through the same calls as a hand recall
+  local log = {}
+  local saved_mode = engine.mode
+  engine.mode = function(v) log[#log + 1] = "mode " .. v end
+  params:set("mode", 5)
+  params:set("scene_slot", 1); T.pulse("scene_capture")
+  params:set("mode", 4)
+  params:set("scene_slot", 3); T.pulse("scene_capture")
+  params:set("scene_slot", 1); T.pulse("scene_recall")
+  log = {}
+  params:set("scene_slot", 3); T.pulse("scene_recall")
+  local hand = table.concat(log, ",")
+  params:set("scene_slot", 1); T.pulse("scene_recall")
+  params:set("scene_rule", 2)
+  log = {}
+  bars(5)
+  ok(table.concat(log, ",") == hand and hand ~= "",
+    "a chain that swaps the voice sends what a hand recall sends (" .. hand .. ")")
+  engine.mode = saved_mode
+  params:set("scene_rule", 1)
+  -- PROGRAM CHANGE: on, program 2 recalls slot 3; off, nothing; 9 nothing
+  params:set("scene_slot", 1); T.pulse("scene_recall")
+  params:set("scene_pc", 0)
+  midi.vports[1].event({ 0xC0, 2 })
+  ok(params:get("scene_slot") == 1, "a Program Change does nothing while it is off")
+  params:set("scene_pc", 1)
+  midi.vports[1].event({ 0xC0, 2 })
+  ok(params:get("scene_slot") == 3 and sc.plays == 3, "on, program 2 recalls slot 3")
+  midi.vports[1].event({ 0xC0, 9 })
+  ok(params:get("scene_slot") == 3, "program 9 does nothing")
+  params:set("midi_channel", 5)
+  midi.vports[1].event({ 0xC0, 0 })
+  ok(params:get("scene_slot") == 3, "a channel the MIDI channel refuses does nothing")
+  params:set("midi_channel", 0)
+  params:set("scene_pc", 0)
+  for s = 1, 8 do sc.slots[s] = nil end
+  sc.plays = nil
+  clock.run, clock.sync, clock.cancel, math.random = real[1], real[2], real[3], real[4]
+  params:set("cutoff", 20000); params:set("mode", 5)
+end
+
 T.report("control harness OK")

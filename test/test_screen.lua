@@ -1413,4 +1413,47 @@ do
   for k, f in pairs(saved) do screen[k] = f end
 end
 
+
+-- ============================================================================
+-- C · the chain's word on SCENE (the hundred and sixth change): with a rule
+--     other than STAY, the right end of the title row reads the rule and the
+--     bars left, and the widest (SAME 64) clears the words before it
+-- ============================================================================
+do
+  local Mf = CTX.font
+  T.goto_page("SCENE"); CTX.page_flash = nil
+  params:set("orbit_on", 0); params:set("scene_morph_amt", 0)
+  params:set("scene_slot", 2); T.pulse("scene_capture")
+  _h.run_ticks(25)
+  local sc = CTX.scene
+  local function lit(x0, x1)
+    for y = 13, 17 do for x = x0, x1 do if px(x, y) > 0 then return true end end end
+    return false
+  end
+  for _, c in ipairs({ { 2, 2, "NEXT 2" }, { 4, 64, "SAME 64" }, { 3, 9, "RND 9" } }) do
+    params:set("scene_rule", c[1], true)
+    sc.chain = { slot = 2, left = c[2] }
+    CTX.say_text = nil
+    redraw()
+    local w = Mf.text_w(c[3], 1)
+    local drawn = {}
+    for y = 13, 17 do for x = 126 - w, 125 do drawn[#drawn + 1] = px(x, y) > 0 and "1" or "0" end end
+    screen.clear(); Mf.ptext(c[3], 126 - w, 13, 1, 15)
+    local want = {}
+    for y = 13, 17 do for x = 126 - w, 125 do want[#want + 1] = px(x, y) > 0 and "1" or "0" end end
+    redraw()
+    ok(table.concat(drawn) == table.concat(want), "the title row reads " .. c[3] .. " at its right end")
+    -- (the kit's tx stands 5 px past the last word: its gap)
+    ok(CTX.ui.tx - 5 <= 126 - w - 3,
+      "...and the words before it end before it (" .. CTX.ui.tx - 5 .. ")")
+    ok(not lit(126 - w - 2, 126 - w - 1), "...with a gap")
+  end
+  sc.chain = nil
+  params:set("scene_rule", 1, true)
+  redraw()
+  local q = params:string("scene_recall_mode")
+  ok(lit(126 - Mf.text_w(q, 1), 125), "at STAY the quantize word is back")
+  sc.slots[2] = nil
+end
+
 T.report("screen harness OK")

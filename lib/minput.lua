@@ -107,6 +107,22 @@ local function midi_event(data, vport)
     C.lfo.press_in((msg.ch or 1) * 256 + (msg.note or 0), (msg.val or 0) / 127)
     return
   end
+  -- PROGRAM CHANGE recalls a scene (the 106th change): with `program change`
+  -- on and a channel that passes, program 0 to 7 is slot 1 to 8, landing by
+  -- the recall quantize. An empty slot says so; a higher program does nothing.
+  if msg.type == "program_change" then
+    if pget("scene_pc", 0) ~= 1 then return end
+    local ch = pget("midi_channel", 0)
+    if ch > 0 and msg.ch ~= ch then return end
+    local v = msg.val or 0
+    if v > 7 then
+      print("four: program change " .. v .. " has no scene (0 to 7 are slots 1 to 8)")
+      return
+    end
+    params:set("scene_slot", v + 1)
+    C.pulse("scene_recall")
+    return
+  end
   -- both edges: note-on gates a voice / retunes the drone, note-off releases
   -- a voice (the drone is last-note, so it ignores the release)
   local z, note

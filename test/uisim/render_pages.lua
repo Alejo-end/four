@@ -713,6 +713,20 @@ else
   params:set("scene_morph_amt", 0)
   run_ticks(2)
   params:set("scene_slot_a", 0)
+  -- a chain that runs (the 106th change): its rule and the bars left take the
+  -- quantize word's place. Set by hand: the chain's coroutine would take the
+  -- stub's one clock.
+  do
+    local c = script_ctx()
+    local sc, said = c.scene, c.say_text
+    params:set("scene_rule", 2, true)
+    sc.chain = { slot = 4, left = 3 }
+    c.say_text = nil
+    redraw()
+    export(pfx("SCENE", "_CHAIN"))
+    sc.chain, c.say_text = nil, said
+    params:set("scene_rule", 1, true)
+  end
   -- a pass over a silent source: TAPE says so while it runs, and says that
   -- nothing was recorded when it closes
   do

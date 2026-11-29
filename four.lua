@@ -4003,7 +4003,7 @@ local function init_params()
   -- and the whole point is a footswitch that captures, recalls, rescues or
   -- throws. every action fires on the press edge (v == 1) only — a stray 0
   -- from params:bang() or a pset read must never do anything.
-  params:add_group("grp_scene", "scenes", 13)
+  params:add_group("grp_scene", "scenes", 17)
   -- ONE selector, three jobs: the slot K2 recalls, K3 captures into, and the
   -- morph aims at (B, the crossfader's right end).
   -- slot 0 is the ◄ cell — the way back (mscenes branches on it)
@@ -4056,6 +4056,17 @@ local function init_params()
   -- buffer or the tape audio.
   add_momentary("scene_safe_capture", "mark safe state", Mscenes.safe_capture)
   add_momentary("scene_safe_restore", "restore safe state", Mscenes.safe_restore)
+  -- SCENES THAT CHAIN (the 106th change): after a landing, `scene bars` bar
+  -- lines, then a draw of `scene chance`, then the rule's next scene. One
+  -- rule for the bank. Program Change 0 to 7 recalls slots 1 to 8 when
+  -- `program change` is on (it starts off: an Octatrack sends one at every
+  -- pattern change).
+  params:add_option("scene_rule", "scene rule", { "STAY", "NEXT", "RANDOM", "SAME" }, 1)
+  params:set_action("scene_rule", function() Mscenes.chain_rule() end)
+  params:add_number("scene_chance", "scene chance", 0, 100, 100,
+    function(p) return math.floor(p:get() + 0.5) .. "%" end)
+  params:add_number("scene_hold", "scene bars", 1, 64, 4)
+  params:add_binary("scene_pc", "program change", "toggle", 0)
   -- chaos: HOLD it for a bounded random throw, release to land back on the
   -- safe state (it marks one for you if you never did). a footswitch or grid
   -- pad you can lean on — the release is what makes it safe to press.

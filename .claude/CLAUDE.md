@@ -236,6 +236,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 103rd: SCENE: the bank, B white, the ring of the scene that plays, A and B at 2x, the middle tick, the cues in the say; the cost and garbage checks (Lua, test tools) | no | nothing to hear |
 | 104th: every throw is a param: the group `throws`, twelve momentary params that read 1 while their throw holds, DRY through `throw_dry`, none in a PSET (Lua, test tools) | no | no |
 | 105th: FOLLOW: an ENV modulator follows IN or a track's meter, with its own rise and fall (`lfo<i>_src`, `_rise`, `_fall`) (Lua, test tools) | no | no |
+| 106th: scenes that chain (`scene_rule` STAY NEXT RANDOM SAME, `scene_chance`, `scene_hold`) and Program Change 0 to 7 (`scene_pc`), `NEXT 3` on SCENE (Lua, test tools) | no | no |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody
