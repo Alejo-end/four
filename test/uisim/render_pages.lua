@@ -589,6 +589,13 @@ else
   run_ticks(6)
   redraw()
   export(pfx("MOTION", "_LFO"))
+  -- FOLLOW (the 105th change): LFO 2 follows track 1's meter, and says T1
+  params:set("lfo2_src", 2); params:set("out_src", 1); params:set("mod_focus", 3)
+  ctx.amp_t[1] = 0.3
+  for _ = 1, 6 do ctx.lfo.tick(0) end   -- (not run_ticks: the later shots keep their frames)
+  redraw()
+  export(pfx("MOTION", "_FOLLOW"))
+  params:set("lfo2_src", 1); ctx.amp_t[1] = 0
   params:set("mod_focus", 1)
   params:set("out_src", 1); params:set("out_midi", 0)
   params:set("lfo1_depth", 0); params:set("lfo1_target", 1)

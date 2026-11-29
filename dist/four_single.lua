@@ -3035,6 +3035,8 @@ local MOTION_EXCLUDE = {
   "lfo3_target", "lfo3_shape", "lfo3_period", "lfo3_rate", "lfo3_depth",
   "lfo4_target", "lfo4_shape", "lfo4_period", "lfo4_rate", "lfo4_depth",
   "lfo1_track", "lfo2_track", "lfo3_track", "lfo4_track",
+  "lfo1_src", "lfo1_rise", "lfo1_fall", "lfo2_src", "lfo2_rise", "lfo2_fall",
+  "lfo3_src", "lfo3_rise", "lfo3_fall", "lfo4_src", "lfo4_rise", "lfo4_fall",
 }
 
 local M = {
@@ -3766,6 +3768,14 @@ local Mlfo = (function()  -- inlined lib/mlfo.lua
 -- every track shares (the delay, the reverb, dry/wet) is the same knob on
 -- any track. A knob track n does not have (the erosion's wear) moves
 -- nothing there. MOTION sets the track to the focus when you pick a target.
+--
+-- FOLLOW (the 105th change): an ENV modulator follows a source,
+-- `lfo<i>_src`: IN (the line input) or a track's meter (T1 to T4), with its
+-- own rise and fall (`lfo<i>_rise`, `lfo<i>_fall`, in seconds). The defaults
+-- are the old fixed steps of 0.6 and 0.15 a frame at 15 frames a second, so
+-- an old PSET sounds the same. A track is read after its level and mute:
+-- a muted track moves nothing. The meters run while a modulator follows a
+-- track (M.follows, four.lua's frame_tick).
 
 local floor, min, max, sin, pi = math.floor, math.min, math.max, math.sin, math.pi
 local C, pget, FPS
@@ -3799,15 +3809,17 @@ local ENV_SHAPE, PRESS_SHAPE = 6, 7
 local PERIODS = { false, 1, 2, 4, 8, 16, 32 }
 local PERIOD_NAMES = { "FREE", "1 BEAT", "2 BEAT", "1 BAR", "2 BAR", "4 BAR", "8 BAR" }
 local N = 4
+-- what an ENV modulator follows (APPEND-ONLY: a PSET stores the index)
+local SRC = { "IN", "T1", "T2", "T3", "T4" }
 
 local M = {
-  TARGETS = TARGETS, SHAPES = SHAPES, PERIOD_NAMES = PERIOD_NAMES, N = N,
+  TARGETS = TARGETS, SHAPES = SHAPES, PERIOD_NAMES = PERIOD_NAMES, N = N, SRC = SRC,
   env = 0,        -- the input envelope, 0..1, shared by every ENV modulator
   press = 0,      -- the keyboard pressure, 0..1, shared by every PRESS modulator
   mods = {},      -- mods[i] = { id, phase, cycle, held, out (0..1) }
 }
 for i = 1, N do
-  M.mods[i] = { id = nil, phase = 0, cycle = -1, held = 0, out = 0.5 }
+  M.mods[i] = { id = nil, phase = 0, cycle = -1, held = 0, out = 0.5, env = 0 }
 end
 local sum = {}    -- this frame's swing per target id (reused, never rebuilt)
 
@@ -3827,7 +3839,8 @@ end
 local PID = {}
 for i = 1, N do
   PID[i] = {}
-  for _, w in ipairs({ "target", "shape", "period", "rate", "depth", "track" }) do
+  for _, w in ipairs({ "target", "shape", "period", "rate", "depth", "track",
+      "src", "rise", "fall" }) do
     PID[i][w] = "lfo" .. i .. "_" .. w
   end
 end
@@ -3943,7 +3956,15 @@ function M.tick(amp)
     end
     -- ENV and PRESS are levels, 0..1; the waves swing -1..1
     local level = shape == ENV_SHAPE or shape == PRESS_SHAPE
-    local w = shape == ENV_SHAPE and M.env or shape == PRESS_SHAPE and M.press
+    if shape == ENV_SHAPE then
+      -- FOLLOW: this modulator's own envelope of its source
+      local src = floor(pget(PID[i].src, 1) + 0.5)
+      local x = src > 1 and (C.amp_t and C.amp_t[src - 1] or 0) or (amp or 0)
+      local e = math.sqrt(min(max(x, 0), 1))
+      local tau = e > m.env and pget(PID[i].rise, 0.073) or pget(PID[i].fall, 0.41)
+      m.env = m.env + (e - m.env) * (1 - math.exp(-(C.frame_dt or 1 / FPS) / tau))
+    end
+    local w = shape == ENV_SHAPE and m.env or shape == PRESS_SHAPE and M.press
       or wave(shape, m.phase, m)
     m.out = level and w or (w + 1) * 0.5
     if id then
@@ -4008,6 +4029,18 @@ function M.active()
   return false
 end
 
+-- a modulator follows a track's meter: ENV, a depth, a target and a
+-- source above IN (four.lua runs the meter polls while it does)
+function M.follows()
+  for i = 1, N do
+    if floor(pget(PID[i].shape, 1) + 0.5) == ENV_SHAPE and depth_of(i) ~= 0
+        and target_of(i) and floor(pget(PID[i].src, 1) + 0.5) > 1 then
+      return true
+    end
+  end
+  return false
+end
+
 -- every modulated knob's own value back to the engine (cleanup)
 function M.restore_all()
   for i = 1, N do
@@ -4030,7 +4063,7 @@ function M.add_params(add_group)
     local p = params:lookup_param(TARGETS[k])
     names[k + 1] = p and p.name or TARGETS[k]
   end
-  add_group("grp_lfo", "modulators", 6 * N)
+  add_group("grp_lfo", "modulators", 9 * N)
   for i = 1, N do
     params:add_option(PID[i].target, "LFO " .. i .. " target", names, 1)
     params:add_option(PID[i].shape, "LFO " .. i .. " shape", SHAPES, 1)
@@ -4043,6 +4076,12 @@ function M.add_params(add_group)
     params:add_control(PID[i].depth, "LFO " .. i .. " depth",
       controlspec.new(-1, 1, "lin", 0, 0, ""))
     params:add_number(PID[i].track, "LFO " .. i .. " track", 1, NTRACKS, 1)
+    -- FOLLOW: what an ENV follows, and how fast it rises and falls
+    params:add_option(PID[i].src, "LFO " .. i .. " follows", SRC, 1)
+    params:add_control(PID[i].rise, "LFO " .. i .. " rise",
+      controlspec.new(0.01, 2, "exp", 0, 0.073, "s"))
+    params:add_control(PID[i].fall, "LFO " .. i .. " fall",
+      controlspec.new(0.1, 5, "exp", 0, 0.41, "s"))
   end
 end
 
@@ -4828,6 +4867,8 @@ local SCENE_EXCLUDE = {
   "lfo3_target", "lfo3_shape", "lfo3_period", "lfo3_rate", "lfo3_depth",
   "lfo4_target", "lfo4_shape", "lfo4_period", "lfo4_rate", "lfo4_depth",
   "lfo1_track", "lfo2_track", "lfo3_track", "lfo4_track",
+  "lfo1_src", "lfo1_rise", "lfo1_fall", "lfo2_src", "lfo2_rise", "lfo2_fall",
+  "lfo3_src", "lfo3_rise", "lfo3_fall", "lfo4_src", "lfo4_rise", "lfo4_fall",
   "scene_slot", "scene_slot_a", "scene_morph_amt", "scene_recall_mode", "scene_scope",
   "scene_glide",
   "scene_capture",
@@ -8800,7 +8841,8 @@ M.MO = { Y = { 24, 34, 44 }, GX0 = 50, GX1 = 120, CELL = {}, LOOP = {},
   PID = {} }
 for k = 1, LFO_N do
   M.MO.PID[k] = { target = "lfo" .. k .. "_target", depth = "lfo" .. k .. "_depth",
-    shape = "lfo" .. k .. "_shape", track = "lfo" .. k .. "_track" }
+    shape = "lfo" .. k .. "_shape", track = "lfo" .. k .. "_track",
+    src = "lfo" .. k .. "_src" }
 end
 -- the cell of a lane: the track its knob belongs to, or - for a shared one
 -- (worked out once for each id)
@@ -8845,17 +8887,26 @@ local function lfo_row(k, y, selected)
     if cc or cv then tag = cc and cv and ">OUT" or (cc and ">CC" or ">CV") end
   end
   local tx = tag and min(O.GX1 + 2, 124 - text_w(tag, 1)) or nil
-  local w = (tx and min(O.GX1, tx - 3) or O.GX1) - gx0
-  local mid = y + 2
   local shape = floor(pget(P.shape, 1) + 0.5)
   local m = L.mods[k]
+  -- FOLLOW: an ENV that follows a track names it where the wave starts
+  if live and shape == 6 then
+    local src = floor(pget(P.src, 1) + 0.5)
+    if src > 1 then
+      local sw = L.SRC[src]
+      ptext(sw, gx0, y, 1, lvl)
+      gx0 = gx0 + text_w(sw, 1) + 2
+    end
+  end
+  local w = (tx and min(O.GX1, tx - 3) or O.GX1) - gx0
+  local mid = y + 2
   if not live then
     U.R(gx0, mid, w, 1, U.HAIR)
   else
     local a = max(1, abs(depth) * 4)
     local sg = depth < 0 and -1 or 1
     screen.level(selected and U.VAL or U.LAB + 1)
-    local lv = shape == 6 and L.env or shape == 7 and L.press or nil
+    local lv = shape == 6 and m.env or shape == 7 and L.press or nil
     if lv then                                -- ENV, PRESS: a level, as a bar
       screen.rect(gx0, mid - 1, max(1, floor(lv * w)), 3)
     else
@@ -14035,7 +14086,9 @@ function init()
     tick_take_strip()      -- repaint the strip once regen and erosion stop
     Mwav.load_tick()   -- fill a loaded/restored waveform a batch/frame
     -- the meters: read only while TRACKS shows them
+    -- (and while a modulator follows a track: FOLLOW, the 105th change)
     local meters = PAGES[ctx.page] == "TRACKS" or ctx.mix_pop == true
+      or Mlfo.follows()
     if meters ~= ctx.meters_on then
       ctx.meters_on = meters
       for _, p in ipairs(ctx.meter_polls) do

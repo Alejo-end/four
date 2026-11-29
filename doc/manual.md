@@ -326,6 +326,16 @@ keyboard with aftertouch, for example an Exquis in KEYS. A negative depth invert
 wave, so ENV with a negative depth ducks the sound while your gear plays. With a modulator selected on MOTION,
 E3 is its depth, K1+E2 its period and K1+E3 its target.
 
+FOLLOW: an ENV modulator can follow a track instead of the input. In PARAMS >
+modulators, `LFO n follows` is IN or T1 to T4, and `LFO n rise` and `LFO n fall` are how
+fast its envelope rises and falls (0.07 s and 0.41 s at first, the old law). So a kick on
+track 1 can duck track 2: target track 2's level, follows T1, a negative depth. The row
+names its source before the bar (`T1`). Three limits: a modulator moves 15 times a second,
+so a duck is soft and about 70 ms late. The track's meter falls 25 dB a second, so a fall
+under about 0.4 s is the meter's, not the knob's. The meter reads the track after its
+level and mute, so a muted track moves nothing. The meters cost about a quarter of a point
+while a modulator follows a track.
+
 ### SCENE
 
 | | |

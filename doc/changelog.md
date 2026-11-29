@@ -6177,3 +6177,25 @@ four, hundred and fourth change: **EVERY THROW IS A PARAM (Lua, test tools, docu
   from the param, the tap and the grid, `throw_open_3` with the focus elsewhere.
 - Not on the norns. Not heard. Open: whether a nanoKONTROL2 button held rides a throw or
   latches it (section 9 of the plan).
+
+four, hundred and fifth change: **FOLLOW from any track (Lua, test tools, documents)**.
+2026-11-29. Section 4 of doc/s4-build-plan.md (the plan's 93rd change).
+- Each modulator has three more params in `modulators` (the group is 36, it was 24):
+  `lfo<i>_src` (`LFO i follows`: IN, T1, T2, T3, T4), `lfo<i>_rise` (0.01 to 2 s) and
+  `lfo<i>_fall` (0.1 to 5 s). They are in PARAMS only (CHOICE 4), in SCENE_EXCLUDE and
+  MOTION_EXCLUDE.
+- An ENV modulator now has its own envelope of its source: the input for IN, the track's
+  meter (`amp_t`) for a track. It rises and falls by `1 - exp(-dt / tau)` a frame. The
+  defaults, 0.073 s and 0.41 s, are the old fixed steps of 0.6 and 0.15 at 15 frames a
+  second, so an old PSET sounds the same. The plan said 0.07 and 0.4; at those the first
+  step is 0.61, not 0.6. The shared input envelope (`Mlfo.env`, read by the modulation
+  out and the visuals) keeps its law.
+- The meter polls run while a modulator follows a track (`Mlfo.follows`), on any page.
+- MOTION: a modulator row that follows a track names it before its bar (`T1`), and the bar
+  is that modulator's own envelope.
+- test_control has a section: a duck of track 2 by T1 within 2%, the rise and the fall,
+  a modulator on IN that T1 does not move, IN at the defaults against the old law, the
+  meters on VOICE while one follows and off at depth 0. It runs the script's own frame
+  clock. The render suite has a shot of the row (`MOTION_FOLLOW`); the other shots are
+  byte for byte as before.
+- Not on the norns. Not heard.

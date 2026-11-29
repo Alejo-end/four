@@ -296,6 +296,8 @@ local SCENE_EXCLUDE = {
   "lfo3_target", "lfo3_shape", "lfo3_period", "lfo3_rate", "lfo3_depth",
   "lfo4_target", "lfo4_shape", "lfo4_period", "lfo4_rate", "lfo4_depth",
   "lfo1_track", "lfo2_track", "lfo3_track", "lfo4_track",
+  "lfo1_src", "lfo1_rise", "lfo1_fall", "lfo2_src", "lfo2_rise", "lfo2_fall",
+  "lfo3_src", "lfo3_rise", "lfo3_fall", "lfo4_src", "lfo4_rise", "lfo4_fall",
   "scene_slot", "scene_slot_a", "scene_morph_amt", "scene_recall_mode", "scene_scope",
   "scene_glide",
   "scene_capture",

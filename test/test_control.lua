@@ -5464,4 +5464,96 @@ do
   T.goto_page("TAKE")
 end
 
+
+-- ============================================================================
+-- FOLLOW from any track (the 105th change)
+-- ============================================================================
+-- An ENV modulator follows IN or a track's meter, with its own rise and fall.
+-- The defaults are the old fixed law. The frames are run on the script's own
+-- frame clock (an earlier section's clock.run may hold the stub's).
+do
+  local RC
+  for _, f in ipairs({ init, cleanup }) do
+    for i = 1, 255 do
+      local n, v = debug.getupvalue(f, i)
+      if n == nil then break end
+      if n == "redraw_clock" then RC = v end
+    end
+  end
+  local function frames(k)
+    for _ = 1, k do assert(coroutine.resume(RC)) end
+  end
+  ok(type(RC) == "thread", "the frame clock is reachable")
+  local L = CTX.lfo
+  local saved = { CTX.orbit_on, engine.t2_level }
+  params:set("orbit_on", 0); params:set("motion_play", 0)
+  for i = 1, 4 do params:set("lfo" .. i .. "_depth", 0) end
+  T.goto_page("VOICE")
+  frames(2)
+  ok(CTX.meters_on == false, "on VOICE the meters rest")
+  local sent
+  engine.t2_level = function(v) sent = v end
+  local tgt
+  for k, t in ipairs(L.TARGETS) do if t == "grain_level" then tgt = k + 1 end end
+  params:set("lfo1_target", tgt); params:set("lfo1_shape", 6)
+  params:set("lfo1_track", 2); params:set("lfo1_src", 2)
+  params:set("lfo1_depth", -0.5)
+  frames(2)
+  ok(L.follows() and CTX.meters_on == true, "a modulator that follows T1 runs the meters on VOICE")
+  -- 1. T1 at 0.25 for 30 frames: the knob less 0.5 x sqrt(0.25), unmapped
+  CTX.amp_t[1] = 0.25
+  for _ = 1, 30 do L.tick(0) end
+  local v = params:get("t2_level")
+  local cs = params:lookup_param("t2_level").controlspec
+  local want = cs:map(math.max(cs:unmap(v) - 0.5 * 0.5, 0))
+  local map = CTX.eng_map and CTX.eng_map.t2_level
+  if map then want = map(want) end
+  ok(sent and math.abs(sent - want) <= 0.02 * math.max(math.abs(want), 1e-3),
+    "T1 at 0.25 ducks t2_level by 0.5 x 0.5 (" .. tostring(sent) .. " for " .. want .. ")")
+  -- 2. the rise and the fall
+  local m = L.mods[1]
+  CTX.frame_dt = 1 / CTX.FPS
+  params:set("lfo1_rise", 0.07)
+  m.env = 0; CTX.amp_t[1] = 1; L.tick(0)
+  near(m.env, 0.63, 0.05, "rise 0.07 s: 63% of the way after one frame")
+  params:set("lfo1_fall", 0.4)
+  m.env = 1; CTX.amp_t[1] = 0
+  for _ = 1, 6 do L.tick(0) end
+  near(m.env, 0.37, 0.08, "fall 0.4 s: 63% of the way down after six frames")
+  params:set("lfo1_rise", 2)
+  m.env = 0; CTX.amp_t[1] = 1; L.tick(0); L.tick(0)
+  ok(m.env < 0.1, "rise 2 s: under 10% after two frames")
+  -- 3. a second modulator on IN is not moved by T1, and IN at the defaults is
+  -- the old law
+  params:set("lfo2_target", tgt); params:set("lfo2_shape", 6); params:set("lfo2_track", 3)
+  params:set("lfo2_depth", 0.3); params:set("lfo2_src", 1)
+  L.mods[2].env = 0; CTX.amp_t[1] = 1
+  for _ = 1, 5 do L.tick(0) end
+  ok(L.mods[2].env < 1e-9, "a modulator on IN is not moved by T1")
+  local old = 0
+  local worst = 0
+  local amps = { 0.5, 0.9, 0.2, 0, 0, 0.7, 0.1, 0.3, 0, 0, 0, 1 }
+  L.mods[2].env, L.env = 0, 0
+  for _, a in ipairs(amps) do
+    L.tick(a)
+    local s = math.sqrt(a)
+    old = old + (s - old) * (s > old and 0.6 or 0.15)
+    worst = math.max(worst, math.abs(L.mods[2].env - old))
+  end
+  ok(worst < 0.01, "IN at the defaults follows the old law to 1% (" .. worst .. ")")
+  ok(math.abs(L.env - old) < 1e-9, "...and the shared input envelope keeps its law")
+  -- 4. depth 0: the meters rest again
+  params:set("lfo1_depth", 0); params:set("lfo2_depth", 0)
+  frames(2)
+  ok(not L.follows() and CTX.meters_on == false, "at depth 0 the meters stop")
+  for i = 1, 2 do
+    params:set("lfo" .. i .. "_target", 1); params:set("lfo" .. i .. "_shape", 1)
+    params:set("lfo" .. i .. "_src", 1); params:set("lfo" .. i .. "_track", 1)
+  end
+  params:set("lfo1_rise", 0.073); params:set("lfo1_fall", 0.41)
+  CTX.amp_t[1] = 0
+  engine.t2_level = saved[2]
+  T.goto_page("TAKE")
+end
+
 T.report("control harness OK")

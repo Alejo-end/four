@@ -2275,7 +2275,8 @@ M.MO = { Y = { 24, 34, 44 }, GX0 = 50, GX1 = 120, CELL = {}, LOOP = {},
   PID = {} }
 for k = 1, LFO_N do
   M.MO.PID[k] = { target = "lfo" .. k .. "_target", depth = "lfo" .. k .. "_depth",
-    shape = "lfo" .. k .. "_shape", track = "lfo" .. k .. "_track" }
+    shape = "lfo" .. k .. "_shape", track = "lfo" .. k .. "_track",
+    src = "lfo" .. k .. "_src" }
 end
 -- the cell of a lane: the track its knob belongs to, or - for a shared one
 -- (worked out once for each id)
@@ -2320,17 +2321,26 @@ local function lfo_row(k, y, selected)
     if cc or cv then tag = cc and cv and ">OUT" or (cc and ">CC" or ">CV") end
   end
   local tx = tag and min(O.GX1 + 2, 124 - text_w(tag, 1)) or nil
-  local w = (tx and min(O.GX1, tx - 3) or O.GX1) - gx0
-  local mid = y + 2
   local shape = floor(pget(P.shape, 1) + 0.5)
   local m = L.mods[k]
+  -- FOLLOW: an ENV that follows a track names it where the wave starts
+  if live and shape == 6 then
+    local src = floor(pget(P.src, 1) + 0.5)
+    if src > 1 then
+      local sw = L.SRC[src]
+      ptext(sw, gx0, y, 1, lvl)
+      gx0 = gx0 + text_w(sw, 1) + 2
+    end
+  end
+  local w = (tx and min(O.GX1, tx - 3) or O.GX1) - gx0
+  local mid = y + 2
   if not live then
     U.R(gx0, mid, w, 1, U.HAIR)
   else
     local a = max(1, abs(depth) * 4)
     local sg = depth < 0 and -1 or 1
     screen.level(selected and U.VAL or U.LAB + 1)
-    local lv = shape == 6 and L.env or shape == 7 and L.press or nil
+    local lv = shape == 6 and m.env or shape == 7 and L.press or nil
     if lv then                                -- ENV, PRESS: a level, as a bar
       screen.rect(gx0, mid - 1, max(1, floor(lv * w)), 3)
     else

@@ -4278,7 +4278,9 @@ function init()
     tick_take_strip()      -- repaint the strip once regen and erosion stop
     Mwav.load_tick()   -- fill a loaded/restored waveform a batch/frame
     -- the meters: read only while TRACKS shows them
+    -- (and while a modulator follows a track: FOLLOW, the 105th change)
     local meters = PAGES[ctx.page] == "TRACKS" or ctx.mix_pop == true
+      or Mlfo.follows()
     if meters ~= ctx.meters_on then
       ctx.meters_on = meters
       for _, p in ipairs(ctx.meter_polls) do
