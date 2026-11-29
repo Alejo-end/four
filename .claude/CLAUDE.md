@@ -8,7 +8,7 @@ block current, and add a change-log entry for every change.
 
 ---
 
-## STATUS (2026-11-29, after the 110th change, deployed)
+## STATUS (2026-11-29, after the 120th change; the 110th is deployed, the 111th to the 120th are not)
 
 This block is the one record of the device, the fingerprint and what nobody has heard.
 doc/plan.md points here. Keep it current. When you change it, date it.
@@ -65,8 +65,16 @@ its day. The device runs 199 since 2026-11-21; 211 is not on it yet.
   `pv_freeze` the lock. A locked ring is a take. No command was added. Since the 109th
   change `clouds_fb` sends the track's own grains back into the ring (K1+E2 on VOICE,
   `scan` moved to PARAMS) and `live_sync` puts `clouds_pos` on the clock.
-- Four modulators, each on any track. An ENV modulator follows IN or a track's meter
-  (`lfo<i>_src`, the 105th change).
+- Eight modulators since the 118th change (`lfo5_*` to `lfo8_*` appended), each on any
+  track, grouped by track on MOTION. An ENV modulator follows IN or a track's meter
+  (`lfo<i>_src`, the 105th change). On MOTION K3 held is the SHAPE picker and K1+E2 on
+  an ENV is its SOURCE.
+- THE POLISH (the 111th to the 120th change, Lua only): the header's flags in words (two,
+  then `+N`, K1 lists them), the pickers' ROWS (GRAIN's SCALE REV AMP SYNC, the SHAPE
+  picker, the CHAIN picker on SCENE K3 held; K2 is NEXT inside a picker with rows), the
+  first send (WET up from 0 with no send sends the focus at half), LOAD on an empty TAKE's
+  K3 (norns's file browser), EFFECT in two halves, MASTER's fader and diagram, TAPE's map
+  on the loop.
 - THE S-4 WORK (the 104th to the 109th change, doc/s4-build-plan.md): every throw is a
   param (`throw_*`), FOLLOW, scenes that chain and Program Change (`scene_rule`,
   `scene_pc`), copy a track (K1+K3 twice on TRACKS), three grain randoms (`grain_rev`,
@@ -87,7 +95,7 @@ its day. The device runs 199 since 2026-11-21; 211 is not on it yet.
   one synth for each effect slot that is on.
 - SPACE is two sends. Each track's `fx_dly` and `fx_rev` start at 0. The returns are
   added to the dry sum, which never ducks. `dly_rev` sends the echoes into the reverb.
-  When the effect is up and nothing feeds it, DELAY and REVERB say `NO SEND - K1+E1 THEN E2`
+  E2 raising WET from 0 with no send sends the focus at half (the 112th change). When the effect is up and nothing feeds it, DELAY and REVERB say `NO SEND - K1+E1 THEN E2`
   (the mix pop's E2 is the send there). Their floor is THE SENDS ROW, and REVERB draws four
   rooms as wide as the screen (the ninety-ninth change).
   The presets in `data/` say `fx_dly = 1` and so on for the tracks that sent before.
@@ -262,6 +270,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 117th: TAPE: the map zooms onto the loop, the reels' flanges at RAIL (Lua, test tools) | no | nothing to hear |
 | 118th: eight modulators grouped by track on MOTION, rows in words with a shape glyph, the SHAPE picker on K3 held (TRACK, SOURCE, RISE, FALL), ENV's SOURCE on K1+E2 (Lua, test tools) | no | no |
 | 119th: SCENE: K3 held is the CHAIN picker (the rule on the wheel, CHANCE and BARS as rows), CAP on the release (Lua, test tools) | no | no |
+| 120th: the polish's documents: doc/ui rendered again, STATUS and Next work | documents only | |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody
@@ -351,7 +360,14 @@ the number 114 until 2026-11-27). `full-review` was
 merged into `main` on 2026-10-23. mangler2 then forked from mangler and became four.
 doc/changelog.md holds that history.
 
-**Next work:** the 89th to the 110th change are on the norns (2026-11-29). The user tests them:
+**Next work:** deploy the 111th to the 120th change: they are Lua only, so rsync (the
+deploy line below) and reload the script, no RESTART; the count stays 211. Then walk them
+on the OLED: the flags' words and K1's list, the pickers' rows (VOICE on GRAIN, MOTION's
+SHAPE, SCENE's CHAIN), LOAD from an empty TAKE (norns's `fileselect` opened from a key has
+not run on the device), EFFECT's halves on real material, MASTER's fader, HAIR and RAIL on
+the dim screen. Still open from the review: erosion on tracks 2 to 4 is engine work, so
+VOICE in PLAY keeps FRZ and SPEED/PITCH there.
+The 89th to the 110th change are on the norns (2026-11-29). The user tests them:
 the listening list of doc/s4-build-plan.md section 9, HAIR against RAIL and every page on the
 OLED, REVERB's wide rooms. Still to measure: an open LIVE ring with feedback (a track with no
 take, so it enters LIVE open), and the old rows of stage 19 and 22. The budget of 2026-11-29:
@@ -842,10 +858,10 @@ Lua 5.3 and 5.5, so the orbit's shot differs across them by design.
 - Brightness encodes audibility: a thing that is not sounding lies flat and dim (mode
   OFF, STOP, a deck thrown away by the MIX crossfade, a dormant FX page at mix 0).
 - An empty buffer is an invitation, always in the same voice: "EMPTY - K2 REC".
-- The header: the four track cells, the page title, the ◇ purity mark, CPU while the
-  load is near the limit (steady), the write flags (T and M), the hold flags, and
-  uniform page dots top-right. The cell of the track that
-  records and the dots of T and M are the ONLY fast blink.
+- The header: the four track cells, the page title, the ◇ purity mark, then the flags in
+  words, at most two and `+N` for the rest (CPU, TAPE and MOTION as writers, FRZ, TAPE
+  FRZ, REPEAT, SEQ, MOD), and uniform page dots top-right. The cell of the track that
+  records and the writers' dots are the ONLY fast blink. K1 held lists every lit flag.
 - The footer: four quiet words, K2 K3 | E2 E3. A turning knob brightens its word and
   swells its value in a framed 2x box above the footer; selector pages (SLICE, LANE,
   SLOT) read their value at rest. E1 pops the page name big for a moment.

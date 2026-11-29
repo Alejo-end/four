@@ -6568,3 +6568,12 @@ PARAMS only.
   BARS at once, the release lands the rule, K1 puts a row back. The render suite has
   `00_PICK_SHAPE` and `00_PICK_CHAIN`.
 - Not on the norns. Not heard.
+
+## The 120th change: the polish's documents (2026-11-29)
+
+Documents only. doc/ui/ is rendered again from the 119th change's pages
+(`test/uisim/gallery.py` with Lua 5.3), so the manual's pictures show the flags in words,
+TAKE's count, EFFECT's halves, MASTER's fader, MOTION's rows and TAPE's map. CLAUDE.md's
+STATUS names the polish (the 111th to the 119th change), the header's rule in words, and
+the next work: deploy them as Lua only (rsync and reload, no RESTART, `count: 211`) and
+walk them on the OLED. Left from the review: the erosion on tracks 2 to 4 is engine work.
