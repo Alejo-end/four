@@ -19,7 +19,8 @@
 // second argument of 1, puts the write head at its start), buf_track the
 // pair the buffer commands use. THE EFFECT: every track has two effect slots
 // in series after its COLOR (`effect` and `effect2` pick OFF, CHORUS, FLANGE,
-// WOBBLE, RESON, RING or ECHO; `_amt` and `_rate` are each slot's knobs).
+// WOBBLE, RESON, RING, ECHO, PITCH, SHIFT or VOWEL; `_amt` and `_rate` are
+// each slot's knobs).
 // Count: 199 (CLAUDE.md has the sum; test/test_control.lua checks it).
 //
 // HARD RULE: exactly one `Engine_Four` class under dust/code (and mangler's `Engine_Mangler` is a different class). A duplicate
@@ -390,16 +391,19 @@ Engine_Four : CroneEngine {
     }
 
     // the def of each effect type (0 OFF, 1 CHORUS, 2 FLANGE, 3 WOBBLE, 4 RESON,
-    // 5 RING, 6 ECHO). One table: the probes read it too.
-    fxKind { arg type;
+    // 5 RING, 6 ECHO, 7 PITCH, 8 SHIFT, 9 VOWEL). One table: the probes read it
+    // too. APPEND ONLY: a PSET stores the type's index (EFFECT_NAMES in four.lua).
+    fxKinds {
         ^[nil, \four_fx_chorus, hasStretch.if({ \four_fx_flange }, { \four_fx_flange_stock }),
-            \four_fx_wobble, \four_fx_reson, \four_fx_ring, \four_fx_echo].at(type)
+            \four_fx_wobble, \four_fx_reson, \four_fx_ring, \four_fx_echo,
+            \four_fx_pitch, \four_fx_shift, \four_fx_vowel]
     }
+    fxKind { arg type; ^this.fxKinds.at(type) }
 
     // an effect slot (0 or 1): the synth of the type's kind, or none for OFF
     laneFx { arg lane, slot;
         var pre = (slot == 0).if({ "effect" }, { "effect2" });
-        var type = (lane[\p][pre.asSymbol] ? 0).round.asInteger.clip(0, 6);
+        var type = (lane[\p][pre.asSymbol] ? 0).round.asInteger.clip(0, this.fxKinds.size - 1);
         var kind = this.fxKind(type);
         (kind == lane[\fxKind][slot]).if({
             lane[\fx][slot].notNil.if({ lane[\fx][slot].set(\type, type) });
@@ -1860,6 +1864,12 @@ Engine_Four : CroneEngine {
         //             to 4kHz), amt is the mix
         //   6 ECHO    a delay of the track's own. rate is the time (30ms to
         //             1.2s), amt is the feedback and the echo level
+        //   7 PITCH   the sound a step away (PitchShift). rate is the
+        //             step, amt the mix and a feedback that stacks it
+        //   8 SHIFT   every frequency moved up by the same hertz (FreqShift).
+        //             rate is the shift, amt the mix and the spiral's feedback
+        //   9 VOWEL   two formants of a voice. rate is the vowel, amt the
+        //             mix and how narrow the formants are
         // Types 1 to 3 share ONE comb pair (they are all a moving delay), so
         // a change between them glides the delay time for 100ms. A track has
         // TWO slots in series (effect, effect2), and a slot that is OFF has
@@ -2049,6 +2059,67 @@ Engine_Four : CroneEngine {
                     t * (0.001.log / fb.max(0.001).log)) })
             });
             sig + (wet * p)
+        });
+        // THE NEW EFFECTS: PITCH, SHIFT and VOWEL, three stock UGens that no
+        // other type has (PitchShift, FreqShift, BPF), so the norns needs no
+        // new plugin build. The user on the device, 2026-11-29: "the effects
+        // are a bit boring", "add a couple of different ones". The seven
+        // types before them are all a moving delay, a comb or a product.
+        // All three share RESON's law of the knob: the dry sound stays whole
+        // up to the amount's middle, the effect is added to it at `p` (the
+        // knob's square root, the forty-fifth change), and above the middle
+        // the dry sound leaves, so the top is the effect alone. At amount 0
+        // the slot is the dry sound, sample for sample. PITCH and SHIFT feed
+        // their own output back above the middle (LocalIn, one block late,
+        // through a tanh): the loop's gain is at most 0.45 and 0.7.
+        // PITCH: the sound a step away. rate picks the step, eight of them:
+        // -24 -12 -7 -5 +7 +12 +19 +24 semitones. A new slot's 0.5 is +7, a
+        // fifth up. The feedback stacks the step again: an octave on an
+        // octave, a fifth on a fifth. The grain is 0.1 s, with a little time
+        // dispersion on each side (the shimmer's lesson: a fixed grain combs).
+        // PitchShift's four grains come out 4.6 dB under a sine and 6.5 dB
+        // under noise (rendered on the Mac), so its output counts twice in
+        // the mix. Where the grains meet in phase they reach twice the sound,
+        // so the loop's gain is at most 0.45: a first version at 1.1 rang up
+        // to full scale at the top of the knob (+27.9 dB over the phrase).
+        // The tanh bounds the slot's output too, not only the loop.
+        fxSlot.value(\four_fx_pitch, { arg sig, type, a, r;
+            var p = a.sqrt * 2;
+            var ratio = Select.kr((r * 7).round, [-24, -12, -7, -5, 7, 12, 19, 24].midiratio);
+            var wet = th.value(PitchShift.ar(sig + (LocalIn.ar(2) * ((a - 0.5).max(0) * 0.9)),
+                0.1, ratio, 0, 0.004));
+            LocalOut.ar(wet);
+            (sig * (2 - (2 * a)).min(1)) + (wet * p)
+        });
+        // SHIFT: every frequency moved up by the same number of hertz (a Bode
+        // shifter), so a chord goes out of tune with itself. rate is the
+        // shift, 2 Hz to 1 kHz on an exponential law (45 Hz at a new slot's
+        // 0.5): a slow beat at the bottom, a bell at the top. The two sides
+        // shift a quarter turn apart, so the beat moves across the stereo
+        // field (FreqShift reads its phase only at audio rate: a control-rate
+        // phase is dropped, and both sides came out the same). The feedback
+        // shifts each pass again: a barber pole.
+        fxSlot.value(\four_fx_shift, { arg sig, type, a, r;
+            var p = a.sqrt;
+            var wet = FreqShift.ar(sig + (LocalIn.ar(2) * ((a - 0.5).max(0) * 1.4)),
+                2 * (500 ** r), DC.ar([0, 0.5pi]));
+            LocalOut.ar(th.value(wet));
+            (sig * (2 - (2 * a)).min(1)) + (wet * p)
+        });
+        // VOWEL: the first two formants of a voice (band passes), so the
+        // sound speaks a vowel. rate walks U O A E I, dark to bright (a new
+        // slot's 0.5 is A): a modulator on it makes the sound talk. amt
+        // narrows the formants as it rises (rq 0.3 to 0.08), and the gain
+        // grows as they narrow, so a narrow vowel is as loud as a wide one.
+        // The tanh bounds a peak where a formant meets a loud partial. A third
+        // formant, fixed at 2.7 kHz as a voice's barely moves, cost two band
+        // passes more and told the vowels no further apart.
+        fxSlot.value(\four_fx_vowel, { arg sig, type, a, r;
+            var p = a.sqrt, x = r * 4, rq = 0.3 - (0.22 * a);
+            var f1 = IEnvGen.kr(Env([325, 450, 800, 400, 270], 1 ! 4, \exp), x);
+            var f2 = IEnvGen.kr(Env([700, 800, 1150, 1700, 2100], 1 ! 4, \exp), x);
+            var bank = BPF.ar(sig, f1, rq) + (BPF.ar(sig, f2, rq) * 0.7);
+            (sig * (2 - (2 * a)).min(1)) + th.value(bank * (p * 3.2 * (rq ** -0.5)))
         });
 
         // ---- the lane's other synths

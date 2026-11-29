@@ -13,7 +13,8 @@
 import sys, numpy as np, soundfile as sf
 d, tag = sys.argv[1], sys.argv[2]
 SR = 48000
-NAMES = ['OFF', 'CHORUS', 'FLANGE', 'WOBBLE', 'RESON', 'RING', 'ECHO']
+NAMES = ['OFF', 'CHORUS', 'FLANGE', 'WOBBLE', 'RESON', 'RING', 'ECHO', 'PITCH', 'SHIFT', 'VOWEL']
+N = len(NAMES)
 T = 1.5404
 
 def clicks(x, ratio=12.0, floor=0.006):
@@ -64,21 +65,27 @@ def step(y):
 x, _ = sf.read(f'{d}/{tag}_walk.wav')
 wc = [clicks(x[:, ch]) for ch in range(2)]
 wg = [gaps(x[:, ch]) for ch in range(2)]
-print("THE SIX TAPS of row 19.12 (CHORUS, then FLANGE WOBBLE RESON RING ECHO CHORUS at 1.004 s and each 0.6 s)")
+print("THE TAPS of row 19.12 and on (CHORUS, then " + " ".join(NAMES[2:]) + " CHORUS at 1.004 s and each 0.6 s)")
 print(f"  clicks  left {wc[0]}  right {wc[1]}")
 print(f"  gaps    left {wg[0]}  right {wg[1]}")
 print(f"WALK clicks {len(wc[0]) + len(wc[1])} gaps {len(wg[0]) + len(wg[1])}")
+# SHIFT beats against the dry sound by the shift (45 Hz at rate 0.5): its own
+# sound has 5 ms troughs that the gap law reads. Its span in the walk is from
+# its tap to 0.1 s after the next one (VOWEL's), where its release has ended.
+t_sh = 1.0037 + 0.6 * (NAMES.index('SHIFT') - 2)
+other = [t for ch in range(2) for t in wg[ch] if not (t_sh <= t <= t_sh + 0.7)]
+print(f"WALK gaps outside SHIFT's own beat {len(other)} {other}")
 
 x, _ = sf.read(f'{d}/{tag}_pairs.wav')
-lane = lambda a, b: x[:, (a * 7 + b) * 2: (a * 7 + b) * 2 + 2]
-dry = x[:, 98:100]
+lane = lambda a, b: x[:, (a * N + b) * 2: (a * N + b) * 2 + 2]
+dry = x[:, 2 * N * N: 2 * N * N + 2]
 i0 = int(T * SR) - 480
 nclick = ngap = 0
 worst_s, worst_p, worst_d, worst_step = (0, ''), (0, ''), (0, ''), (0, '')
-print(f"EVERY CHANGE at {T} s (42 of them), from {i0 / SR:.3f} s on")
+print(f"EVERY CHANGE at {T} s ({N * (N - 1)} of them), from {i0 / SR:.3f} s on")
 print("  change            clicks L R   gaps L R   deepest 5 ms: series  side by side (dB)   largest step, ms after the change: series, side by side")
-for a in range(7):
-    for b in range(7):
+for a in range(N):
+    for b in range(N):
         if a == b:
             continue
         y = lane(a, b)

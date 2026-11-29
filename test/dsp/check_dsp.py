@@ -140,9 +140,13 @@ def check(build):
     # 19.12 is the same six taps on the device. Clicks are test/device/audio.py's
     # law, on both channels. The tone is near its peak when each change lands.
     a6 = analyse(os.path.join(REV, 'an_probe6.py'), runs['p6'][0], 'p6')
-    target(build, "fix: the six TYPE taps of gate row 19.12 over a tone, clicks on both channels (were 2 to 11)",
+    target(build, "fix: the six TYPE taps of gate row 19.12 and three more (the new effects) over a tone, clicks on both channels (were 2 to 11)",
            num(r'^WALK clicks (\d+)', a6), 0, '', fmt='.0f')
-    target(build, "fix: every change of an effect's type (42 of them), clicks on both channels (were 54 to 73)",
+    # SHIFT beats against the dry sound by its shift, and the gap law reads
+    # the troughs of that beat. Every other span of the walk has none.
+    target(build, "the TYPE walk has no gap but SHIFT's own beat (the new effects)",
+           num(r"^WALK gaps outside SHIFT's own beat (\d+)", a6), 0, '', fmt='.0f')
+    target(build, "fix: every change of an effect's type (90 of them, 42 before the new effects), clicks on both channels (were 54 to 73)",
            num(r'^PAIRS clicks (\d+)', a6), 0, '', fmt='.0f')
     target(build, "fix: the largest step after a change of type (was 0.098; the tone alone has 0.0004)",
            num(r'^LARGEST step after a change ([\d.]+)', a6), 0.002, '', fmt='.4f')
@@ -189,12 +193,14 @@ def check(build):
     # and their fix is the level row below.
     for name, floor, was in (('CHORUS', 3.0, ' (was 2.3 dB)'), ('FLANGE', 2.9, ' (was 2.5 dB)'),
                              ('WOBBLE', 4.0, ' (was 3.1 dB)'), ('RESON', 4.2, ''), ('RING', 4.5, ''),
-                             ('ECHO', 3.7, ' (was 3.0 dB)')):
+                             ('ECHO', 3.7, ' (was 3.0 dB)'),
+                             # the new effects: their floors are their first renders, less 0.5 dB
+                             ('PITCH', 4.3, ' (new)'), ('SHIFT', 3.4, ' (new)'), ('VOWEL', 3.3, ' (new)')):
         target(build, f"{name} at the start amount 0.5 moves a phrase{was}",
                num(rf'^MOVED {name} at the start amount 0\.5: ([\d.]+)', a7), floor, 'dB', low=False, fmt='.2f')
     target(build, "no effect moves the phrase at amount 0: the most moved",
            max(num(rf'^MOVED {name} at amount 0: ([\d.]+)', a7) for name in
-               ('CHORUS', 'FLANGE', 'WOBBLE', 'RESON', 'RING', 'ECHO')), 0.05, 'dB', fmt='.2f')
+               ('CHORUS', 'FLANGE', 'WOBBLE', 'RESON', 'RING', 'ECHO', 'PITCH', 'SHIFT', 'VOWEL')), 0.05, 'dB', fmt='.2f')
     target(build, "no effect at any amount is quieter than the phrase (RING was 4.6 dB under it)",
            num(r'^QUIETEST lane: ([-+\d.]+)', a7), -1, 'dB', low=False)
     target(build, "no effect at any amount is more than 7.5 dB over the phrase",
@@ -208,8 +214,10 @@ def check(build):
     # in four_fx_mod (85 to 90) and FLANGE's dry glide (31 to 33), about
     # 0.05% of the thread for each slot that holds one.
     # The eighty-third change splits four_fx_mod (90) into one def for each type.
+    # The new effects hold their first counts: PITCH 34, SHIFT 34, VOWEL 35.
     for name, limit in (('four_fx_chorus', 38), ('four_fx_wobble', 43),
                         ('four_fx_reson', 41), ('four_fx_ring', 21),
+                        ('four_fx_pitch', 34), ('four_fx_shift', 34), ('four_fx_vowel', 35),
                         ('four_fx_echo', 20 if build == 'plugin' else 28)) + \
                        ((('four_fx_flange', 33),) if build == 'plugin' else (('four_fx_flange_stock', 35),)):
         target(build, f"the UGens of {name} (a law must not grow its def)",

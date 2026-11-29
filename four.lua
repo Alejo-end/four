@@ -694,7 +694,9 @@ local NTRACKS = 4
 -- the engine voice of a track. APPEND-ONLY: a PSET stores the index
 local MODE_NAMES = { "OFF", "GRAIN", "WARP", "PV", "PLAY", "CLOUD", "LIVE" }
 -- the effect slot of a track (fxSlot in the engine). APPEND-ONLY, like the modes
-local EFFECT_NAMES = { "OFF", "CHORUS", "FLANGE", "WOBBLE", "RESON", "RING", "ECHO" }
+-- (PITCH, SHIFT and VOWEL are the new effects, after ECHO)
+local EFFECT_NAMES = { "OFF", "CHORUS", "FLANGE", "WOBBLE", "RESON", "RING", "ECHO",
+  "PITCH", "SHIFT", "VOWEL" }
 local TRACK_PAGES = { TAKE = true, VOICE = true, FILTER = true, EFFECT = true }
 local function tsel() return clamp(math.floor(pget("track_sel", 1) + 0.5), 1, NTRACKS) end
 local function track2() return tsel() > 1 end   -- any track but track 1
@@ -874,9 +876,10 @@ ctx.PICK = {
       return p.src == 2 and ctx.PICK_ROWS.LIVE or ctx.PICK_ROWS.GRAIN
     end },
   FILTER = { words = { "LP", "HP", "BP" }, vals = { 1, 2, 3 }, enc = "@pick_type" },
-  EFFECT = { words = EFFECT_NAMES, vals = { 1, 2, 3, 4, 5, 6, 7 }, slots = { "1", "2" },
+  EFFECT = { words = EFFECT_NAMES, vals = {}, slots = { "1", "2" },
     enc = "@pick_type" },
 }
+for i = 1, #EFFECT_NAMES do ctx.PICK.EFFECT.vals[i] = i end
 -- the param a picker of `kind` sets on track n (EFFECT: in slot `slot`)
 function ctx.pick_id(kind, n, slot)
   local base = kind == "FILTER" and "filt_type" or (kind == "EFFECT"

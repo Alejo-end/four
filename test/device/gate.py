@@ -2399,7 +2399,7 @@ def stage18():
 # ---- stage 19: four's own work ------------------------------------------------
 # MODE_NAMES and EFFECT_NAMES in four.lua, as option indexes
 MODE = {"OFF": 1, "GRAIN": 2, "WARP": 3, "PV": 4, "PLAY": 5, "CLOUD": 6}
-EFFECTS = ("OFF", "CHORUS", "FLANGE", "WOBBLE", "RESON", "RING", "ECHO")
+EFFECTS = ("OFF", "CHORUS", "FLANGE", "WOBBLE", "RESON", "RING", "ECHO", "PITCH", "SHIFT", "VOWEL")
 HAS_STRETCH = '("MGHS " ++ Crone.engine.hasStretch).postln;'
 
 

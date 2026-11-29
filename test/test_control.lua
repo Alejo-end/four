@@ -2717,7 +2717,14 @@ do
   for _ = 1, 4 do key(3, 1); key(3, 0) end
   ok(params:get("effect") == 6, "...and on to RING")
   key(3, 1); key(3, 0)
-  ok(params:get("effect") == 7, "...and to ECHO, the last type")
+  ok(params:get("effect") == 7, "...and to ECHO")
+  key(3, 1); key(3, 0)
+  ok(params:get("effect") == 8 and params:string("effect") == "PITCH",
+    "...and on to PITCH, the first of the new effects (appended: a PSET keeps its index)")
+  key(3, 1); key(3, 0)
+  ok(params:string("effect") == "SHIFT", "...then SHIFT")
+  key(3, 1); key(3, 0)
+  ok(params:get("effect") == 10 and params:string("effect") == "VOWEL", "...and VOWEL, the last type")
   key(3, 1); key(3, 0)
   ok(params:get("effect") == 2, "...and wraps to CHORUS, not through OFF")
   params:set("effect", 4)
@@ -4086,6 +4093,25 @@ do
   ok(CTX.say_text == "SLOT 2 RESON - K1 SHAPES", "...and the say tells where its knobs are (" .. tostring(CTX.say_text) .. ")")
   key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1); enc(3, -1); key(3, 0)
   ok(params:get("effect") == 1, "picking OFF turns slot 1 off")
+  -- the new effects: the wheel reaches them, and the picker and the page
+  -- draw each one (a missing word or picture is a redraw error, a black screen)
+  key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1); enc(3, 20)
+  local drew = pcall(redraw)
+  key(3, 0)
+  ok(params:get("effect") == 10 and drew, "the picker's wheel ends at VOWEL, the last type, and draws it")
+  local all = true
+  for v = 8, 10 do
+    params:set("effect", v); params:set("effect2", v)
+    for _, r in ipairs({ 0, 0.5, 1 }) do
+      params:set("effect_rate", r); params:set("effect2_rate", r)
+      all = all and pcall(redraw)
+      key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1)
+      all = all and pcall(redraw)
+      key(3, 0)
+    end
+  end
+  ok(all, "EFFECT and its picker draw PITCH, SHIFT and VOWEL in both slots at every rate")
+  params:set("effect_rate", 0.5); params:set("effect2_rate", 0.5)
   params:set("effect", 1); params:set("effect2", 1)
   _h.run_ticks(2)
 end

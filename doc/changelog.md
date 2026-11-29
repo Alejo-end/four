@@ -6577,3 +6577,59 @@ TAKE's count, EFFECT's halves, MASTER's fader, MOTION's rows and TAPE's map. CLA
 STATUS names the polish (the 111th to the 119th change), the header's rule in words, and
 the next work: deploy them as Lua only (rsync and reload, no RESTART, `count: 211`) and
 walk them on the OLED. Left from the review: the erosion on tracks 2 to 4 is engine work.
+## The new effects: PITCH, SHIFT and VOWEL (2026-11-29, no number)
+
+The user played the 110th change on the norns and said "the effects are a bit boring",
+"add a couple of different ones" (doc/ux-feedback.md, item 37a). The seven types were all a
+moving delay, a comb or a product. Three types join them, after ECHO (`EFFECT_NAMES` is
+append only: a PSET stores the index, so PITCH is 8, SHIFT 9 and VOWEL 10). Each is one
+SynthDef on `fxSlot`, like the others since the 83rd change, and each is built on a stock
+UGen that no other type uses, so the norns needs no new plugin build. No command is added:
+the types ride `effect` and `effect2`, and maiden still reads `count: 211`.
+- **PITCH** (`\four_fx_pitch`, PitchShift): the sound transposed beside itself. RATE picks
+  the step from eight, -24 -12 -7 -5 +7 +12 +19 +24 semitones (a new slot's 0.5 is +7).
+  The grain is 0.1 s with 4 ms of time dispersion. PitchShift's grains come out 4.6 dB
+  under a sine and 6.5 dB under noise, so its output counts twice in the mix.
+- **SHIFT** (`\four_fx_shift`, FreqShift): every frequency moved up by the same hertz, 2 Hz
+  to 1 kHz on an exponential law (45 Hz at 0.5). The two sides shift a quarter turn apart,
+  so the beat moves across the field. FreqShift reads its phase only at audio rate: a
+  control-rate phase was dropped and both sides came out the same, so the phase is `DC.ar`.
+- **VOWEL** (`\four_fx_vowel`, BPF): the first two formants of a voice. RATE walks U O A
+  E I, dark to bright (A at 0.5), through `IEnvGen`. The amount narrows the formants (rq 0.3
+  to 0.08) and the gain grows as they narrow; a tanh bounds a peak. A third formant at a
+  fixed 2.7 kHz cost two band passes and four UGens more and told the vowels no further
+  apart, so it went.
+- All three use RESON's law of the amount: the dry sound stays whole up to the middle, the
+  effect is added at the knob's square root (the 45th change), and above the middle the dry
+  sound leaves. At amount 0 the slot is the dry sound. PITCH and SHIFT feed their output
+  back above the middle, one block late (LocalIn) and through a tanh, at a loop gain of at
+  most 0.45 and 0.7. A first PITCH at 1.1 rang to full scale at the top of the knob (+27.9
+  dB over the phrase): PitchShift's grains reach twice the sound where they meet in phase.
+- The engine's table of the types is `fxKinds` (`fxKind` reads it), and `laneFx` clips a
+  type to its size. probe6 and probe7 take their types from it.
+- Lua: the names, the picker's words for each (`M.PICK_FX`), RATE's unit on the footer
+  (the step in semitones, the shift in Hz, the nearest vowel) and the picker's word for it
+  (STEP, HZ, VOWEL), and a law in `M.FX.act` for each, so the 115th change's halves draw them
+  as they draw the other seven: PITCH adds a copy of the bars read at the step's speed,
+  SHIFT runs a beat through them (faster for more Hz), VOWEL thins them by how closed the
+  vowel is (A the least, U and I the most), in a slow talk along them. doc/ui has
+  `effect-pitch.png`, `effect-shift.png` and `effect-vowel.png` (gallery.py names them).
+- Offline (probe7, rate 0.5, against the phrase): PITCH moves it by 4.8 dB at the start
+  amount, SHIFT 3.9, VOWEL 3.8 (CHORUS 3.4, FLANGE 3.3, RING 5.2). No lane is quieter than
+  the phrase (the quietest of the three, VOWEL at 1, is +0.2 dB) and the loudest is SHIFT
+  at 1, +2.8 dB. A sweep of RATE at amount 1 peaks at 0.57 (the phrase 0.35). probe6: the 90
+  changes of type have no click, the deepest dip is -12.5 to -12.8 dB over three runs (the known
+  row), and SHIFT's own beat against the dry sound is the only gap the walk reads (a row
+  holds that). UGens: PITCH 34, SHIFT 34, VOWEL 35 (FLANGE 33, ECHO 20, CHORUS 38).
+- The cost, estimated, not measured on the norns: each is in the class of FLANGE and ECHO
+  (1.2 and 1.1 points a slot on the norns, 2026-11-17). PITCH is a PitchShift pair, as the
+  shimmer, which adds 1.3 points with its two filters (2026-11-28): about 1.0 to 1.3. SHIFT
+  is a FreqShift pair (each a Hilbert pair of allpass chains and an oscillator): about 1.1
+  to 1.3. VOWEL is four biquads: about 0.9 to 1.2. An offline render of 40 slots of each
+  type on the Mac put all three between ECHO and FLANGE, within that bench's noise (the
+  Mac was shared, and one type moved by half from run to run).
+- test_control: K3 steps through the three to VOWEL and wraps to CHORUS, the picker's wheel
+  ends at VOWEL, and the page and its picker draw each one in both slots at three rates.
+  The render suite has `EFFECT_PITCH`, `EFFECT_SHIFT` and `EFFECT_VOWEL`. gate.py's
+  `EFFECTS` names them.
+- Not on the norns. Not heard. The ritual, then probe6 and probe7 with the norns's scsynth.

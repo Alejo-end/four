@@ -7300,6 +7300,12 @@ local function fmt_value(id)
       local t = 0.03 * 40 ^ v
       return t >= 1 and string.format("%.2fS", t) or string.format("%dMS", floor(t * 1000 + 0.5))
     end
+    if fx == 8 then return M.FX.STEP_W[floor(v * 7 + 0.5) + 1] end   -- PITCH: its step
+    if fx == 9 then                     -- SHIFT: its hertz
+      local hz = 2 * 500 ^ v
+      return hz >= 100 and string.format("%dHZ", floor(hz + 0.5)) or string.format("%.1fHZ", hz)
+    end
+    if fx == 10 then return M.FX.VOWEL_W[floor(v * 4 + 0.5) + 1] end -- VOWEL: the nearest
     return string.format("%d%%", floor(v * 100 + 0.5))
   end
   if key == "cutoff" then
@@ -8159,7 +8165,8 @@ M.PICK_FILT = { { "LOW PASS", "CUTS THE HIGH" }, { "HIGH PASS", "CUTS THE LOW" }
   { "BAND PASS", "KEEPS A BAND" } }
 M.PICK_FX = { { "THE SOUND", "AS IT IS" }, { "DOUBLED", "AND WIDE" }, { "A SWEEPING", "COMB" },
   { "TAPE THAT", "WOBBLES" }, { "A STRING", "THAT RINGS" }, { "BELL TONES", "OF A RING" },
-  { "A DELAY OF", "ITS OWN" } }
+  { "A DELAY OF", "ITS OWN" }, { "THE SOUND", "A STEP AWAY" }, { "A SPIRAL", "OUT OF TUNE" },
+  { "A VOICE", "THAT SPEAKS" } }
 function M.draw_pick()
   local p = C.pick
   local P = C.PICK[p.kind]
@@ -8171,7 +8178,7 @@ function M.draw_pick()
   elseif p.kind == "EFFECT" then
     local d = M.PICK_FX[v]
     U.picker(P.words, p.sel, d[1], d[2], v > 1 and label_for("effect_amt", true) or nil,
-      v > 1 and (v == 7 and "TIME" or label_for("effect_rate", true)) or nil,
+      v > 1 and (M.FX.RATE_W[v] or label_for("effect_rate", true)) or nil,
       "SLOT", P.slots, p.slot)
     return
   end
@@ -8742,9 +8749,18 @@ end
 --        RESON   each hit rings on
 --        RING    it is cut into beats
 --        ECHO    its repeats, as far apart as the time, as long as the feedback
+--        PITCH   a copy at the step's speed: shorter for a step up, longer down
+--        SHIFT   a beat that runs through it, faster for more Hz
+--        VOWEL   the mouth: an open vowel (A) keeps it, a closed one (U, I) thins it
 -- ============================================================================
 M.FX = { YM = 33, N = 29, X0 = { 2, 68 }, IN = {}, A = {}, B = {},
-  OFF = "OFF", SEP = ">", SECS = 1.5 }
+  OFF = "OFF", SEP = ">", SECS = 1.5,
+  -- the new effects' words: PITCH's steps (as ratios too), VOWEL's vowels
+  -- and how open each is, the picker's name for RATE where it is not RATE
+  STEP_W = { "-24ST", "-12ST", "-7ST", "-5ST", "+7ST", "+12ST", "+19ST", "+24ST" },
+  STEP_R = { 0.25, 0.5, 0.667, 0.749, 1.498, 2, 2.997, 4 },
+  VOWEL_W = { "U", "O", "A", "E", "I" }, OPEN = { 0.3, 0.6, 1, 0.7, 0.4 },
+  RATE_W = { [7] = "TIME", [8] = "STEP", [9] = "HZ", [10] = "VOWEL" } }
 for j = 0, 40 do M.FX.IN[j], M.FX.A[j], M.FX.B[j] = 0, 0, 0 end
 -- the focused track's recent sound into IN[0..N-1], newest last: the take
 -- behind the read head, wrapped in the window. 0 while the track is silent.
@@ -8806,6 +8822,24 @@ function M.FX.act(fx, a, r, t, src, dst)
         w, k = w * g, k - gap
       end
       dst[j] = v
+    end
+  elseif fx == 8 then          -- PITCH: a copy read at the step's speed
+    local k = M.FX.STEP_R[floor(r * 7 + 0.5) + 1]
+    local g, o = 0.4 + a * 0.6, t * 6
+    for j = 0, N - 1 do
+      dst[j] = max(src[j], src[floor(j * k + o) % N] * g)
+    end
+  elseif fx == 9 then          -- SHIFT: a beat that runs, faster for more Hz
+    local k, sp = 0.5 + r * 1.5, t * (2 + r * 14)
+    for j = 0, N - 1 do
+      dst[j] = min(1, src[j] * (1 + a * 0.6 * sin(j * k - sp)))
+    end
+  elseif fx == 10 then         -- VOWEL: the mouth thins it, it talks a little
+    local q = r * 4
+    local i = min(floor(q), 3)
+    local op = M.FX.OPEN[i + 1] + (M.FX.OPEN[i + 2] - M.FX.OPEN[i + 1]) * (q - i)
+    for j = 0, N - 1 do
+      dst[j] = src[j] * (1 - a * (1 - op * 0.6) * (0.6 + 0.4 * sin(j * 0.6 + t * 2)))
     end
   else
     for j = 0, N - 1 do dst[j] = src[j] end
@@ -11068,7 +11102,9 @@ local NTRACKS = 4
 -- the engine voice of a track. APPEND-ONLY: a PSET stores the index
 local MODE_NAMES = { "OFF", "GRAIN", "WARP", "PV", "PLAY", "CLOUD", "LIVE" }
 -- the effect slot of a track (fxSlot in the engine). APPEND-ONLY, like the modes
-local EFFECT_NAMES = { "OFF", "CHORUS", "FLANGE", "WOBBLE", "RESON", "RING", "ECHO" }
+-- (PITCH, SHIFT and VOWEL are the new effects, after ECHO)
+local EFFECT_NAMES = { "OFF", "CHORUS", "FLANGE", "WOBBLE", "RESON", "RING", "ECHO",
+  "PITCH", "SHIFT", "VOWEL" }
 local TRACK_PAGES = { TAKE = true, VOICE = true, FILTER = true, EFFECT = true }
 local function tsel() return clamp(math.floor(pget("track_sel", 1) + 0.5), 1, NTRACKS) end
 local function track2() return tsel() > 1 end   -- any track but track 1
@@ -11248,9 +11284,10 @@ ctx.PICK = {
       return p.src == 2 and ctx.PICK_ROWS.LIVE or ctx.PICK_ROWS.GRAIN
     end },
   FILTER = { words = { "LP", "HP", "BP" }, vals = { 1, 2, 3 }, enc = "@pick_type" },
-  EFFECT = { words = EFFECT_NAMES, vals = { 1, 2, 3, 4, 5, 6, 7 }, slots = { "1", "2" },
+  EFFECT = { words = EFFECT_NAMES, vals = {}, slots = { "1", "2" },
     enc = "@pick_type" },
 }
+for i = 1, #EFFECT_NAMES do ctx.PICK.EFFECT.vals[i] = i end
 -- the param a picker of `kind` sets on track n (EFFECT: in slot `slot`)
 function ctx.pick_id(kind, n, slot)
   local base = kind == "FILTER" and "filt_type" or (kind == "EFFECT"

@@ -532,6 +532,16 @@ else
     redraw()
     export(pfx("EFFECT", "_" .. name))
   end
+  -- the new effects, each set by its value (K3 would step through ECHO
+  -- first), in both slots: the right half acts on the left half's result
+  for _, e in ipairs({ { 8, "PITCH" }, { 9, "SHIFT" }, { 10, "VOWEL" } }) do
+    params:set("effect", e[1])
+    params:set("effect2", e[1])
+    run_ticks(7)
+    redraw()
+    export(pfx("EFFECT", "_" .. e[2]))
+  end
+  params:set("effect2", 1)
   params:set("effect", 5)
   enc(3, 2)
   run_ticks(2)

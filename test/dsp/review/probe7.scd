@@ -8,8 +8,9 @@
 // hears the same sound: a chord of four saws under a slow swell, a kick at
 // 2 Hz and a tick at 4 Hz. RATE stays at 0.5, where a new slot starts.
 //   _amt.wav   lane (t * 5) + a: type t + 1 (CHORUS, FLANGE, WOBBLE, RESON,
-//              RING, ECHO) at amount 0, 0.25, 0.5, 0.75 and 1. Lane 30 is the
-//              phrase alone. A slot starts at amount 0.5.
+//              RING, ECHO, PITCH, SHIFT, VOWEL: every type of the engine's
+//              table) at amount 0, 0.25, 0.5, 0.75 and 1. The last lane (45)
+//              is the phrase alone. A slot starts at amount 0.5.
 // an_probe7.py reads, for each lane against the phrase: the level, the peak,
 // the width, and how far the spectrum moved.
 // The log also holds the number of UGens of each effect def (UGENS <def> <n>).
@@ -33,7 +34,7 @@ Engine_Four.new(ctx, { arg eng;
         SynthDef(\copy, { |from, to| Out.ar(to, In.ar(from, 2)) })
     ];
     // the engine's own table of the effect types' defs (fxKind)
-    var kinds = (0..6).collect({ |t| eng.fxKind(t) });
+    var kinds = eng.fxKinds, ntypes = kinds.size - 1;
     var std = syn.collect({ |d| [0.0, [\d_recv, d.asBytes]] })
         ++ kinds.select(_.notNil).asSet.asArray.collect({ |k| [0.0, [\d_recv, def.(k)]] });
     var amts = [0, 0.25, 0.5, 0.75, 1];
@@ -56,9 +57,9 @@ Engine_Four.new(ctx, { arg eng;
         opts.ugenPluginsPath = [Platform.resourceDir +/+ "plugins", "FOUR_PLUGIN_DIR".getenv];
     });
     jobs = [
-        [\amt, 9.0, 62,
-            (0..29).collect({ |i| lane.(i, i.div(5) + 1, amts[i % 5]) }).flatten(1)
-            ++ lane.(30, nil, 0)]
+        [\amt, 9.0, (ntypes * 10) + 2,
+            (0..(ntypes * 5 - 1)).collect({ |i| lane.(i, i.div(5) + 1, amts[i % 5]) }).flatten(1)
+            ++ lane.(ntypes * 5, nil, 0)]
     ];
     run = { |i|
         if (i >= jobs.size) { "PROBE_DONE".postln; 0.exit } {

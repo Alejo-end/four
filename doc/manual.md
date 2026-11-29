@@ -232,11 +232,27 @@ cell on SCENE puts every knob back. Leaving TRACKS forgets the pick. In PARAMS >
 | CHORUS | FLANGE |
 | ![WOBBLE](ui/effect-wobble.png) | ![RESON](ui/effect-reson.png) |
 | WOBBLE: tape wow. | RESON: a tuned resonator. RATE is its note. |
-| ![RING](ui/effect-ring.png) | |
-| RING: a ring modulator. | |
+| ![RING](ui/effect-ring.png) | ![PITCH](ui/effect-pitch.png) |
+| RING: a ring modulator. | PITCH: the sound a step away. RATE is the step. |
+| ![SHIFT](ui/effect-shift.png) | ![VOWEL](ui/effect-vowel.png) |
+| SHIFT: a frequency shifter. RATE is the shift in Hz. | VOWEL: a voice's formants. RATE is the vowel. |
 
 The sixth type is ECHO, a delay of the track's own. On every type, E2 is the amount and E3
 the rate. Hold K1 to turn the same two knobs of the second slot.
+
+The last three types are new:
+- **PITCH** plays the sound transposed beside itself. RATE picks the step from eight:
+  -24, -12, -7, -5, +7, +12, +19 and +24 semitones (a new slot starts at +7, a fifth up).
+- **SHIFT** moves every frequency of the sound up by the same number of hertz, 2 Hz to
+  1 kHz (45 Hz at the start), so a chord goes out of tune with itself. Low shifts beat
+  slowly and move across the stereo field, high ones ring like a bell.
+- **VOWEL** puts the formants of a voice on the sound. RATE walks the vowels U O A E I,
+  dark to bright (A at the start). A modulator on RATE makes the sound talk.
+
+On these three the amount works as on RESON: up to its middle the sound stays whole and the
+effect is added to it, above the middle the sound leaves and the effect is what is left. On
+PITCH and SHIFT the top half of the amount also feeds the effect back into itself: a step
+on a step, and the rising spiral of a barber pole. On VOWEL the amount narrows the formants.
 
 EFFECT has two halves, slot 1 on the left and slot 2 on the right, each named above it:
 the slot your knobs turn is the white box. Each half is the track's sound of the last

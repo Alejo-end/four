@@ -48,8 +48,9 @@ its day. The device runs 199 since 2026-11-21; 211 is not on it yet.
   THE PICKER, a wheel that changes the voice once at the release; GRAIN's source TAKE or
   LIVE is on the picker's E2), a window, a filter, COLOR
   (drive, crush), two EFFECT slots in series and its sends to the delay and the reverb.
-  The effect types are OFF CHORUS FLANGE WOBBLE RESON RING ECHO, each with an amount and
-  a rate. The second slot's type is on EFFECT's picker (K3 held, E2 the slot) since the
+  The effect types are OFF CHORUS FLANGE WOBBLE RESON RING ECHO PITCH SHIFT VOWEL, each
+  with an amount and a rate (PITCH, SHIFT and VOWEL are the new effects, stock UGens, not
+  on the device yet). The second slot's type is on EFFECT's picker (K3 held, E2 the slot) since the
   ninety-eighth change. FILTER's K3 held is the same picker (LP HP BP). The amount knob rises
   fast at first (its square root, the forty-fifth change), and no type is quieter than
   the dry sound.
@@ -271,6 +272,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 118th: eight modulators grouped by track on MOTION, rows in words with a shape glyph, the SHAPE picker on K3 held (TRACK, SOURCE, RISE, FALL), ENV's SOURCE on K1+E2 (Lua, test tools) | no | no |
 | 119th: SCENE: K3 held is the CHAIN picker (the rule on the wheel, CHANCE and BARS as rows), CAP on the release (Lua, test tools) | no | no |
 | 120th: the polish's documents: doc/ui rendered again, STATUS and Next work | documents only | |
+| the new effects: PITCH, SHIFT and VOWEL, three effect types after ECHO (PitchShift, FreqShift, BPF; no command, `count: 211`) (engine, Lua, test tools) | no. Needs the engine ritual | no. The user asked for it: "the effects are a bit boring" |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody
@@ -372,7 +374,9 @@ the listening list of doc/s4-build-plan.md section 9, HAIR against RAIL and ever
 OLED, REVERB's wide rooms. Still to measure: an open LIVE ring with feedback (a track with no
 take, so it enters LIVE open), and the old rows of stage 19 and 22. The budget of 2026-11-29:
 the dense set 56.4% (56.0 on 2026-11-28), the supported set 49.4% (48.6), no xruns. Then
-doc/plan.md and doc/clock-plan.md (stage 21 by ear).
+doc/plan.md and doc/clock-plan.md (stage 21 by ear). The new effects (PITCH, SHIFT, VOWEL)
+wait for the engine ritual: then probe6 and probe7 on the norns's scsynth
+(test/device/norns_nrt.sh), the cost of four slots of each with `measure.py`, and the ears.
 
 **Engine deploy ritual (every time the .sc changes, no exceptions):**
 1. replace the file, and check it on disk with a REPL grep
