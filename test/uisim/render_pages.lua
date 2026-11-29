@@ -427,7 +427,14 @@ else
   redraw()
   export(pfx("TAKE", "_WAIT"))
   ctx.rec_waiting = false
+  run_ticks(1)                -- (a frame of the pass, so that it lands)
   params:set("rec", 0)
+  -- the landing: the say, and the view zooms onto the take in 3 frames
+  for k = 1, 3 do
+    run_ticks(1)
+    redraw()
+    export(pfx("TAKE", "_LAND_" .. k))
+  end
   -- the window locked to a bar of the clock: its length says so top right.
   -- The window is put back after, so every later shot is as before
   -- start on sound is on too: "ON SND" beside it, before you arm

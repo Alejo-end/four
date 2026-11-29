@@ -57,7 +57,7 @@ the plugin yourself, see [ugen/README.md](../ugen/README.md).
 4. FILTER and EFFECT start at zero. Turn them up.
 5. DELAY and REVERB are silent until a track sends to them. On TRACKS, hold K1 and open
    the send D or R of the track.
-6. Hold K1 and turn E1 to pick track 2. TAKE now records into track 2. TRACKS shows the
+6. Hold K1 and turn E1 two clicks to pick track 2. TAKE now records into track 2. TRACKS shows the
    four tracks together.
 7. On SCENE, K3 keeps the whole sound in a slot. Change everything, then hold K1 and turn
    E3 to fade toward the stored scene.
@@ -67,7 +67,7 @@ the plugin yourself, see [ugen/README.md](../ugen/README.md).
 | | |
 |---|---|
 | ![TAKE, empty](ui/take-empty.png) | ![TAKE, recording](ui/take-rec.png) |
-| An empty track asks for a take. | K2 records. The bar shows the input level. |
+| An empty track asks for a take. | K2 records. The flag writes, the count runs, and the two bars at the bottom are the input. |
 
 ## Controls
 
@@ -347,12 +347,21 @@ effect out before the sound breaks up.
   short pre-roll that keeps the attack.
 - `PARAMS > take - window > win length`: the loop's length locks to the clock, from one beat
   to eight bars. It locks the window of the track you are on.
-- The mark under the wave on TAKE shows where the next pass writes. A new take writes from
+- TAKE shows the take, not the whole buffer: from the buffer's start as far as the take
+  reaches, 8 seconds at least. The line at the bottom is the whole 60 seconds, with the
+  window on it. When a pass closes, the row under the header says how long the window is
+  (`TAKE 5.2S`). At rest the box at the top left names the source of the next take (`IN`,
+  a track or `MIX`), and the words after it say what else is on: `UNDO`, `DUB`, `ON SND`.
+- The small square on a line at the top of the wave is the flag: where the next pass
+  writes (hollow), or where a pass writes now (solid). A new take writes from
   the start of the buffer. An overdub (overdub above 0) writes where the track plays:
   `PARAMS > take - record > overdub head` is ALIGN at the start. It loops inside the
   window, so what you play lands where you hear it. At speed 1 in PLAY the two heads stay
   together. In another voice or at another speed the write goes on at speed 1. FREE is the
   old law: the overdub goes on from where the last pass stopped.
+- While a pass records, the count is big at the bottom right. Armed and waiting for sound
+  it says `WAIT`, and a tick on the input bars is the threshold. Waiting for the clock, four
+  squares fill to the bar line.
 
 ## The clock
 

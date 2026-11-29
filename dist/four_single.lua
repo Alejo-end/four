@@ -6518,14 +6518,15 @@ local pget, clamp, window_bounds, FPS, PAGES
 local ptext, ptext_c, ptext_r, chip, text_w
 local amp_in, amp_out
 
--- waveform display: 128 amplitude bins over the buffer, filled as the write
+-- waveform display: 1024 amplitude bins over the buffer (128 before the
+-- ninety-fifth change: TAKE zooms onto the take), filled as the write
 -- head passes; pre_level decides how much of the old picture survives overdub
 -- (four) one strip per track, its own material; `wave` is the focused
 -- track's, swapped by M.focus_wave
 local waves = {}
 for n = 1, 4 do
   waves[n] = {}
-  for i = 1, 128 do waves[n][i] = 0 end
+  for i = 1, 1024 do waves[n][i] = 0 end   -- (DECK_BINS: TAKE zooms onto the take)
 end
 local wave = waves[1]
 local wave_bin = 0
@@ -6584,10 +6585,11 @@ M.DECK_BINS = DECK_BINS
 function M.update_wave()
   if pget("rec", 0) == 1 and pget("freeze", 0) == 0
       and pget("stop_all", 0) == 0 then
-    local bin = floor(clamp(C.rec_phase, 0, 0.999) * 128) + 1
+    local bin = floor(clamp(C.rec_phase, 0, 0.999) * #wave) + 1
     if C.rec_amp > 0.01 then C.wave_any = true end
     wave_bin = paint_bins(wave, wave_bin, bin, C.rec_amp, pget("pre_level", 0))
   end
+  M.TK.watch()
 end
 
 -- track the tape loop's contents as the head records (input amplitude,
@@ -6648,7 +6650,7 @@ end
 -- waveform; a 24-bit drop-in draws + windows correctly via the shared decoder
 -- (the bug this once had for everything except 16-bit).
 function M.load_wave(path, buf_secs)
-  for i = 1, 128 do wave[i] = 0 end
+  for i = 1, #wave do wave[i] = 0 end
   wave_bin = 0
   local dur = W.queue_fill(path, wave, buf_secs)
   if dur ~= nil then C.wave_any = dur > 0 end
@@ -7272,75 +7274,6 @@ local vu_last_frame = -1
 -- PADS: per-pad "a voice is sounding" flags, refilled each frame
 local pad_lit = {}
 
--- ============================================================================
--- 1 · TAKE — the material (one strip: recorded bright, unwritten dotted,
---     window brackets inside; write head + seconds + ready-bracket while
---     armed; hatched while marked by the erase arc)
--- ============================================================================
-local TK_MID, TK_HALF = 30, 11
-
--- TAKE's top row. Right: the window locked to the clock ("1 BAR"), and
--- "ON SND" while a record would wait for sound, so you know before you arm.
--- Left: "<" while an UNDO is kept, then the chips of a writer that re-touches
--- the buffer (RSMP, REGN). What K3's SNAP or UNDO just did takes the whole row
--- for a moment: the action proves it happened.
-local REC_INTO = { "TRACK 1", "TRACK 2", "TRACK 3", "TRACK 4" }
--- (one table: this chunk is at Lua's limit of 200 locals)
-local REC_THEN = { "THEN 2", "THEN 3", "THEN 4", "THEN STOP" }
-local function take_top_row(frame, rec)
-  if C.take_msg and (frame - (C.take_msg_at or -1e9)) < FPS * 1.2 then
-    screen.level(0); screen.rect(0, 11, 128, 7); screen.fill()
-    ptext_c(C.take_msg, 64, 12, 1, 12)
-    return
-  end
-  local rx = 126
-  local wb = floor(pget("win_beats", 1) + 0.5)
-  if wb > 1 then
-    local name = C.WIN_BEAT_NAMES[wb]
-    ptext_r(name, rx, 12, 1, 6)
-    rx = rx - text_w(name, 1) - 5
-  end
-  -- the clock, while a take or the window follows it (the seventieth change)
-  if (wb > 1 or pget("rec_sync", 1) > 1) and C.clock_word and not (rec and wb > 1) then
-    local w = C.clock_word()
-    ptext_r(w, rx, 12, 1, 5)
-    rx = rx - text_w(w, 1) - 5
-  end
-  if not rec and pget("rec_wait", 0) == 1 and pget("pre_level", 0) < 0.001 then
-    ptext_r("ON SND", rx, 12, 1, 5)
-  end
-  local bx = 2
-  -- (four) what is being recorded, in words: REC, the track, and with
-  -- REC END on ONE-SHOT the track it goes on to
-  if rec then
-    local n = C.tsel and C.tsel() or 1
-    bx = bx + chip("REC", bx, 12) + 3
-    ptext(REC_INTO[n], bx, 12, 1, 15)
-    bx = bx + text_w(REC_INTO[n], 1) + 4
-    if C.sync_stop then
-      -- a take on the clock: the stop waits for the line
-      ptext(C.rec_sync_word() == "BEAT" and "STOP ON BEAT" or "STOP ON BAR", bx, 12, 1, 12)
-    elseif pget("rec_end", 1) == 2 then
-      ptext(REC_THEN[n], bx, 12, 1, 6)
-    end
-    return
-  end
-  if C.undo_ready and C.undo_ready() then
-    ptext("<", bx, 12, 1, 6)
-    bx = bx + 7
-  end
-  if C.sync_arm then
-    -- a new take on the clock waits for the line (steady: no blink)
-    ptext(C.rec_sync_word() == "BEAT" and "REC ON BEAT" or "REC ON BAR", bx, 12, 1, 12)
-    return
-  end
-  if not rec then
-    -- resample/regen: the buffer is being re-touched by output
-    if pget("resample", 0) > 0 then bx = bx + chip("RSMP", bx, 12) + 2 end
-    if pget("regen", 0) > 0 then chip("REGN", bx, 12) end
-  end
-end
-
 -- four: VOICE and FILTER draw the track they address (C.tid picks the
 -- id). tp reads the selected track's value of a track 1 id; the read head
 -- and the window follow the track too.
@@ -7379,149 +7312,229 @@ local function track_live(n)
 end
 M.on_t2 = on_t2
 
+-- ============================================================================
+-- 1 · TAKE — the material (doc/ui-design.md, 3.1). The stage is the take,
+--     not the buffer: the recorded material from its start, 8 s at least,
+--     so a first pass fills the stage from the left. Inside the window the
+--     wave is at VAL, outside at LAB. The window is two brackets. THE NEEDLE
+--     reads, THE FLAG writes (hollow: where the next pass writes). The floor
+--     is THE MAP: where that sits in the 60 s. While a pass records the floor
+--     is the stereo input meter and the count is at 2x at the bottom right.
+--     (Fields of M.TK: this file is at Lua's limit of 200 locals.)
+-- ============================================================================
+M.TK = { X0 = 2, X1 = 125, MID = 33, HALF = 10, lo = 0, span = 1,
+  land = nil, land_from = 1, was_rec = false, SAY = {},
+  INTO = { "T1", "T2", "T3", "T4" },
+  THEN = { "THEN 2", "THEN 3", "THEN 4", "THEN STOP" } }
+-- the buffer fraction f on the stage's x, and back (the view of the last draw)
+function M.take_x(f)
+  local T = M.TK
+  return T.X0 + floor((f - T.lo) / T.span * (T.X1 - T.X0) + 0.5)
+end
+-- where the material ends in a strip (0..1), the last bin with sound in it
+function M.TK.mat_hi(bins)
+  for i = #bins, 1, -1 do
+    if bins[i] > 0.002 then return i / #bins end
+  end
+  return 0
+end
+
+-- TAKE's title row (2.4): the chip REC while a pass records (a tag while it is
+-- armed and waits), the SOURCE of the next take as a tag, then the quiet
+-- words: UNDO, DUB, RSMP, REGN, ON SND, the clock's rule, the window lock.
+-- The state word is the window's length.
+local function take_top_row(frame, rec, armed)
+  U.title()
+  local n = C.tsel and C.tsel() or 1
+  if rec or armed then U.t_chip("REC", rec and not C.rec_waiting) end
+  local src = C.SRC_NAMES and C.SRC_NAMES[floor(pget("rec_source", 1) + 0.5)] or "IN"
+  U.t_tag(src, rec and U.VAL or U.LAB + 1)
+  if rec then
+    if C.sync_stop then
+      U.t_word(C.rec_sync_word() == "BEAT" and "STOP ON BEAT" or "STOP ON BAR", U.HAND)
+    elseif pget("rec_end", 1) == 2 then
+      U.t_word(M.TK.THEN[n])
+    end
+  else
+    if C.sync_arm then
+      U.t_word(C.rec_sync_word() == "BEAT" and "ON BEAT" or "ON BAR", U.VAL)
+    elseif pget("rec_wait", 0) == 1 and pget("pre_level", 0) < 0.001 then
+      U.t_word("ON SND", armed and U.VAL or U.LAB)
+    end
+    if not armed then
+      if C.undo_ready and C.undo_ready() then U.t_word("UNDO") end
+      if pget("pre_level", 0) > 0.001 then U.t_word("DUB") end
+      if pget("resample", 0) > 0 then U.t_word("RSMP") end
+      if pget("regen", 0) > 0 then U.t_word("REGN") end
+    end
+  end
+  local wb = floor(pget("win_beats", 1) + 0.5)
+  if wb > 1 and not rec then U.t_word(C.WIN_BEAT_NAMES[wb]) end
+  -- the state word: the tempo while a take waits for the clock, else the
+  -- window's length
+  if (C.sync_arm or (rec and C.sync_stop)) and C.clock_word then
+    U.t_state(C.clock_word())
+  elseif C.wave_any and not rec then
+    local lo, hi = track_window()
+    U.t_state(U.secs((hi - lo) * (C.BUF_SECS or 60)))
+  end
+end
+
+-- a pass that closed lands (2.9): THE SAY reads its length, and the stage
+-- zooms onto the take in 3 frames. Called once a frame (M.update_wave).
+function M.TK.watch()
+  local T = M.TK
+  local writing = pget("rec", 0) == 1 and pget("freeze", 0) == 0
+    and not C.rec_waiting and not C.sync_arm
+  if T.was_rec and pget("rec", 0) == 0 and C.wave_any then
+    local lo, hi = track_window()
+    local s = floor((hi - lo) * (C.BUF_SECS or 60) * 10 + 0.5)
+    U.say(T.SAY[max(0, min(600, s))], false)
+    T.land, T.land_from = C.frame, T.span
+  end
+  T.was_rec = writing
+end
+
 local function body_TAKE(frame)
+  local T = M.TK
   local rec = pget("rec", 0) == 1 and pget("freeze", 0) == 0
+  local armed = not rec and (C.sync_arm or false)
+  local secs = C.BUF_SECS or 60
   if not C.wave_any and not rec then
-    screen.level(3)
-    for x = 2, 125, 3 do screen.rect(x, TK_MID, 1, 1) end
-    screen.fill()
-    ptext_c("EMPTY - K2 REC", 64, 24, 1, 10)
-    ptext_c("OR PARAMS > LOAD", 64, 34, 1, 5)
-    take_top_row(frame, rec)
+    take_top_row(frame, rec, armed)
+    U.hl(2, 125, T.MID, U.HAIR)
+    U.invite("EMPTY - K2 REC", "OR PARAMS > LOAD")
+    U.map(nil, nil, nil, nil)
     return
   end
   -- the window of the FOCUSED track (four): TAKE 2 edits track 2's
   local lo, hi = track_window()
-  local wx = clamp(C.rec_phase, 0, 1) * 127
-  -- marked for erase: K1+K3 held past the tap window on this page
-  local marked = C.k13_frame ~= nil
-    and past_tap(C.k13_frame) and not C.k13_fired
-  -- the material: bright inside the window, dim outside, hot behind the
-  -- write head; the unwritten buffer is a dotted centerline
-  local run = 0
-  for x = 0, 127 do
-    local a = wave[x + 1]
+  local wph = clamp(C.rec_phase, 0, 1)
+  -- THE VIEW: from the buffer's start, as far as the material, the window or
+  -- the write head reach, 8 s at least
+  local mat = T.mat_hi(wave)
+  local span = max(mat, hi, 8 / secs)
+  if rec then span = max(span, wph + 0.5 / secs) end
+  span = min(span, 1)
+  -- the landing: the view zooms from where it was in 3 frames
+  if T.land then
+    local i = frame - T.land
+    if i >= 3 or i < 0 then T.land = nil
+    else span = T.land_from + (span - T.land_from) * U.ease(3, i + 1) end
+  end
+  T.lo, T.span = 0, span
+  local X0, X1, MID, HALF = T.X0, T.X1, T.MID, T.HALF
+  local w = X1 - X0
+  local n = #wave
+  local wx = M.take_x(wph)
+  -- marked for erase: K1+K3 held past the tap window; the hatch fills the
+  -- wave from the left in step with the footer's ring
+  local hatch = -1
+  if C.k13_frame ~= nil and past_tap(C.k13_frame) and not C.k13_fired then
+    hatch = X0 + floor(clamp((frame - C.k13_frame) / C.ERASE_FRAMES, 0, 1) * w + 0.5)
+  end
+  -- the material, one column for each x: the loudest of its bins
+  local per = span * n / w
+  for x = X0, X1 do
+    local f0 = (x - X0) / w * span
+    local i0 = floor(f0 * n) + 1
+    local a = wave[i0] or 0
+    for i = i0 + 1, min(n, floor(i0 + per)) do
+      if wave[i] > a then a = wave[i] end
+    end
     if a > 0.002 then
-      local h = clamp(sqrt(min(a * 2, 1)) * TK_HALF, 1, TK_HALF)
-      local nx = x / 127
-      local lvl = (nx >= lo and nx <= hi) and 12 or 4
+      local h = clamp(floor(sqrt(min(a * 2, 1)) * HALF + 0.5), 1, HALF)
+      local l = (f0 >= lo and f0 <= hi) and U.VAL or U.LAB
       if rec then
         local d = wx - x
-        if d >= 0 and d < 12 then lvl = 15 - floor(d / 3) end
+        if d >= 0 and d < 10 then l = U.HAND - floor(d / 2) end   -- fresh
       end
-      if marked then lvl = 3 end
-      if lvl ~= run then
-        if run ~= 0 then screen.stroke() end
-        screen.level(lvl)
-        run = lvl
-      end
-      screen.move(x, TK_MID - h)
-      screen.line(x, TK_MID + h)
-    end
-  end
-  if run ~= 0 then screen.stroke() end
-  screen.level(3)
-  for x = 0, 126, 3 do
-    if (wave[x + 1] or 0) <= 0.002 then screen.rect(x, TK_MID, 1, 1) end
-  end
-  screen.fill()
-  if marked then                    -- danger hatch: the object, marked
-    screen.level(11)
-    for y = TK_MID - TK_HALF, TK_MID + TK_HALF do
-      for x = 0, 127, 4 do
-        local xx = x + (y % 4)
-        if (wave[xx + 1] or 0) > 0.002 then screen.rect(xx, y, 1, 1) end
+      if x <= hatch then
+        -- the hatch: every other pixel on a diagonal
+        for y = MID - h, MID + h do
+          if (x + y) % 3 == 0 then U.R(x, y, 1, 1, U.LAB) end
+        end
+      else
+        U.R(x, MID - h, 1, 2 * h + 1, l)
       end
     end
-    screen.fill()
   end
-  -- window brackets, with feet (the region that plays)
-  screen.level(15)
-  for k = 1, 2 do
-    local e = (k == 1 and lo or hi) * 127
-    screen.move(e, TK_MID - TK_HALF - 2)
-    screen.line(e, TK_MID + TK_HALF + 2)
+  -- the rest of the stage: a hair line
+  local mx = M.take_x(mat)
+  if mx < X1 then U.hl(max(X0, mx + 1), X1, MID, U.HAIR) end
+  -- the window: two brackets. The one a knob moves is 2 px thick and the
+  -- other one drops to VAL (2.5)
+  local fid = C.frame < C.flash_until and C.flash_id
+  local s_id, e_id = C.tid("pos_start"), C.tid("pos_end")
+  local turning = fid == s_id or fid == e_id or fid == "@win_move"
+  local lx, rx = M.take_x(lo), M.take_x(hi)
+  if T.land then   -- the brackets come in from the edges
+    local k = U.ease(3, frame - T.land + 1)
+    lx = floor(X0 + (lx - X0) * k + 0.5)
+    rx = floor(X1 + (rx - X1) * k + 0.5)
   end
-  screen.stroke()
-  screen.level(15)
-  screen.rect(lo * 127 + 1, TK_MID - TK_HALF - 2, 2, 1)
-  screen.rect(lo * 127 + 1, TK_MID + TK_HALF + 2, 2, 1)
-  screen.rect(hi * 127 - 2, TK_MID - TK_HALF - 2, 2, 1)
-  screen.rect(hi * 127 - 2, TK_MID + TK_HALF + 2, 2, 1)
-  screen.fill()
-  if rec then
-    -- no blinking window frame (play-tested as "way too much"): the
-    -- sweeping write head, the big elapsed seconds, the IN meter, the words
-    -- REC TRACK n and the header's blinking track box already say REC.
-    screen.level(15)                -- the write head
-    screen.move(wx, TK_MID - TK_HALF - 2)
-    screen.line(wx, TK_MID + TK_HALF + 2)
-    screen.stroke()
-    -- elapsed seconds: the one number a performer needs
-    -- ...or, armed to start on sound and none yet, WAIT. From x 84 the
-    -- widest count (60.0S, 42px at 2x) ends at 125. From 88 every count
-    -- from 20 s on lost the last two columns of its S off the screen.
+  for e = 1, 2 do
+    local x = e == 1 and lx or rx
+    local held = (e == 1 and fid == s_id) or (e == 2 and fid == e_id) or fid == "@win_move"
+    local l = (turning and not held) and U.VAL or U.HAND
+    U.vl(x, 22, 44, l)
+    if held then U.vl(x + (e == 1 and 1 or -1), 22, 44, l) end
+    local fx = e == 1 and x + 1 or x - 2
+    U.R(fx, 22, 2, 1, l)
+    U.R(fx, 44, 2, 1, l)
+  end
+  -- THE NEEDLE: the focused track's read head
+  local focus = cur_track()
+  local fmode = focus == 1 and pget("mode", 5) or pget(TK[focus].mode, 1)
+  if fmode ~= 1 then
+    local hx = M.take_x(clamp(track_phase(), 0, 1))
+    if hx >= X0 and hx <= X1 then U.needle(hx) end
+  end
+  -- THE FLAG: solid where a pass writes now. Hollow where the next pass
+  -- writes: at the start for a new take, at the play head for an aligned
+  -- overdub, at the write head for a free one (the 67th change's mark)
+  if rec and not C.rec_waiting then
+    U.flag(clamp(wx, X0, X1), true)
+  else
+    local at
+    if pget("pre_level", 0) < 0.001 then at = 0
+    elseif C.aligns and C.aligns() then at = fmode ~= 1 and track_phase() or lo
+    else at = wph end
+    U.flag(clamp(M.take_x(clamp(at, 0, 1)), X0 + 2, X1 - 2), false)
+  end
+  take_top_row(frame, rec, armed)
+  if rec or armed then
+    -- the floor: the stereo input meter, the clean zone over it (-12 to
+    -- -3 dB, wordless), and while it waits for sound the threshold's tick
+    ptext("IN", 2, 47, 1, U.LAB)
+    local l, r = sqrt(clamp(amp_in[1], 0, 1)), sqrt(clamp(amp_in[2], 0, 1))
+    U.stereo(12, 47, 60, l, r)
+    U.frame(48, 44, 16, 2, U.LAB)
     if C.rec_waiting then
-      ptext("WAIT", 84, 46, 2, 12)   -- steady: the header's track box is the blink
+      U.vl(12 + floor(sqrt(clamp(pget("rec_thresh", 0.02), 0, 1)) * 60 + 0.5), 45, 52, U.HAND)
+    end
+    -- the count's place, bottom right: the seconds, WAIT, or the four pips
+    -- that fill to the bar line
+    if C.sync_arm then
+      local b = (C.beats() % 4)
+      for k = 0, 3 do
+        local x = 90 + k * 9
+        if k < b then U.R(x, 44, 7, 7, k == floor(b) and U.HAND or U.VAL)
+        else U.frame(x, 44, 7, 7, U.LAB) end
+      end
     else
       -- (an aligned pass loops in its window: its seconds count by the frame)
       local el = C.rec_aligned and (frame - (C.rec_arm_frame or frame)) / FPS
-        or ((clamp(C.rec_phase, 0, 1) - C.rec_arm_phase) % 1) * C.BUF_SECS
-      ptext(string.format("%.1fS", el), 84, 46, 2, 15)
+        or ((wph - C.rec_arm_phase) % 1) * secs
+      local str = C.rec_waiting and "WAIT" or U.secs(el)
+      local tw = text_w(str, 2)
+      U.R(126 - tw - 2, 41, tw + 3, 13, 0)    -- a pocket: the flag can run under it
+      ptext(str, 126 - tw, 42, 2, C.rec_waiting and U.VAL or U.HAND)
     end
-    -- input meter with the record-ready bracket (peak inside = clean take)
-    ptext("IN", 2, 47, 1, 5)
-    local sig = sqrt(clamp(max(amp_in[1], amp_in[2]), 0, 1))
-    screen.level(1)
-    screen.rect(12, 48, 55, 5)
-    screen.fill()
-    screen.level(11)
-    screen.rect(12, 48, floor(sig * 55), 5)
-    screen.fill()
-    screen.level(8)                 -- the -12..-3dB zone, wordless
-    screen.rect(40, 46, 18, 1)
-    screen.rect(40, 45, 1, 2)
-    screen.rect(57, 45, 1, 2)
-    screen.fill()
+  else
+    local fm = fmode ~= 1 and clamp(track_phase(), 0, 1) or nil
+    U.map(mat, lo, hi, fm)
   end
-  -- the READ (playback) head, drawn LAST so it never hides behind the solid
-  -- WRITE head. distinct SHAPE, not just tone: a
-  -- DASHED column + a caret above the strip vs the write head's solid line +
-  -- comet-tail glow — so even when they cross you can tell read from write.
-  -- (four) only the focused track: every track has its own take, so the
-  -- other tracks' windows and heads are on other material and do not
-  -- belong over this wave (drawn here, they read as part of this take)
-  local focus = cur_track()
-  local fmode = focus == 1 and pget("mode", 5) or pget(TK[focus].mode, 1)
-  if C.wave_any and fmode ~= 1 then
-    local phx = clamp(track_phase(), 0, 1) * 127
-    screen.level(15)
-    for y = TK_MID - TK_HALF, TK_MID + TK_HALF, 2 do screen.rect(phx, y, 1, 1) end
-    screen.rect(phx, TK_MID - TK_HALF - 3, 1, 1)          -- caret stem
-    screen.rect(phx - 1, TK_MID - TK_HALF - 4, 3, 1)      -- caret ▽ above the strip
-    screen.fill()
-  end
-  -- WHERE THE NEXT PASS WRITES (the sixty-seventh change), while none runs:
-  -- a small solid mark under the strip. A new take starts at the buffer's
-  -- start, an aligned overdub at the play head, a free one at the write head
-  -- (where the last pass stopped). The user could not tell where a press of
-  -- REC would write (doc/ux-feedback.md, items 30 and 34).
-  if not rec and C.wave_any then
-    local at
-    if pget("pre_level", 0) < 0.001 then
-      at = 0
-    elseif C.aligns and C.aligns() then
-      at = fmode ~= 1 and track_phase() or lo
-    else
-      at = C.rec_phase
-    end
-    local mx = clamp(floor(clamp(at, 0, 1) * 127 + 0.5), 1, 126)
-    screen.level(10)
-    screen.rect(mx, TK_MID + TK_HALF + 3, 1, 1)
-    screen.rect(mx - 1, TK_MID + TK_HALF + 4, 3, 1)
-    screen.fill()
-  end
-  take_top_row(frame, rec)   -- last: a message's pocket covers the caret
 end
 
 -- ============================================================================
@@ -9494,6 +9507,7 @@ function M.init(ctx)
   for _, f in ipairs(HFLAGS) do f.w = text_w(f.ch, 1) end
   for i, ch in ipairs(RP_CH) do RP_W[i] = text_w(ch, 1) end
   layout_dots()
+  if U then for i = 0, 600 do M.TK.SAY[i] = "TAKE " .. U.SECS[i] end end
 end
 
 return M
@@ -9852,7 +9866,7 @@ function M.tick()
     abort("AUTO: STOPPED", "AUTOSAMPLE stopped: the take was stopped or moved")
     return
   end
-  C.take_msg_at = C.frame   -- the progress stays on TAKE's top row
+  C.take_msg_at, C.say_at = C.frame, C.frame   -- the progress stays in the say
   -- (a hair forward: frames counted in seconds must not miss a due time
   -- by a rounding of the division)
   local t = now() - r.t0 + 1e-6

@@ -429,10 +429,17 @@ do
   ok(CTX.take_msg == nil, "...and a release there does nothing")
   CTX.take_undo = real_undo
   -- K1+K3: DRY until a release can no longer be a tap, then ERASE and the hatch
-  local function hatched()
-    for y = 20, 40 do for x = 0, 127 do if px(x, y) == 11 then return true end end end
-    return false
+  -- the hatch: LAB pixels on a diagonal with black between them, over the
+  -- wave from the left (a solid column of the wave has no black in it)
+  local function hatch_n()
+    local n = 0
+    for y = 24, 42 do for x = 2, 125 do
+      if px(x, y) == CTX.ui.LAB and px(x, y - 1) == 0 and px(x, y + 1) == 0 then n = n + 1 end
+    end end
+    return n
   end
+  local function hatched() return hatch_n() > 0 end
+  params:set("pos_start", 0.02); params:set("pos_end", 0.13)   -- the take fills the stage
   key(1, 1); key(3, 1); _h.run_ticks(TAP - 1); redraw()
   ok(Mp.FOOT.k3 == "DRY" and Mp.FOOT.arc == nil and not hatched(),
     "K1+K3 held " .. (TAP - 1) .. " frames reads DRY: no ERASE, no arc, no hatch ("
@@ -440,6 +447,9 @@ do
   _h.run_ticks(1); redraw()
   ok(Mp.FOOT.k3 == "ERASE" and Mp.FOOT.arc ~= nil and hatched(),
     "...and at " .. TAP .. " frames ERASE, the arc and the hatch")
+  local h0 = hatch_n()
+  _h.run_ticks(4); redraw()
+  ok(hatch_n() > h0, "...the hatch fills the wave from the left with the ring")
   key(3, 0); key(1, 0); _h.run_ticks(1)
   ok(CTX.wave_any, "...released in the abort zone, the take stays")
 end
@@ -513,6 +523,62 @@ do
   params:set("out_src", 1); params:set("out_midi", 0); params:set("out_crow", 0)
   params:set("lfo1_depth", 0); params:set("lfo1_target", 1); params:set("mod_focus", 1)
   _h.run_ticks(1)
+end
+
+-- ============================================================================
+-- A · TAKE (the ninety-fifth change): the stage is the take, not the buffer
+-- ============================================================================
+do
+  local U = CTX.ui
+  params:set("track_sel", 1)
+  T.goto_page("TAKE"); CTX.page_flash = nil
+  params:set("pos_start", 0.02); params:set("pos_end", 0.06)
+  _h.run_ticks(U.SAY_FRAMES + 1); redraw()
+  -- the take of about 7 s fills the stage: its last sound is far right
+  local last = 0
+  for x = 2, 125 do if px(x, 33) >= U.LAB then last = x end end
+  ok(last > 90, "a take of 7 s fills the stage from the left (its sound ends at x " .. last .. ")")
+  ok(#Mp.track_wave(1) == 1024, "the take's picture has 1024 bins")
+  -- the window: inside VAL, outside LAB, two brackets at HAND
+  local lx, rx = Mp.take_x(0.02), Mp.take_x(0.06)
+  ok(px(lx, 22) == 15 and px(lx, 44) == 15 and px(rx, 30) == 15, "the window is two brackets at HAND")
+  local inv, outl = false, false
+  for x = lx + 2, rx - 2 do if px(x, 33) == U.VAL then inv = true end end
+  for x = rx + 2, 125 do if px(x, 33) == U.LAB then outl = true end end
+  ok(inv and outl,
+    "...the wave inside it is at VAL, outside at LAB")
+  -- the bracket a knob moves is 2 px thick, the other drops to VAL
+  enc(3, 1); redraw()
+  rx = Mp.take_x(params:get("pos_end"))
+  ok(px(rx, 30) == 15 and px(rx - 1, 30) == 15 and px(lx, 30) == U.VAL,
+    "E3: the end bracket is 2 px thick and the start one drops to VAL")
+  _h.run_ticks(12); redraw()
+  -- the title row: the source tag, the state word
+  ok(px(2, 11) > 0 and px(2, 11) < 15, "at rest the title row has no chip: a tag names the source")
+  -- THE MAP: the window 3 px high at VAL where it is in the 60 s
+  local mx = U.map_x(0.04)
+  ok(px(mx, 48) == U.VAL and px(mx, 50) == U.VAL, "the map shows the window in the 60 s")
+  -- a pass that records: the chip REC is white, the flag solid
+  params:set("rec", 1); _h.run_ticks(1)
+  CTX.rec_waiting = false
+  CTX.rec_phase = 0.05
+  redraw()
+  ok(px(2, 11) == 15, "while a pass records, REC is a white chip")
+  local fx = Mp.take_x(0.05)
+  ok(px(fx, 23) == 15 and px(fx, 40) == 15, "...and the flag writes, solid on its line")
+  CTX.rec_waiting = true; redraw()
+  ok(px(2, 11) ~= 15, "armed and waiting for sound, REC is a tag")
+  CTX.rec_waiting = false
+  -- the pass closes: THE SAY reads its length, and the view lands in 3 frames
+  params:set("rec", 0); _h.run_ticks(1); redraw()
+  local said = CTX.say_text
+  ok(type(said) == "string" and said:find("^TAKE %d+%.%dS$") ~= nil,
+    "a pass that closes says its length (" .. tostring(said) .. ")")
+  local lo, hi = params:get("pos_start"), params:get("pos_end")
+  ok(px(U.map_x((lo + hi) / 2), 49) == U.VAL, "...and on the landing's first frame the map already has the true window")
+  _h.run_ticks(4); redraw()
+  ok(Mp.TK.land == nil, "...the landing is over after 3 frames")
+  params:set("pos_start", 0); params:set("pos_end", 1)
 end
 
 -- ============================================================================

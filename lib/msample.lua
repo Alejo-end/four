@@ -282,7 +282,7 @@ function M.tick()
     abort("AUTO: STOPPED", "AUTOSAMPLE stopped: the take was stopped or moved")
     return
   end
-  C.take_msg_at = C.frame   -- the progress stays on TAKE's top row
+  C.take_msg_at, C.say_at = C.frame, C.frame   -- the progress stays in the say
   -- (a hair forward: frames counted in seconds must not miss a due time
   -- by a rounding of the division)
   local t = now() - r.t0 + 1e-6

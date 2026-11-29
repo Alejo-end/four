@@ -5921,3 +5921,35 @@ review's fixes.
   a section for the pop (the first detent, the track, the level step, the pan, the send on
   DELAY and REVERB, TRACKS, the double tap, the meters). test_screen has a section P.
 - Not on the norns. Nothing to hear.
+
+four, ninety-fifth change: **TAKE (Lua, test tools, documents)**. 2026-11-29. The fifth
+step of doc/ui-design.md (3.1).
+- The stage is the take, not the buffer: from the buffer's start as far as the material,
+  the window or the write head reach, 8 s at least, so a first pass fills the stage from
+  the left. The floor is THE MAP: the window in the 60 s, the material and the read head.
+- The take's picture has 1024 bins for each track (`DECK_BINS`), where it had 128. Every
+  reader takes any length (`wave_lane`, `paint_bins`, the wav fill). Nothing saves the
+  strip: a PSET's take is painted again from its file, so an old PSET needs no stretch.
+- Inside the window the wave is at VAL, outside at LAB. The window is two brackets at
+  HAND. The bracket a knob moves is 2 px thick and the other drops to VAL. THE NEEDLE is
+  the track's read head. THE FLAG is where a pass writes: solid while it writes, hollow
+  where the next one starts (the 67th change's mark).
+- The title row: the chip REC while a pass writes (a tag while it is armed and waits),
+  the source of the next take as a tag (`IN`, `T1`, `MIX`), then quiet words: `UNDO`,
+  `DUB`, `RSMP`, `REGN`, `ON SND`, `ON BAR`, the window lock. The state word is the
+  window's length, or the tempo while a take waits for the clock. TAKE's message row is
+  gone: its sentences are THE SAY (`take_say`), AUTOSAMPLE's progress too.
+- While a pass records or waits: the floor is the stereo input meter with the clean zone
+  over it, and the count's place at the bottom right says the seconds (from the kit's
+  table: no `string.format` in the redraw), `WAIT` with the threshold as a tick on the
+  meter, or four squares that fill to the bar line.
+- The landing: a pass that closes says `TAKE 5.2S`, and the stage zooms onto the take in
+  3 frames while the brackets come in from the edges. The map has the true window on
+  the first frame.
+- The erase (K1+K3 held): the hatch fills the wave from the left in step with the footer's
+  ring.
+- The render suite has three more shots, the landing's frames. test_screen has a section
+  A (the stage, the bins, the brackets, the thick bracket, the tag, the map, the chip, the
+  flag, the say and the landing) and the erase's hatch that grows. test_control finds the
+  flag where the next pass writes.
+- Not on the norns. Nothing to hear.

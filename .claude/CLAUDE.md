@@ -218,6 +218,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 92nd: THE CHROME: MASTER, THE SAY in the title row on every page, the page pop with its dots, the value pop's leave, the opening's flight (Lua, test tools) | no | nothing to hear |
 | 93rd: TRACKS and MASTER on the row law: the pan has a column, the sends keep the four rows, MASTER's four rows (Lua, test tools) | no | nothing to hear |
 | 94th: THE MIX POP: K1+E1 on any page but TRACKS shows the four rows, E3 the level, E2 the pan or the send (Lua, test tools) | no | nothing to hear |
+| 95th: TAKE: the stage is the take (1024 bins), the map, the flag, the landing, the count from a table (Lua, test tools) | no | nothing to hear |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody

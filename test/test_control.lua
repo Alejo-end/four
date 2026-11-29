@@ -4981,16 +4981,26 @@ do
   CTX.wave_any = true
   T.goto_page("TAKE")
   CTX.page_flash = nil      -- (the page pop reaches down to y 45)
-  local y = 30 + 11 + 3
-  local function mark_at(x) return _h.pixel(x, y) > 0 and _h.pixel(x - 1, y + 1) > 0 end
+  -- THE FLAG, hollow: a 5 x 5 frame at y 21 to 25 round its x
+  local Mp
+  for i = 1, 255 do
+    local n, v = debug.getupvalue(redraw, i)
+    if n == nil then break end
+    if n == "Mpages" then Mp = v end
+  end
+  local function mark_at(f)
+    local x = Mp.take_x(f)
+    x = math.max(4, math.min(123, x))
+    return _h.pixel(x - 2, 21) > 0 and _h.pixel(x + 2, 25) > 0 and _h.pixel(x, 23) == 0
+  end
   params:set("pre_level", 0.5)
   CTX.play_phase = 0.3; _h.run_ticks(1)
-  ok(mark_at(38), "an aligned overdub's mark is at the play head")
+  ok(mark_at(0.3), "an aligned overdub's flag is at the play head")
   params:set("rec_align", 1)
   _h.run_ticks(5); _h.push("rec_phase", 0.75); _h.run_ticks(1)
-  ok(mark_at(95) and not mark_at(38), "a free overdub's mark is at the write head")
+  ok(mark_at(0.75) and not mark_at(0.3), "a free overdub's flag is at the write head")
   params:set("rec_align", 2); params:set("pre_level", 0); _h.run_ticks(1)
-  ok(mark_at(1) and not mark_at(95), "a new take's mark is at the buffer's start")
+  ok(mark_at(0) and not mark_at(0.75), "a new take's flag is at the buffer's start")
 
   -- (3) LOCKED TRACKS and LOOP SYNC (69th)
   params:set("pos_start", 0.5); params:set("pos_end", 0.6)
