@@ -6767,3 +6767,14 @@ Lua 5.3.
   to 138, TRACKS 235 to 148, DELAY 207 to 133, SCENE 191 to 120. Primitive calls: TAKE 631
   to 338, FILTER 1028 to 785.
 - Not on the norns. Nothing to hear.
+
+**The deploy of 2026-11-30 (no number).** The 111th to the 124th change and the new effects
+went to the norns at 192.168.1.201 with a RESTART: `count: 211`, `four: FourStretch on`,
+`four: CLOUD is FourCloud`, the plugin of 2026-11-29. probe6 and probe7 rendered with the
+norns's scsynth agree with the Mac: no click on any type change, the deepest dip -12.6 dB
+(-12.3 on the Mac), each new type moves the phrase as on the Mac (PITCH 4.8 dB at 0.5, SHIFT
+3.9, VOWEL 3.8). The cost (doc/measurements/2026-11-29/performance.jsonl, `fxcost`): four
+PLAY tracks with every slot OFF 6.2% of the thread. One slot on each track: FLANGE 10.6,
+ECHO 9.9, PITCH 9.0, SHIFT 10.0, VOWEL 8.3. PITCH in both slots 11.9, SHIFT then VOWEL 12.0.
+So a slot costs PITCH 0.7 points, SHIFT 1.0, VOWEL 0.5, under FLANGE (1.1). No xruns. matron
+read 8 to 11% of a core with the fades and the signal running.

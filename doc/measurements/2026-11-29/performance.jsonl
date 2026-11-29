@@ -14,3 +14,11 @@
 {"kind": "s4cost", "name": "four LIVE, fb 0", "thread": 24.5, "thread_max": 25.5, "poll": 30.1, "poll_max": 35.190238952637, "xruns": 0}
 {"kind": "s4cost", "name": "four LIVE, fb 0.7", "thread": 21.8, "thread_max": 23.8, "poll": 26.2, "poll_max": 32.919937133789, "xruns": 0}
 {"kind": "s4cost", "name": "four LIVE, fb 0.7, rev 1 amp 1 scale on", "thread": 15.8, "thread_max": 16.7, "poll": 19.9, "poll_max": 21.751262664795, "xruns": 0}
+{"kind": "fxcost", "name": "four PLAY, effects OFF", "thread": 6.2, "thread_max": 6.2, "poll": 11.3, "poll_max": 11.316944122314, "xruns": 0, "matron": "8.0"}
+{"kind": "fxcost", "name": "four PLAY, FLANGE in slot 1", "thread": 10.6, "thread_max": 10.6, "poll": 15.8, "poll_max": 15.954435348511, "xruns": 0, "matron": "8.0"}
+{"kind": "fxcost", "name": "four PLAY, ECHO in slot 1", "thread": 9.9, "thread_max": 10.0, "poll": 15.1, "poll_max": 15.20753288269, "xruns": 0, "matron": "8.5"}
+{"kind": "fxcost", "name": "four PLAY, PITCH in slot 1", "thread": 9.0, "thread_max": 9.1, "poll": 14.4, "poll_max": 14.472361564636, "xruns": 0, "matron": "8.0"}
+{"kind": "fxcost", "name": "four PLAY, SHIFT in slot 1", "thread": 10.0, "thread_max": 10.0, "poll": 15.4, "poll_max": 15.477112770081, "xruns": 0, "matron": "8.0"}
+{"kind": "fxcost", "name": "four PLAY, VOWEL in slot 1", "thread": 8.3, "thread_max": 8.4, "poll": 13.5, "poll_max": 13.717969894409, "xruns": 0, "matron": "8.5"}
+{"kind": "fxcost", "name": "four PLAY, PITCH in both slots", "thread": 11.9, "thread_max": 12.0, "poll": 17.5, "poll_max": 17.574087142944, "xruns": 0, "matron": "8.0"}
+{"kind": "fxcost", "name": "four PLAY, SHIFT then VOWEL", "thread": 12.0, "thread_max": 12.2, "poll": 17.4, "poll_max": 17.51676940918, "xruns": 0, "matron": "11.4"}

@@ -8,7 +8,7 @@ block current, and add a change-log entry for every change.
 
 ---
 
-## STATUS (2026-11-29, after the 124th change; the 110th is deployed, the 111th to the 124th are not)
+## STATUS (2026-11-30, after the 124th change, deployed)
 
 This block is the one record of the device, the fingerprint and what nobody has heard.
 doc/plan.md points here. Keep it current. When you change it, date it.
@@ -154,7 +154,9 @@ offline DSP check with one verdict (see the workflow). Invariant 3 below is out 
 stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 
 **On the device.** A norns shield on a Pi 4: `norns.local`, user `we`.
-- Since 2026-11-29 it runs the 110th change (branch `live`) at `count: 211`, with the plugin built
+- Since 2026-11-30 it runs the 124th change with the new effects (branch `live`, cbbbf29) at
+  `count: 211`, after a RESTART: `four: FourStretch on`, `four: CLOUD is FourCloud`. The plugin
+  is the one built on 2026-11-29. Before that, from 2026-11-29, it ran the 110th change at `count: 211`, with the plugin built
   there that day (`four: FourStretch on`, `four: CLOUD is FourCloud`, no warning of an older
   binary). The plugin before it is `~/fourstretch-backup/FourStretch-2026-11-29pre.so`. On
   that day the norns answered at 192.168.1.201 and not at `norns.local` (`NORNS_HOST`).
@@ -270,21 +272,21 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 108th: three grain randoms for GRAIN and LIVE: reverse, a pitch scale, a level random (FourGrain's eleventh input), `count: 211` (engine, plugin, Lua, test tools) | yes, 2026-11-29, `count: 211`, plugin built there: probe13 on the norns's scsynth as on the Mac. Four GRAIN at density 200: 44.2% of the thread, 45.3% with every random at 1 | no |
 | 109th: LIVE, second version: the feedback (`clouds_fb` into the ring, K1+E2 on VOICE) and the delay in beats (`live_sync`), `count: 211` (engine, Lua, test tools) | yes, 2026-11-29, `count: 211`, `fb_bus` in the engine there: probe14 on the norns's scsynth as on the Mac. The cost of an open ring with feedback is not measured yet (the tracks of the run held takes, so they entered LIVE locked) | no |
 | 110th: TAPE: the sound runs past a head that stands still, reels with a pack and turning windows, the tape's edges leave the packs (Lua) | yes, 2026-11-29, loaded | nothing to hear |
-| 111th: the chrome in words: the header's flags as words (two, then `+N`, K1 lists them), the chain at LAB, the invitation's box, the mix pop's dB and `PAN R12`, COPY's FROM and TO (Lua, test tools) | no | nothing to hear |
-| 112th: the first send: E2 raising WET from 0 with no send sends the focus at half (`T1 SENDS 50%`); DELAY and REVERB without a send draw the invitation alone (Lua, test tools) | no | no |
-| 113th: TAKE while it records: the source as the chip, the count in the title row, the map kept, the input as two 1 px lines; K3 on an empty TAKE is LOAD (norns's file browser into the focus) (Lua, test tools) | no | nothing to hear |
-| 114th: VOICE: the picker's rows (GRAIN: SRC SCALE REV AMP, SYNC on LIVE; K2 NEXT, E2 turns), OFF as the take's outline, an empty VOICE asks `EMPTY - K2 REC` and K2 records, LIVE's K2 is LOCK on every track (Lua, test tools) | no | no |
-| 115th: EFFECT in two halves: each slot named above its half, the track's recent sound as bars with the type acting on it (added bright, taken away a ghost), an off slot dim (Lua, test tools) | no | nothing to hear |
-| 116th: MASTER finished: one level bar style, the crossfade as one upright fader, 1 px lines for ENG and TAPE, K1 as a diagram of the input's two paths (Lua, test tools) | no | nothing to hear |
-| 117th: TAPE: the map zooms onto the loop, the reels' flanges at RAIL (Lua, test tools) | no | nothing to hear |
-| 118th: eight modulators grouped by track on MOTION, rows in words with a shape glyph, the SHAPE picker on K3 held (TRACK, SOURCE, RISE, FALL), ENV's SOURCE on K1+E2 (Lua, test tools) | no | no |
-| 119th: SCENE: K3 held is the CHAIN picker (the rule on the wheel, CHANCE and BARS as rows), CAP on the release (Lua, test tools) | no | no |
+| 111th: the chrome in words: the header's flags as words (two, then `+N`, K1 lists them), the chain at LAB, the invitation's box, the mix pop's dB and `PAN R12`, COPY's FROM and TO (Lua, test tools) | yes, 2026-11-30, loaded, not walked | nothing to hear |
+| 112th: the first send: E2 raising WET from 0 with no send sends the focus at half (`T1 SENDS 50%`); DELAY and REVERB without a send draw the invitation alone (Lua, test tools) | yes, 2026-11-30, loaded, not walked | no |
+| 113th: TAKE while it records: the source as the chip, the count in the title row, the map kept, the input as two 1 px lines; K3 on an empty TAKE is LOAD (norns's file browser into the focus) (Lua, test tools) | yes, 2026-11-30, loaded, not walked | nothing to hear |
+| 114th: VOICE: the picker's rows (GRAIN: SRC SCALE REV AMP, SYNC on LIVE; K2 NEXT, E2 turns), OFF as the take's outline, an empty VOICE asks `EMPTY - K2 REC` and K2 records, LIVE's K2 is LOCK on every track (Lua, test tools) | yes, 2026-11-30, loaded, not walked | no |
+| 115th: EFFECT in two halves: each slot named above its half, the track's recent sound as bars with the type acting on it (added bright, taken away a ghost), an off slot dim (Lua, test tools) | yes, 2026-11-30, loaded, not walked | nothing to hear |
+| 116th: MASTER finished: one level bar style, the crossfade as one upright fader, 1 px lines for ENG and TAPE, K1 as a diagram of the input's two paths (Lua, test tools) | yes, 2026-11-30, loaded, not walked | nothing to hear |
+| 117th: TAPE: the map zooms onto the loop, the reels' flanges at RAIL (Lua, test tools) | yes, 2026-11-30, loaded, not walked | nothing to hear |
+| 118th: eight modulators grouped by track on MOTION, rows in words with a shape glyph, the SHAPE picker on K3 held (TRACK, SOURCE, RISE, FALL), ENV's SOURCE on K1+E2 (Lua, test tools) | yes, 2026-11-30, loaded, not walked | no |
+| 119th: SCENE: K3 held is the CHAIN picker (the rule on the wheel, CHANCE and BARS as rows), CAP on the release (Lua, test tools) | yes, 2026-11-30, loaded, not walked | no |
 | 120th: the polish's documents: doc/ui rendered again, STATUS and Next work | documents only | |
-| the new effects: PITCH, SHIFT and VOWEL, three effect types after ECHO (PitchShift, FreqShift, BPF; no command, `count: 211`) (engine, Lua, test tools) | no. Needs the engine ritual | no. The user asked for it: "the effects are a bit boring" |
-| 121st: THE FADE (a thing that starts, stops, appears or leaves climbs or falls over the greys in four frames, on every page) and THE SIGNAL (a light runs the chain on the beat, D and R a step lower, the sends flow, SCENE's bar) (Lua, test tools) | no | nothing to hear |
-| 122nd: THE SEND: K3 held on DELAY and REVERB, E2 a track's send at once, E3 the track, the focus at the release; a turn while K3 is down opens any picker at once; `NO SEND - K3+E2`; D and R 1 px lower (Lua, test tools) | no | no |
-| 123rd: THE LIVE DOTS (a page's dot glows while its part works, read every 8 frames), THE SEND's sentence over the say, doc/ui rendered again with `delay-send.png` (Lua, test tools, documents) | no | nothing to hear |
-| 124th: lighter text and less dead code: each glyph drawn from its rectangles, one fill for each run of one level (TAKE, a voice's ground, the page dots), fifteen unused exports and `ctx.play_phase2` gone, `live_sync_tick` idle while no track is synced, test_screen's garbage bound at 0 (Lua, test tools). The same pixels; the bench's frame 217 to 151 us | no | nothing to hear |
+| the new effects: PITCH, SHIFT and VOWEL, three effect types after ECHO (PitchShift, FreqShift, BPF; no command, `count: 211`) (engine, Lua, test tools) | yes, 2026-11-30, `count: 211` after a RESTART. probe6 and probe7 on the norns's scsynth as on the Mac (no click on a type change). Four slots on four PLAY tracks: PITCH 0.7 points a slot, SHIFT 1.0, VOWEL 0.5 (FLANGE 1.1, ECHO 0.9 in the same run) | no. The user asked for it: "the effects are a bit boring" |
+| 121st: THE FADE (a thing that starts, stops, appears or leaves climbs or falls over the greys in four frames, on every page) and THE SIGNAL (a light runs the chain on the beat, D and R a step lower, the sends flow, SCENE's bar) (Lua, test tools) | yes, 2026-11-30, loaded, not walked | nothing to hear |
+| 122nd: THE SEND: K3 held on DELAY and REVERB, E2 a track's send at once, E3 the track, the focus at the release; a turn while K3 is down opens any picker at once; `NO SEND - K3+E2`; D and R 1 px lower (Lua, test tools) | yes, 2026-11-30, loaded, not walked | no |
+| 123rd: THE LIVE DOTS (a page's dot glows while its part works, read every 8 frames), THE SEND's sentence over the say, doc/ui rendered again with `delay-send.png` (Lua, test tools, documents) | yes, 2026-11-30, loaded, not walked | nothing to hear |
+| 124th: lighter text and less dead code: each glyph drawn from its rectangles, one fill for each run of one level (TAKE, a voice's ground, the page dots), fifteen unused exports and `ctx.play_phase2` gone, `live_sync_tick` idle while no track is synced, test_screen's garbage bound at 0 (Lua, test tools). The same pixels; the bench's frame 217 to 151 us | yes, 2026-11-30, loaded, not walked | nothing to hear |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody
@@ -374,8 +376,7 @@ the number 114 until 2026-11-27). `full-review` was
 merged into `main` on 2026-10-23. mangler2 then forked from mangler and became four.
 doc/changelog.md holds that history.
 
-**Next work:** deploy the 111th to the 123rd change: they are Lua only, so rsync (the
-deploy line below) and reload the script, no RESTART; the count stays 211. Then walk them
+**Next work:** the 111th to the 124th change and the new effects are on the norns (2026-11-30). Walk them
 on the OLED: the flags' words and K1's list, the pickers' rows (VOICE on GRAIN, MOTION's
 SHAPE, SCENE's CHAIN), LOAD from an empty TAKE (norns's `fileselect` opened from a key has
 not run on the device), EFFECT's halves on real material, MASTER's fader, HAIR and RAIL on
