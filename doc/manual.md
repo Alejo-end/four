@@ -260,11 +260,31 @@ PITCH and SHIFT the top half of the amount also feeds the effect back into itsel
 on a step, and the rising spiral of a barber pole. On VOWEL the amount narrows the formants.
 
 EFFECT has two halves, slot 1 on the left and slot 2 on the right, each named above it:
-the slot your knobs turn is the white box. Each half is the track's sound of the last
-second and a half, as bars, and its type acting on it: the bright part is what the slot
-adds, the dim ghost what it takes away. The right half takes the left half's result (the
-slots are in series). A slot that is off lets the sound through dim, and a silent track is
-flat. The bars under each half are its amount and rate.
+the slot your knobs turn is the white box. Each half is the track's sound of the last two
+seconds, as bars that enter at the left and age to the right, and each type draws its own
+picture over them, so you can tell them apart without reading:
+
+| Type | The picture |
+|---|---|
+| OFF | the sound goes through, dim |
+| CHORUS | two copies between the bars that drift up and down, a quarter turn apart |
+| FLANGE | a comb of black notches through the sound that crowd together and spread |
+| WOBBLE | the sound alone, weaving like tape that runs untrue |
+| RESON | a string over the sound: a wave as long as the note, which each hit lifts and time lets fall |
+| RING | lobes above and below the middle in turn, as long as the carrier is slow |
+| ECHO | the sound now, then the sound of one, two, three echo times ago, each smaller and dimmer |
+| PITCH | the sound's outline lifted (a step up) or dropped (a step down) |
+| SHIFT | stripes that climb through the sound, always the same way |
+| VOWEL | a mouth that opens and spreads through U O A E I, and the sound that passes it |
+
+AMOUNT is how deep and how bright the picture is (at 0 it is the plain bars), RATE how fast
+it moves or how far apart its parts are. The bright part is what the slot adds, the dim
+ghost what it takes away. A new type fades in over the old one. A slot that is off lets the
+sound through dim, and a silent track's pictures stand still and dim. The bars under each
+half are its amount and rate.
+
+After two minutes with no key, knob or pad, the whole screen fades to a dim copy of itself
+to spare the OLED. The first touch brings it back at once.
 
 K3 steps the type. Hold K3 for the picker, as on VOICE. On FILTER it picks LP, HP or BP.
 On EFFECT, E2 picks the slot and E3 its type, so the second slot's type has a key: let go

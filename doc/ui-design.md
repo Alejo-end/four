@@ -76,7 +76,7 @@ There are two templates:
 | HAND | 15 | what plays now, a head, the thing the hand holds |
 | VAL | 10 | a value, a meter, a word that is on |
 | LAB | 5 | a label, a thing that is there and at rest |
-| RAIL | 2 | a rail, a travel, a thing that is off |
+| RAIL | 3 | a rail, a travel, a thing that is off (2 until the 111th change: it must separate from HAIR in a dark room) |
 | HAIR | 1 | a floor line, an empty bar |
 
 A ramp between two of them is allowed only for a thing that fades in the sound: the
@@ -210,6 +210,7 @@ white on the press and only its going out fades. A slot that was not drawn for m
 | the stage | VOICE: a voice that starts rises out of the take's outline and one that stops (STOP, a mute, OFF) sinks back into it, the needle with it; a voice change is a crossfade, the old picture falling (VAL, LAB, RAIL) as the new one rises, the dimmer drawn first. TRACKS: a row's voice word and head. DELAY: the echoes as a feed starts or stops. THE INVITATION comes up over four frames |
 | the floor | THE SENDS ROW: a send that opens or shuts |
 | the footer | a key's pill goes out over three frames; the value pop and the page pop leave over three |
+| the whole screen | the idle dim (two minutes with no touch) comes over four frames; a touch wakes it at once (the 125th change) |
 
 **THE SIGNAL (the 121st change).** The user: animations "that tell you what is going on in
 the device without you having to read much", inspired by the OP-XY and not copied. The
@@ -423,6 +424,18 @@ at all. The pages sit in the chain's order under E1.
 - **One wire runs through two slots.** Slot 1 bends it at x 2 to 59 and slot 2 at x 68
   to 125. A slot that is off lets the wire through flat. Each type keeps today's drawing,
   at half the width.
+- **THE TEN PICTURES (the 125th change).** Each half is the track's sound, a bar every
+  2 px, newest at the left, about 1.9 s across, and each type draws its own figure on it
+  (`M.FX.PIC[type]`): CHORUS two copies between the bars a quarter turn apart, FLANGE a
+  comb of notches whose spacing sweeps, WOBBLE the sound weaving with no dry sound, RESON a
+  string as long as the note that each hit lifts, RING lobes above and below the middle,
+  ECHO the sound and its repeats stepping right and dimming, PITCH the outline lifted or
+  dropped by its step, SHIFT stripes that climb, VOWEL a mouth as open as F1 and as wide
+  as F2. One language: 1 px strokes on the 2 px grid, mirrored about y 33; the dry sound
+  at VAL dimming as it ages, what the slot adds at HAND, what it takes away a RAIL ghost.
+  AMOUNT is the figure's depth and its light (at 0 every picture is the plain bars), RATE
+  its speed or spacing, on the slot's own phase (`M.FX.PH`), which stands still while the
+  track is silent. A type change crossfades the two pictures on THE FADE.
 - The title row is the same series in words. The slot in the hand is the white chip, the
   other one is a tag, and an off slot is a dim tag.
 - The floor: under each slot two bars, amount and rate, in the footer's order. The bars of

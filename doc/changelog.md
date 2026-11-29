@@ -6778,3 +6778,42 @@ PLAY tracks with every slot OFF 6.2% of the thread. One slot on each track: FLAN
 ECHO 9.9, PITCH 9.0, SHIFT 10.0, VOWEL 8.3. PITCH in both slots 11.9, SHIFT then VOWEL 12.0.
 So a slot costs PITCH 0.7 points, SHIFT 1.0, VOWEL 0.5, under FLANGE (1.1). No xruns. matron
 read 8 to 11% of a core with the fades and the signal running.
+
+## The 125th change: THE TEN PICTURES, and the idle dim on THE FADE (2026-11-30)
+
+The user, after playing on the norns: "the effects look so boring. They need a
+differentiation that is clearer, but more polished. More visual feedback." Lua and test
+tools only.
+- EFFECT: each type draws its own figure on the track's sound (`M.FX.PIC[type]`), each
+  read off its def in lib/Engine_Four.sc. CHORUS: two copies between the bars that drift
+  up and down a quarter turn apart (the two sides' LFOs). FLANGE: a comb of black notches,
+  evenly spaced, that crowd and spread on the sweep's exponential law. WOBBLE: the late
+  copy alone, weaving at the wow's own rate. RESON: a string as long as the note (RATE)
+  that each hit lifts and that falls in the decay's time (AMOUNT). RING: the product's
+  lobes above and below the middle in turn, as long as the carrier is slow. ECHO: the
+  sound now, then the sound of one, two, three echo times ago, a gap as wide as the time,
+  each smaller and dimmer by the feedback. PITCH: the copy's outline lifted or dropped by
+  its step (a row for about three semitones), stacked once more above the middle (the
+  feedback). SHIFT: stripes that climb through the sound, always one way, a second set
+  above the middle. VOWEL: a mouth as open as F1 and as wide as F2 through U O A E I.
+- One language: 1 px strokes on the 2 px grid, mirrored about y 33. The sound enters at
+  the left and is 1.9 s old at the right, a frame of sound a bar, read in whole bars so a
+  bar keeps its height as it runs (`M.FX.at`). The dry sound is at VAL and dims as it
+  ages, what the slot adds at HAND, what it takes away a RAIL ghost. AMOUNT is the depth
+  and the light (at 0 every picture is the plain bars), RATE the speed or the spacing, on
+  the slot's own phase (`M.FX.PH`, `M.FX.speed`), which stands still while the track is
+  silent. A type change crossfades the old picture and the new one on THE FADE, the
+  dimmer first. A slot that is off and a silent track are dim.
+- The idle dim (two minutes with no touch, every level at 0.4) comes on THE FADE over four
+  frames, and a touch wakes it at once (`M.DIM_F`, `U.SLOT.DIM`). The settled levels are
+  the same as before. doc/ui-design.md's table had RAIL at 2: it is 3 since the 111th change.
+- The cost (fxlook bench: the audit bench's method, NOOP, Lua 5.3, the least of three runs
+  of 600 frames), EFFECT's whole frame with one slot on, before and after: OFF 191 to 180
+  us, CHORUS 196 to 190, FLANGE 203 to 202, WOBBLE 203 to 187, RESON 199 to 209, RING 200
+  to 192, ECHO 199 to 196, PITCH 200 to 203, SHIFT 208 to 213, VOWEL 203 to 199. Both
+  slots of one type: the most is SHIFT 211 to 227 and RESON 203 to 225. Primitive calls:
+  the most is SHIFT x2, 385 to 651, under FILTER's 785. No garbage.
+- test_screen: the ten types draw ten different halves on the same sound, a type change
+  fades the new picture in, a silent track's half stands still, the idle dim fades in and
+  a touch wakes it. test_control's EFFECT cases pass unchanged.
+- Not on the norns. Nothing to hear.

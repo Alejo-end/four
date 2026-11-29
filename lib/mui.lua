@@ -81,7 +81,7 @@ function M.tween(lo, hi, k) return floor(lo + (hi - lo) * M.LIT[k] + 0.5) end
 -- The slots are numbers (M.SLOT below), so a read allocates nothing.
 local FV, FF, AF, AL = {}, {}, {}, {}
 M.SLOT = { CHIP = 100, CHAIN = 200, CELL = 300, KEY = 400, INVITE = 500, SEND = 600,
-  VOICE = 700, ROW = 800, FED = 900 }
+  VOICE = 700, ROW = 800, FED = 900, DIM = 1000 }
 -- M.still (the tests and the gallery): every fade stands at its end, so a
 -- shot taken right after a change shows the settled state
 M.still = false

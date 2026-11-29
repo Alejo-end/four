@@ -460,7 +460,7 @@ do
   local _, maxl2 = body(68, 125)
   maxl = math.max(maxl, maxl2)
   ok(rows >= 4 and maxl <= U.RAIL, "EFFECT, both slots off: the sound goes through, dim (" .. rows .. " rows, level " .. maxl .. ")")
-  for fx = 2, 7 do
+  for fx = 2, 10 do
     params:set("effect", fx); params:set("effect_amt", 0.7)
     _h.push("play_phase", 0.09)
     _h.run_ticks(3); redraw()
@@ -473,6 +473,27 @@ do
     local _, m2 = body(68, 125)
     ok(m2 <= U.RAIL, "...while slot 2, off, lets the sound through dim")
   end
+  -- (the 125th change) THE TEN PICTURES: on the same sound at the same
+  -- frame, no two types draw the same half
+  local pics = {}
+  for fx = 1, 10 do
+    params:set("effect", fx); params:set("effect_amt", 0.7); params:set("effect_rate", 0.5)
+    _h.push("play_phase", 0.09); _h.run_ticks(5); redraw()
+    pics[fx] = snap(2, 59)
+  end
+  local same = 0
+  for i = 1, 10 do for j = i + 1, 10 do if pics[i] == pics[j] then same = same + 1 end end end
+  ok(same == 0, "the ten types draw ten different pictures (" .. same .. " pairs alike)")
+  -- a type change crossfades on THE FADE: the frame of the change is
+  -- dimmer than the settled picture four frames later
+  U.still = false
+  params:set("effect", 2); _h.run_ticks(6)
+  params:set("effect", 6); _h.run_ticks(1); redraw()
+  local _, m1 = body(2, 59)
+  _h.run_ticks(4); redraw()
+  local _, m4 = body(2, 59)
+  U.still = true
+  ok(m1 < m4 and m4 > U.VAL, "a type change fades the new picture in (level " .. m1 .. " then " .. m4 .. ")")
   for i = 40, 130 do strip[i] = kept[i] end
   -- the title row: slot 1 in the hand is the white chip, slot 2 a tag
   params:set("effect", 2); params:set("effect2", 7); _h.run_ticks(1); redraw()
@@ -488,6 +509,9 @@ do
   _h.run_ticks(3); redraw()
   lit, maxl, rows = body()
   ok(maxl <= U.LAB and lit > 0, "a silent track's wire is drawn dim (level " .. maxl .. ")")
+  local q = snap(2, 125)
+  _h.run_ticks(5); redraw()
+  ok(snap(2, 125) == q, "...and stands still")
   params:set("mode", 5); params:set("effect", 1); params:set("effect2", 1)
 end
 
@@ -1695,6 +1719,29 @@ do
   params:set("stop_all", 1); _h.run_ticks(12)
   ok(dot("VOICE") == 2 and dot("DELAY") == 2, "...and STOP rests them all")
   params:set("stop_all", 0); params:set("fx_dly", 0); params:set("delay_mix", 0)
+  T.goto_page("TAKE")
+end
+
+-- (the 125th change) the idle dim comes on THE FADE and a touch wakes it
+-- at once: the white chip falls over four frames to 6, and back to 15
+do
+  local U = CTX.ui
+  U.still = false
+  T.goto_page("EFFECT"); CTX.page_flash = nil
+  params:set("mode", 5); params:set("effect", 2); _h.run_ticks(2); redraw()
+  local l0 = px(2, 11)
+  CTX.last_input = CTX.frame - 15 * 121
+  _h.run_ticks(1); redraw()
+  local l1 = px(2, 11)
+  _h.run_ticks(5); redraw()
+  local l4 = px(2, 11)
+  CTX.last_input = CTX.frame
+  _h.run_ticks(1); redraw()
+  local l5 = px(2, 11)
+  ok(l0 == 15 and l1 < 15 and l1 > l4 and l4 == 6 and l5 == 15,
+    "the idle dim fades in (" .. l0 .. " " .. l1 .. " " .. l4 .. ") and a touch wakes it at once (" .. l5 .. ")")
+  U.still = true
+  params:set("effect", 1)
   T.goto_page("TAKE")
 end
 
