@@ -781,6 +781,78 @@ int main() {
             expect(behindDb > restDb + 20 && behindDb < -55, "AGE 1, behind a loud note: the noise above 2 kHz, dBFS", behindDb);
         }
     }
+    std::printf("GRAINS: each grain's gain (the 108th change)\n");
+    {
+        // a stereo noise take of 1 s, grains of 50 ms at 40 a second, block 64.
+        // run(amp at each sample) gives the output of 0.5 s.
+        const int F = 48000, N = 24000;
+        std::vector<float> L(F), R(F);
+        std::mt19937 rng(7);
+        std::uniform_real_distribution<float> u(-0.5f, 0.5f);
+        for (int i = 0; i < F; i++) { L[i] = u(rng); R[i] = u(rng); }
+        Buf bl{L.data(), F}, br{R.data(), F};
+        auto run = [&](const std::function<float(int)>* gain, std::vector<float>& oL, std::vector<float>& oR) {
+            static Grains g; g.init();
+            oL.assign(N, 0); oR.assign(N, 0);
+            float trig[64], dur[64], rate[64], pos[64], pl[64], pr[64], amp[64];
+            for (int b = 0; b < N / 64; b++) {
+                for (int i = 0; i < 64; i++) {
+                    const int t = b * 64 + i;
+                    trig[i] = (t % 1200) == 0 ? 1.f : 0.f;
+                    dur[i] = 0.05f; rate[i] = 1.f; pos[i] = (float)((t % 7919) / 48000.0);
+                    pl[i] = -0.5f; pr[i] = 0.5f;
+                    if (gain) amp[i] = (*gain)(t);
+                }
+                g.process(oL.data() + b * 64, oR.data() + b * 64, 64, trig, dur, rate, pos, pl, pr,
+                          bl, br, nullptr, 0, 64, 48000.0, 1.0, gain ? amp : nullptr);
+            }
+        };
+        std::vector<float> aL, aR, bL, bR;
+        run(nullptr, aL, aR);
+        const std::function<float(int)> one = [](int) { return 1.f; };
+        run(&one, bL, bR);
+        int diff = 0;
+        for (int i = 0; i < N; i++) if (aL[i] != bL[i] || aR[i] != bR[i]) diff++;
+        expect(diff == 0, "no gain and a gain of 1: samples that differ", (double)diff);
+        const std::function<float(int)> half = [](int) { return 0.5f; };
+        run(&half, bL, bR);
+        double worst = 0, peak = 0;
+        for (int i = 0; i < N; i++) {
+            worst = std::max(worst, (double)std::fabs(bL[i] - 0.5f * aL[i]));
+            worst = std::max(worst, (double)std::fabs(bR[i] - 0.5f * aR[i]));
+            peak = std::max(peak, (double)std::fabs(aL[i]));
+        }
+        expect(peak > 0.1 && worst <= 1e-7 * peak, "a gain of 0.5: largest difference from half, x 1e9", worst * 1e9);
+        const std::function<float(int)> zero = [](int) { return 0.f; };
+        run(&zero, bL, bR);
+        double z = 0;
+        for (int i = 0; i < N; i++) z = std::max(z, (double)std::max(std::fabs(bL[i]), std::fabs(bR[i])));
+        expect(z == 0, "a gain of 0: the largest sample", z);
+        // the gain moves to 0.25 after the third trigger (sample 2400) and
+        // back to 1 in the middle of the fourth grain: only the grain whose
+        // trigger read 0.25 changes, and it keeps 0.25 to its end
+        const std::function<float(int)> step = [](int t) { return (t >= 3600 && t < 3700) ? 0.25f : 1.f; };
+        run(&step, bL, bR);
+        double before = 0, other = 0;
+        for (int i = 0; i < 3600; i++) before = std::max(before, (double)std::fabs(bL[i] - aL[i]));
+        for (int i = 3600 + 2400; i < N; i++) other = std::max(other, (double)std::fabs(bL[i] - aL[i]));
+        // the grain from 3600 to 6000 alone: its part of the sum is a quarter
+        // (the grain before it, born at 2400, ends at 4800: subtract it, read
+        // from the plain run)
+        std::vector<float> sL, sR;
+        const std::function<float(int)> only = [](int t) { return (t >= 3600 && t < 3700) ? 1.f : 0.f; };
+        run(&only, sL, sR);
+        double wq = 0;
+        for (int i = 3600; i < 6000; i++) wq = std::max(wq, (double)std::fabs((aL[i] - bL[i]) - 0.75f * sL[i]));
+        expect(before == 0 && other == 0 && wq <= 1e-6,
+               "a gain read at a trigger changes that grain alone, x 1e6", (before + other + wq) * 1e6);
+        // an amp of 3 is held to 2, and NaN is 0
+        const std::function<float(int)> big = [](int) { return 3.f; };
+        run(&big, bL, bR);
+        double w2 = 0;
+        for (int i = 0; i < N; i++) w2 = std::max(w2, (double)std::fabs(bL[i] - 2.f * aL[i]));
+        expect(w2 <= 1e-6, "a gain of 3 is held to 2: largest difference, x 1e6", w2 * 1e6);
+    }
     std::printf("CLOUD core (Clouds, vendor/, as FourCloud runs it)\n");
     {
         static CloudRun c;

@@ -60,7 +60,7 @@ def buffers():
 JOBS = [('p1', 'probe1.scd'), ('p2', 'probe2.scd'), ('p3', 'probe3.scd'), ('p4', 'probe4.scd'),
         ('p6', 'probe6.scd'), ('p7', 'probe7.scd'), ('p8', 'probe8.scd'), ('p9', 'probe9.scd'),
         ('p10', 'probe10.scd'), ('p11', 'probe11.scd'), ('p12', 'probe12.scd'),
-        ('eng', None)]
+        ('p13', 'probe13.scd'), ('eng', None)]
 
 def render(build):
     env = dict(os.environ)
@@ -98,12 +98,12 @@ def check(build):
     print(f"---- {build}: {'the FourStretch plugin from ' + PLUG if build == 'plugin' else 'the stock voices (no plugin)'}", flush=True)
     t = time.time(); runs = render(build)
     print(f"      rendered in {time.time() - t:.0f} s", flush=True)
-    # the engine compiles, with 199 commands and no ERROR, in every run
+    # the engine compiles, with 211 commands and no ERROR, in every run
     for job, (d, rc, o, log) in runs.items():
         c = re.search(r'COMMANDS (\d+)', log)
-        ok = rc == 0 and c and int(c.group(1)) == 199 and 'ERROR' not in log
+        ok = rc == 0 and c and int(c.group(1)) == 211 and 'ERROR' not in log
         say('PASS' if ok else 'FAIL', build, f"{job}: compiles, COMMANDS {c.group(1) if c else '?'}, "
-            f"{'no ERROR' if 'ERROR' not in log else 'ERROR in the log'}, exit {rc} (needs 199, no ERROR)")
+            f"{'no ERROR' if 'ERROR' not in log else 'ERROR in the log'}, exit {rc} (needs 211, no ERROR)")
         if not ok:
             print(o[-1500:]); return
     plug_on = 'FourStretch on' in runs['p1'][3]
@@ -305,8 +305,9 @@ def check(build):
            num(r'^LIVE level, open, after the input stops: ([-\d.]+)', a11), -100, 'dB')
     target(build, "a locked LIVE ring holds its level when the input stops (change)",
            abs(num(r'^LIVE locked holds its level: ([-\d.]+)', a11)), 1.0, 'dB')
+    # (the 108th change's three grain randoms: 124 and 127 before, 150 and 149 now)
     target(build, "the UGens of four_live (one synth for each LIVE track)",
-           num(r'^UGENS four_live (\d+)', runs['p11'][3].replace('\r', '')), 127, '', fmt='.0f')
+           num(r'^UGENS four_live (\d+)', runs['p11'][3].replace('\r', '')), 150, '', fmt='.0f')
     target(build, "the UGens of four_live_w (one synth for each open LIVE ring)",
            num(r'^UGENS four_live_w (\d+)', runs['p11'][3].replace('\r', '')), 43, '', fmt='.0f')
 
@@ -330,6 +331,43 @@ def check(build):
     for row in ("density 113.7", "density 131.1"):
         target(build, f"LIVE reads no grain from the wrong place where a ring of 0.5 s wraps, {row}",
                num(rf'^LIVE off the sweep, ring 0.5 s, {re.escape(row)}: ([-\d.]+)', a12), -30, 'dB')
+
+    # THE THREE GRAIN RANDOMS (the 108th change, probe13). REVERSE plays a grain
+    # backwards, SCALE snaps the detune to a scale, LEVEL throws each grain's
+    # gain (with FourGrain only). Every render seeds the random numbers, so a
+    # knob that does nothing gives the same samples. A reversed LIVE grain
+    # keeps off the seam: without its two bounds it read -2.4 dB above 2.5 kHz.
+    a13 = analyse(os.path.join(REV, 'an_probe13.py'), runs['p13'][0], 'p13')
+    target(build, "GRAIN over a rising chirp, grain_rev 0: the pitch rises inside a grain",
+           num(r'^GRAIN slope inside a grain over a rising chirp, grain_rev 0: ([-\d.]+)', a13), 50, 'Hz', low=False)
+    target(build, "...and at grain_rev 1 it falls",
+           num(r'^GRAIN slope inside a grain over a rising chirp, grain_rev 1: ([-\d.]+)', a13), -50, 'Hz')
+    target(build, "GRAIN OCT over a tone of 437.3 Hz, spread 12: energy outside 6% bands round its octaves",
+           num(r'^GRAIN OCT energy outside the octaves. 6% bands: ([-\d.]+)', a13), -30, 'dB')
+    target(build, "...and the octave bands that sound (above -20 dB)",
+           num(r'^GRAIN OCT bands above -20 dB: (\d+)', a13), 2, '', low=False, fmt='.0f')
+    target(build, "GRAIN level, grain_rev 1 against 0 (noise)",
+           abs(num(r'^GRAIN level, grain_rev 1 against 0: ([-+\d.]+)', a13)), 1.0, 'dB', fmt='.2f')
+    if build == 'plugin':
+        target(build, "GRAIN level, grain_amp 1 against 0 (the mean power is 1)",
+               abs(num(r'^GRAIN level, grain_amp 1 against 0: ([-+\d.]+)', a13)), 1.0, 'dB', fmt='.2f')
+        target(build, "...and grain_amp 1 moves the samples",
+               num(r'^GRAIN grain_amp 1 against 0, largest difference: ([\d.e+-]+)', a13), 0.01, '', low=False, fmt='.3g')
+    else:
+        target(build, "GRAIN level, grain_amp 1 against 0 without the plugin (it does nothing)",
+               abs(num(r'^GRAIN level, grain_amp 1 against 0: ([-+\d.]+)', a13)), 0.2, 'dB', fmt='.2f')
+        target(build, "...the same samples",
+               num(r'^GRAIN grain_amp 1 against 0, largest difference: ([\d.e+-]+)', a13), 0, '', fmt='.3g')
+    for row, limit in (("pitch 1 at the head", -50), ("pitch 2 at the head", -30)):
+        target(build, f"LIVE reversed reads no step across the seam, {row} (above 2.5 kHz)",
+               num(rf'^LIVE reversed, above 2.5 kHz, {re.escape(row)}: ([-\d.]+)', a13), limit, 'dB')
+    target(build, "LIVE reversed reads no grain from the wrong place where a ring of 0.5 s wraps, density 113.7",
+           num(r'^LIVE reversed, off the sweep, ring 0.5 s, density 113.7: ([-\d.]+)', a13), -30, 'dB')
+    log13 = runs['p13'][3].replace('\r', '')
+    for name, est in (('four_grain', 123 if build == 'plugin' else 122), ('four_live', 152 if build == 'plugin' else 151)):
+        target(build, f"the UGens of {name} in probe13 (the plan's estimate {est})",
+               num(rf'^UGENS {name} (\d+)', log13), 122 if name == 'four_grain' and build == 'plugin'
+               else 121 if name == 'four_grain' else (150 if build == 'plugin' else 149), '', fmt='.0f')
 
     # A VOICE CHANGE KEEPS ITS SOUND AND ITS PLACE (C2 of the plan, the
     # fifty-first change, probe9). The old drone left in 20 ms at once, and a new
@@ -361,9 +399,10 @@ def check(build):
     # each drone has five UGens more: they put its head where the old one is.
     # (four_clouds has two more since the fifty-third change: its density and
     # its feedback glide, and they had no lag before.)
-    for name, limit in ((('four_grain', 104), ('four_warp', 47), ('four_pv', 48), ('four_play', 60),
+    # (the 108th change's three grain randoms: four_grain 104 and 107 before)
+    for name, limit in ((('four_grain', 122), ('four_warp', 47), ('four_pv', 48), ('four_play', 60),
                          ('four_clouds', 117)) if build == 'plugin' else
-                        (('four_grain', 107), ('four_warp', 42), ('four_pv', 104), ('four_play', 97))):
+                        (('four_grain', 121), ('four_warp', 42), ('four_pv', 104), ('four_play', 97))):
         target(build, f"the UGens of {name} (five more than before, for the head's start)",
                num(rf'^UGENS {name} (\d+)', runs['p9'][3].replace('\r', '')), limit, '', fmt='.0f')
 

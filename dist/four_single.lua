@@ -2971,6 +2971,13 @@ do
   end
   -- the echoes into the reverb (appended, as above)
   MOTION_IDS[#MOTION_IDS + 1] = "dly_rev"
+  -- the grain randoms (the 108th change), appended as above. The scale is a
+  -- discrete left to PARAMS, like the grain's shape.
+  for n = 1, 4 do
+    local pre = n == 1 and "" or ("t" .. n .. "_")
+    MOTION_IDS[#MOTION_IDS + 1] = pre .. "grain_rev"
+    MOTION_IDS[#MOTION_IDS + 1] = pre .. "grain_amp"
+  end
 end
 
 -- the entries of MOTION_IDS that are tombstones: ids of deleted params, kept
@@ -3009,6 +3016,7 @@ local MOTION_EXCLUDE = {
   "grain_shape", "warp_overlaps", "tape_fade",
   "t2_grain_shape", "t2_warp_overlaps",
   "t3_grain_shape", "t3_warp_overlaps", "t4_grain_shape", "t4_warp_overlaps",
+  "grain_scale", "t2_grain_scale", "t3_grain_scale", "t4_grain_scale",
   -- routing + structure (see the header: pad_input re-points the keyboard,
   -- the voices cap re-caps the allocator)
   "pad_input", "voices",
@@ -3809,6 +3817,8 @@ local TARGETS = {
   "effect_amt", "effect_rate",
   -- the second effect slot (appended)
   "effect2_amt", "effect2_rate",
+  -- the grain randoms (appended, the 108th change)
+  "grain_rev", "grain_amp",
 }
 -- the knobs all four tracks share: the same id whatever the track
 local SHARED = {
@@ -4666,6 +4676,7 @@ local TIMBRE_IDS = {
   -- grain + clouds (the granular character)
   "size", "density", "pitch", "spread", "pan", "grain_level",
   "grain_jitter", "grain_pitch_spread",
+  "grain_rev", "grain_amp",   -- the grain randoms (the 108th change)
   "clouds_pos", "clouds_tex", "clouds_fb", "clouds_lofi",
   -- stretch shape (mode itself is a SWITCH, below)
   "warp_window", "warp_overlaps", "warp_rand",
@@ -4680,7 +4691,7 @@ local TIMBRE_IDS = {
   "t2_pos_jitter", "t2_size", "t2_density", "t2_spread", "t2_grain_jitter",
   "t2_grain_pitch_spread", "t2_clouds_pos", "t2_clouds_tex", "t2_clouds_fb",
   "t2_clouds_lofi", "t2_warp_window", "t2_warp_overlaps", "t2_warp_rand",
-  "t2_cutoff", "t2_resonance",
+  "t2_cutoff", "t2_resonance", "t2_grain_rev", "t2_grain_amp",
   -- NB: seq_slice (the PADS edit cursor) is deliberately NOT captured — it's a
   -- UI selector like scene_slot / motion_lane, not sound; a scene shouldn't
   -- move your cursor, and a morph must never lerp it across slices.
@@ -4708,13 +4719,13 @@ local SPACE_IDS = {
 }
 
 local SWITCH_IDS = {
-  "filt_type", "clouds_mode", "grain_shape",
+  "filt_type", "clouds_mode", "grain_shape", "grain_scale",
   "delay_sync",   -- a scene remembers whether the delay follows the clock
   "win_beats",    -- ...and whether the window's length does
   "freeze", "pv_freeze", "tape_freeze", "pad_input",
   "tape_reverse",   -- tape direction is a LATCHING state under the punch law
   "vis_look",   -- the look the visuals show: a scene can bring its own
-  "t2_filt_type", "t2_clouds_mode", "t2_grain_shape", "t2_pv_freeze",
+  "t2_filt_type", "t2_clouds_mode", "t2_grain_shape", "t2_grain_scale", "t2_pv_freeze",
   -- THE EFFECT (four): which effect each track's slot holds
   "effect", "t2_effect", "t3_effect", "t4_effect",
   "effect2", "t2_effect2", "t3_effect2", "t4_effect2",
@@ -6974,6 +6985,7 @@ local SHORT = {
   scan = "SPEED", pitch = "PITCH",
   size = "SIZE", spread = "SPRD", density = "DENS", grain_level = "GRN",
   grain_jitter = "GJIT", grain_pitch_spread = "DTUN",
+  grain_rev = "REV", grain_scale = "SCALE", grain_amp = "GAMP",
   clouds_pos = "POS", clouds_tex = "TEX", clouds_fb = "FB", clouds_lofi = "LOFI",
   warp_window = "WIN", warp_rand = "RAND",
   tape_rate = "RATE", tape_pre = "PRE", loop_start = "STRT", loop_end = "LOOP",
@@ -7014,6 +7026,7 @@ local SHORT = {
   t2_pos_jitter = "T2 JIT", t2_size = "T2 SIZE", t2_density = "T2 DENS",
   t2_spread = "T2 SPRD", t2_grain_jitter = "T2 GJIT",
   t2_grain_pitch_spread = "T2 DTUN", t2_clouds_pos = "T2 POS",
+  t2_grain_rev = "T2 REV", t2_grain_scale = "T2 SCL", t2_grain_amp = "T2 GAMP",
   t2_clouds_tex = "T2 TEX", t2_clouds_fb = "T2 FB", t2_clouds_lofi = "T2 LOFI",
   t2_clouds_mode = "T2 CMOD", t2_mode = "T2 MODE", t2_warp_window = "T2 WIN",
   t2_warp_rand = "T2 RAND", t2_pv_freeze = "T2 PVFZ", t2_cutoff = "T2 CUT",
@@ -7821,7 +7834,9 @@ end
 -- at Lua's limit of 200 locals.)
 M.VO = { A = {}, X0 = 2, X1 = 125, prev = nil, from = nil, at = -99,
   -- (LIVE is GRAIN on LIVE since the ninety-seventh change: its tag says so)
-  NAME = { "OFF", "GRAIN", "WARP", "PV", "PLAY", "CLOUD", "GRAIN" } }
+  NAME = { "OFF", "GRAIN", "WARP", "PV", "PLAY", "CLOUD", "GRAIN" },
+  -- the grain randoms' words (the 108th change): the scale, by its option
+  SCALE = { false, "OCT", "5TH", "MIN", "MAJ" } }
 for x = 0, 127 do M.VO.A[x] = 0 end
 M.VO.GEN = {}
 for g = 0, 99 do M.VO.GEN[g] = "GEN " .. g end
@@ -7966,6 +7981,16 @@ local function body_VOICE(frame)
   U.title()
   U.t_chip(V.NAME[mode], mode ~= 1 and not silent)
   if mode == 7 then U.t_tag("LIVE", silent and U.LAB or U.HAND) end
+  -- the grain randoms that are up, as quiet words (the 108th change), each
+  -- only where it clears the state word (LIVE's WRITING leaves room for two)
+  if mode == 2 or mode == 7 then
+    local room = 123 - text_w(mode == 7 and (held_pv and "LOCKED" or "WRITING")
+      or (held_pv and "HELD" or ""), 1)
+    local sw = V.SCALE[clamp(floor(tp("grain_scale", 1) + 0.5), 1, 5)]
+    if tp("grain_rev", 0) > 0.001 and U.tx + V.W_REV <= room then U.t_word("REV") end
+    if sw and U.tx + text_w(sw, 1) <= room then U.t_word(sw) end
+    if tp("grain_amp", 0) > 0.001 and U.tx + V.W_AMP <= room then U.t_word("AMP") end
+  end
   if mode == 5 and not on_t2() and pget("erode", 0) > 0 then U.t_word("ERODE") end
   if mode == 7 then
     U.t_state(held_pv and "LOCKED" or "WRITING", held_pv and U.HAND or U.VAL)
@@ -9803,6 +9828,7 @@ function M.init(ctx)
     F.ptext, F.ptext_c, F.ptext_r, F.chip, F.text_w
   for _, f in ipairs(HFLAGS) do f.w = text_w(f.ch, 1) end
   for i, ch in ipairs(RP_CH) do RP_W[i] = text_w(ch, 1) end
+  M.VO.W_REV, M.VO.W_AMP = text_w("REV", 1), text_w("AMP", 1)   -- (the 108th change)
   layout_dots()
   if U then
     for i = 0, 600 do M.TK.SAY[i] = "TAKE " .. U.SECS[i]; M.MO.LOOP[i] = "LOOP " .. U.SECS[i] end
@@ -13496,7 +13522,7 @@ local function init_params()
     controlspec.new(-2, 2, "lin", 0, 1.0, "x"))
   add_eng_control("pos_jitter", "jitter", unit(0.0))
 
-  params:add_group("grp_grain", "voice - grain", 9)
+  params:add_group("grp_grain", "voice - grain", 12)
   add_eng_control("size", "size",
     controlspec.new(0.01, 0.5, "exp", 0, 0.1, "s"))
   add_eng_control("density", "density",
@@ -13535,6 +13561,13 @@ local function init_params()
   add_eng_control("grain_pitch_spread", "pitch spread",
     controlspec.new(0, 12, "lin", 0, 0.0, "st"))
   add_eng_option("grain_shape", "grain shape", { "HANN", "WELCH", "PERC" }, 1)
+  -- THE THREE GRAIN RANDOMS of GRAIN and LIVE (the 108th change), read at each
+  -- grain's trigger: the chance a grain plays backwards, the scale the detune
+  -- snaps to (the pitch spread is its reach: 12 st is four steps each way),
+  -- and how far each grain's level is thrown (with FourStretch only)
+  add_eng_control("grain_rev", "grain reverse", unit(0.0))
+  add_eng_option("grain_scale", "pitch scale", ctx.GRAIN_SCALES, 1)
+  add_eng_control("grain_amp", "grain level rand", unit(0.0))
 
   -- MiClouds granular controls (CLOUD mode uses the Clouds voice when
   -- mi-UGens are installed; on the GrainBuf fallback these are stored but
@@ -13712,7 +13745,7 @@ local function init_params()
   add_momentary("copy_track", "copy to focus", function() ctx.copy_go() end)
   for n = 2, NTRACKS do
     local pre, lab = "t" .. n .. "_", "t" .. n .. " "
-    params:add_group("grp_t" .. n, "track " .. n, 36)
+    params:add_group("grp_t" .. n, "track " .. n, 39)
     -- its own material from a file (the take of track n), like `sample_file`
     params:add_file(pre .. "file", lab .. "load file", _path.audio)
     params:set_action(pre .. "file", function(f) ctx.track_load(n, f) end)
@@ -13746,6 +13779,9 @@ local function init_params()
     add_eng_control(pre .. "grain_pitch_spread", lab .. "pitch spread",
       controlspec.new(0, 12, "lin", 0, 0.0, "st"))
     add_eng_option(pre .. "grain_shape", lab .. "grain shape", { "HANN", "WELCH", "PERC" }, 1)
+    add_eng_control(pre .. "grain_rev", lab .. "grain reverse", unit(0.0))
+    add_eng_option(pre .. "grain_scale", lab .. "pitch scale", ctx.GRAIN_SCALES, 1)
+    add_eng_control(pre .. "grain_amp", lab .. "grain level rand", unit(0.0))
     add_eng_control(pre .. "clouds_pos", lab .. "grain position", unit(0.5))
     add_eng_control(pre .. "clouds_tex", lab .. "grain texture", unit(0.5))
     add_eng_control(pre .. "clouds_fb", lab .. "grain feedback", unit(0.0))
@@ -14198,6 +14234,7 @@ end
 -- norns callbacks
 -- ============================================================================
 
+ctx.GRAIN_SCALES = { "FREE", "OCT", "5TH", "MIN", "MAJ" }
 function init()
   print("four: init() called")
   init_params()
@@ -14218,6 +14255,11 @@ function init()
   end
   ctx.splash_from = ctx.frame      -- the opening picture, see Mpages.redraw
   print("four: init() done, params built")
+  -- the grain randoms came with the 108th change (count 211): an older engine
+  -- has no such command, and norns only warns at each send
+  if engine.commands and not engine.commands.grain_rev then
+    print("four: the engine is older than the 108th change - SYSTEM > RESTART")
+  end
 
   -- four's own plugin: the binary shipped for this machine goes where
   -- SuperCollider finds it (lib/mplugin.lua), and is heard after a RESTART.

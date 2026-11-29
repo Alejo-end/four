@@ -3518,7 +3518,7 @@ local function init_params()
     controlspec.new(-2, 2, "lin", 0, 1.0, "x"))
   add_eng_control("pos_jitter", "jitter", unit(0.0))
 
-  params:add_group("grp_grain", "voice - grain", 9)
+  params:add_group("grp_grain", "voice - grain", 12)
   add_eng_control("size", "size",
     controlspec.new(0.01, 0.5, "exp", 0, 0.1, "s"))
   add_eng_control("density", "density",
@@ -3557,6 +3557,13 @@ local function init_params()
   add_eng_control("grain_pitch_spread", "pitch spread",
     controlspec.new(0, 12, "lin", 0, 0.0, "st"))
   add_eng_option("grain_shape", "grain shape", { "HANN", "WELCH", "PERC" }, 1)
+  -- THE THREE GRAIN RANDOMS of GRAIN and LIVE (the 108th change), read at each
+  -- grain's trigger: the chance a grain plays backwards, the scale the detune
+  -- snaps to (the pitch spread is its reach: 12 st is four steps each way),
+  -- and how far each grain's level is thrown (with FourStretch only)
+  add_eng_control("grain_rev", "grain reverse", unit(0.0))
+  add_eng_option("grain_scale", "pitch scale", ctx.GRAIN_SCALES, 1)
+  add_eng_control("grain_amp", "grain level rand", unit(0.0))
 
   -- MiClouds granular controls (CLOUD mode uses the Clouds voice when
   -- mi-UGens are installed; on the GrainBuf fallback these are stored but
@@ -3734,7 +3741,7 @@ local function init_params()
   add_momentary("copy_track", "copy to focus", function() ctx.copy_go() end)
   for n = 2, NTRACKS do
     local pre, lab = "t" .. n .. "_", "t" .. n .. " "
-    params:add_group("grp_t" .. n, "track " .. n, 36)
+    params:add_group("grp_t" .. n, "track " .. n, 39)
     -- its own material from a file (the take of track n), like `sample_file`
     params:add_file(pre .. "file", lab .. "load file", _path.audio)
     params:set_action(pre .. "file", function(f) ctx.track_load(n, f) end)
@@ -3768,6 +3775,9 @@ local function init_params()
     add_eng_control(pre .. "grain_pitch_spread", lab .. "pitch spread",
       controlspec.new(0, 12, "lin", 0, 0.0, "st"))
     add_eng_option(pre .. "grain_shape", lab .. "grain shape", { "HANN", "WELCH", "PERC" }, 1)
+    add_eng_control(pre .. "grain_rev", lab .. "grain reverse", unit(0.0))
+    add_eng_option(pre .. "grain_scale", lab .. "pitch scale", ctx.GRAIN_SCALES, 1)
+    add_eng_control(pre .. "grain_amp", lab .. "grain level rand", unit(0.0))
     add_eng_control(pre .. "clouds_pos", lab .. "grain position", unit(0.5))
     add_eng_control(pre .. "clouds_tex", lab .. "grain texture", unit(0.5))
     add_eng_control(pre .. "clouds_fb", lab .. "grain feedback", unit(0.0))
@@ -4220,6 +4230,7 @@ end
 -- norns callbacks
 -- ============================================================================
 
+ctx.GRAIN_SCALES = { "FREE", "OCT", "5TH", "MIN", "MAJ" }
 function init()
   print("four: init() called")
   init_params()
@@ -4240,6 +4251,11 @@ function init()
   end
   ctx.splash_from = ctx.frame      -- the opening picture, see Mpages.redraw
   print("four: init() done, params built")
+  -- the grain randoms came with the 108th change (count 211): an older engine
+  -- has no such command, and norns only warns at each send
+  if engine.commands and not engine.commands.grain_rev then
+    print("four: the engine is older than the 108th change - SYSTEM > RESTART")
+  end
 
   -- four's own plugin: the binary shipped for this machine goes where
   -- SuperCollider finds it (lib/mplugin.lua), and is heard after a RESTART.

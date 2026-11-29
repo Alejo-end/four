@@ -6258,3 +6258,56 @@ four, hundred and seventh change: **COPY A TRACK (Lua, test tools, documents)**.
   locked, and the two arcs on TRACKS. The render suite has a shot `TRACKS_COPY`; the
   other shots are byte for byte as before. `ctx.tick_keys` is handed out for the harness.
 - Not on the norns. Not heard.
+
+four, hundred and eighth change: **THREE GRAIN RANDOMS (engine, plugin, Lua, test tools,
+documents)**. 2026-11-29. Section 7 of doc/s4-build-plan.md (the plan's 96th change).
+`count: 211`.
+- Three engine controls for GRAIN and LIVE, with twins on tracks 2 to 4: `grain_rev`
+  (`grain reverse`, the chance a grain plays backwards), `grain_scale` (`pitch scale`:
+  FREE, OCT, 5TH, MIN, MAJ) and `grain_amp` (`grain level rand`). They are three keys of
+  `playParams`: 3 commands for track 1 and 9 for tracks 2 to 4, so the count is 211. Not
+  in `glideKeys`: a grain reads them at its trigger. `grain_scale` and its twins are
+  switches of a scene and stay out of MOTION; `grain_rev` and `grain_amp` are timbre, are
+  appended to the end of MOTION_IDS (all four tracks) and to the modulators' targets. The
+  pad voices do not have them. No encoder (CHOICE 9).
+- The laws (`grainRandoms` in the engine, shared by `\four_grain` and `\four_live`):
+  SCALE snaps the detune to a row of `grainScale`, a buffer of five rows of nine filled
+  before the `s.sync`, so the pitch spread is the reach (12 st is four steps each way).
+  FREE takes the detune itself (a `Select`), so a drone started without the buffer, as
+  the offline probes start them, keeps the old pitch. REVERSE plays a grain from the top
+  of its stretch down. LEVEL is `(1 + u).sqrt` for `u` even in `-grain_amp..grain_amp`:
+  the mean power is 1, so the level law needs no term; it is built only with a FourGrain
+  that reads a gain.
+- LIVE's seam rule with a reversed grain: its top end must start a margin behind the
+  head, and its low end, which it reads last, must stay clear of the head that comes
+  round the ring meanwhile (`bmin`, `bmax`). Without the two terms a reversed grain at the
+  head read -2.4 dB above 2.5 kHz; with them -59.4. A grain that the window-end rule moved
+  plays forwards.
+- The plugin: `FourGrain.ar(..., maxGrains, amp = 1)`. `Grains::process` takes a last
+  `amp` (null is 1, bit for bit); a gain is read at a grain's trigger, held, and kept
+  from 0 to 2 (NaN is 0). `FourGrain_next` reads input 10 only when the unit has more than
+  ten, so a new binary under an old class file never reads past its inputs. The no-memory
+  message names `FourGrainAmp`, and the engine asks `plugHas("FourGrainAmp")`: an older
+  binary logs `four: grain level rand needs a newer FourStretch` and the level random does
+  nothing. ugen/test_core.cpp has a GRAINS section: no gain and a gain of 1 are the same
+  samples, 0.5 is half, 0 is silence, a gain changes only the grain whose trigger read it,
+  3 is held to 2. The repo's `ignore/plugins/` binaries are not rebuilt: they are built on
+  the norns.
+- The script says `four: the engine is older than the 108th change` when the engine has
+  no `grain_rev`.
+- VOICE on GRAIN and LIVE names the randoms that are up as quiet words after the chip:
+  `REV`, the scale, `AMP`, each only where it clears the state word.
+- probe13 (one seeded render a row) and its rows in check_dsp: over a rising chirp the
+  pitch inside a grain rises 123 Hz forwards and falls 123 Hz backwards; OCT over a tone
+  of 437.3 Hz leaves -48.6 dB (plugin) and -47.1 dB (stock) outside 6% bands round its
+  octaves, and all five bands sound; the level moves 0.01 dB with reverse and 0.03 dB with
+  the level random (the stock build: the same samples); LIVE reversed -59.4 and -34.1 dB
+  above 2.5 kHz at the head at pitch 1 and 2, and -43.1 dB off the sweep in a ring of
+  0.5 s. The UGens: `four_grain` 122 with the plugin and 121 without (104 and 107
+  before), `four_live` 150 and 149 (124 and 127), under the plan's estimates. The count
+  211 in check_dsp, test_control, gate.py and session.py.
+- test_control: the randoms reach the engine (the scale as its index less 1), the twins,
+  a copy carries them, the scene and motion lists, the modulators' targets, VOICE's words.
+  The render suite has two shots, `VOICE_LIVE_RAND` and `VOICE_RAND` (grain variant).
+- Not on the norns. Not heard. The cost is not measured (the plan's estimate: 0.2 to 0.5
+  points a GRAIN track).

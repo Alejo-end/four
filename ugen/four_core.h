@@ -921,11 +921,13 @@ struct Grains {
 
     // One block. Each input is one value for each sample. win is the window
     // buffer (winFrames long) or null for the Hann. maxG: the most grains at
-    // once (a trigger beyond it starts nothing, without a word).
+    // once (a trigger beyond it starts nothing, without a word). amp (the
+    // 108th change): each grain's gain, read at its trigger and held, 0 to 2;
+    // null is 1, the same samples bit for bit.
     void process(float* outL, float* outR, int nsmp, const float* trig, const float* dur,
                  const float* rate, const float* pos, const float* panL, const float* panR,
                  const Buf& bl, const Buf& br, const float* win, int winFrames,
-                 int maxG, double sr, double rateScale) {
+                 int maxG, double sr, double rateScale, const float* amp = nullptr) {
         std::memset(outL, 0, nsmp * sizeof(float));
         std::memset(outR, 0, nsmp * sizeof(float));
         if (maxG > MAXG) maxG = MAXG;
@@ -956,6 +958,11 @@ struct Grains {
                 };
                 pan(panL[i], gr.gL1, gr.gL2);
                 pan(panR[i], gr.gR1, gr.gR2);
+                if (amp) {
+                    float a = amp[i];
+                    if (!(a > 0.f)) a = 0.f; else if (a > 2.f) a = 2.f;
+                    gr.gL1 *= a; gr.gL2 *= a; gr.gR1 *= a; gr.gR2 *= a;
+                }
                 const int c = gr.left < nsmp - i ? gr.left : nsmp - i;
                 run(gr, outL + i, outR + i, c, bl, br, win, winFrames);
                 if (gr.left > 0) n++;

@@ -77,6 +77,7 @@ local TIMBRE_IDS = {
   -- grain + clouds (the granular character)
   "size", "density", "pitch", "spread", "pan", "grain_level",
   "grain_jitter", "grain_pitch_spread",
+  "grain_rev", "grain_amp",   -- the grain randoms (the 108th change)
   "clouds_pos", "clouds_tex", "clouds_fb", "clouds_lofi",
   -- stretch shape (mode itself is a SWITCH, below)
   "warp_window", "warp_overlaps", "warp_rand",
@@ -91,7 +92,7 @@ local TIMBRE_IDS = {
   "t2_pos_jitter", "t2_size", "t2_density", "t2_spread", "t2_grain_jitter",
   "t2_grain_pitch_spread", "t2_clouds_pos", "t2_clouds_tex", "t2_clouds_fb",
   "t2_clouds_lofi", "t2_warp_window", "t2_warp_overlaps", "t2_warp_rand",
-  "t2_cutoff", "t2_resonance",
+  "t2_cutoff", "t2_resonance", "t2_grain_rev", "t2_grain_amp",
   -- NB: seq_slice (the PADS edit cursor) is deliberately NOT captured — it's a
   -- UI selector like scene_slot / motion_lane, not sound; a scene shouldn't
   -- move your cursor, and a morph must never lerp it across slices.
@@ -119,13 +120,13 @@ local SPACE_IDS = {
 }
 
 local SWITCH_IDS = {
-  "filt_type", "clouds_mode", "grain_shape",
+  "filt_type", "clouds_mode", "grain_shape", "grain_scale",
   "delay_sync",   -- a scene remembers whether the delay follows the clock
   "win_beats",    -- ...and whether the window's length does
   "freeze", "pv_freeze", "tape_freeze", "pad_input",
   "tape_reverse",   -- tape direction is a LATCHING state under the punch law
   "vis_look",   -- the look the visuals show: a scene can bring its own
-  "t2_filt_type", "t2_clouds_mode", "t2_grain_shape", "t2_pv_freeze",
+  "t2_filt_type", "t2_clouds_mode", "t2_grain_shape", "t2_grain_scale", "t2_pv_freeze",
   -- THE EFFECT (four): which effect each track's slot holds
   "effect", "t2_effect", "t3_effect", "t4_effect",
   "effect2", "t2_effect2", "t3_effect2", "t4_effect2",

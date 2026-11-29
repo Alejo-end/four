@@ -152,6 +152,15 @@ lost. K2 then opens it, after four keeps an UNDO copy of the take. An empty trac
 open (WRITING). The window is the ring: a shorter window is a shorter ring. The density,
 spray and the other grain knobs are in PARAMS.
 
+GRAIN (on the take and on LIVE) has three randoms in PARAMS > voice - grain, and each
+track has its own in its group: `grain reverse` is the chance that a grain plays
+backwards; `pitch scale` (FREE, OCT, 5TH, MIN, MAJ) snaps the pitch spread onto a scale,
+and the spread is then its reach (12 st is four steps each way); `grain level rand` throws
+each grain's level up or down while the cloud keeps its loudness (with the FourStretch
+plugin only). A scene keeps them, a copy carries them, a modulator and a motion lane can
+move the reverse and the level. VOICE names the ones that are up after the voice's box
+(`REV`, the scale, `AMP`). They have no encoder.
+
 In PLAY on track 1, hold K1 for erode and wear. Each pass of the loop then rewrites the
 take a little darker and quieter, and GEN counts the passes. K2 becomes HEAL: it parks the
 decay. Recording is never affected.
@@ -594,7 +603,7 @@ is off, an effect at zero and a reverb at zero do not run.
 1. Every script hangs on LOADING. A second engine class is under `dust/code`. Deploy again
    with `rsync --delete`. The errors are in maiden's SC tab, not in matron.
 2. An engine edit changes nothing. You did not do SYSTEM > RESTART, or the count is not
-   `count: 199`.
+   `count: 211`.
 3. A dry take has reverb on it. Look at the system reverb in PARAMS and at the delay and
    reverb levels. A tap of K1 plus K3 turns all effects off.
 4. The delay or the reverb is silent. No track sends to it, and the page says `NO SEND`.
@@ -639,7 +648,7 @@ Then do SYSTEM > RESTART on the norns, and pick four in SELECT. Three rules:
    script on LOADING.
 2. If the engine file changes, do SYSTEM > RESTART. A Lua change needs only a script
    reload.
-3. After a restart, maiden prints the engine's command count. It must read `count: 199`.
+3. After a restart, maiden prints the engine's command count. It must read `count: 211`.
    A different number means that an old engine still runs.
 
 The documents:

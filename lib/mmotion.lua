@@ -111,6 +111,13 @@ do
   end
   -- the echoes into the reverb (appended, as above)
   MOTION_IDS[#MOTION_IDS + 1] = "dly_rev"
+  -- the grain randoms (the 108th change), appended as above. The scale is a
+  -- discrete left to PARAMS, like the grain's shape.
+  for n = 1, 4 do
+    local pre = n == 1 and "" or ("t" .. n .. "_")
+    MOTION_IDS[#MOTION_IDS + 1] = pre .. "grain_rev"
+    MOTION_IDS[#MOTION_IDS + 1] = pre .. "grain_amp"
+  end
 end
 
 -- the entries of MOTION_IDS that are tombstones: ids of deleted params, kept
@@ -149,6 +156,7 @@ local MOTION_EXCLUDE = {
   "grain_shape", "warp_overlaps", "tape_fade",
   "t2_grain_shape", "t2_warp_overlaps",
   "t3_grain_shape", "t3_warp_overlaps", "t4_grain_shape", "t4_warp_overlaps",
+  "grain_scale", "t2_grain_scale", "t3_grain_scale", "t4_grain_scale",
   -- routing + structure (see the header: pad_input re-points the keyboard,
   -- the voices cap re-caps the allocator)
   "pad_input", "voices",

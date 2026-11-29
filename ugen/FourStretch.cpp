@@ -175,14 +175,16 @@ static void FourDelay_Dtor(FourDelay* unit) {
     if (unit->mem) RTFree(unit->mWorld, unit->mem);
 }
 
-// FourGrain.ar(bufL, bufR, trig, dur, rate, pos, panL, panR, envbuf, maxGrains)
-// See Grains in four_core.h. Every input from trig to panR is read at the
-// sample of its trigger, whatever rate it runs at.
+// FourGrain.ar(bufL, bufR, trig, dur, rate, pos, panL, panR, envbuf, maxGrains, amp)
+// See Grains in four_core.h. Every input from trig to panR, and amp, is read
+// at the sample of its trigger, whatever rate it runs at. amp is the eleventh
+// input (the 108th change): a class file older than it gives ten, and then
+// no gain is read (a new binary never reads past its inputs).
 struct FourGrain : public Unit { four::Grains* core; };
 static void FourGrain_next(FourGrain* unit, int inNumSamples) {
     float* outL = OUT(0); float* outR = OUT(1);
     four::Buf bl = bufOf(unit, IN0(0)), br = bufOf(unit, IN0(1));
-    float tmp[6][64];
+    float tmp[7][64];
     const float* win = nullptr; int winFrames = 0;
     if (IN0(8) >= 0.f) {
         four::Buf w = bufOf(unit, IN0(8));
@@ -201,15 +203,20 @@ static void FourGrain_next(FourGrain* unit, int inNumSamples) {
         const float* in[6];
         for (int k = 0; k < 6; k++)
             in[k] = INRATE(2 + k) == calc_FullRate ? IN(2 + k) + done : headOf(unit, 2 + k, tmp[k], n);
+        const float* amp = nullptr;
+        if (unit->mNumInputs > 10)
+            amp = INRATE(10) == calc_FullRate ? IN(10) + done : headOf(unit, 10, tmp[6], n);
         unit->core->process(outL + done, outR + done, n, in[0], in[1], in[2], in[3], in[4], in[5],
-                            bl, br, win, winFrames, (int)IN0(9), SAMPLERATE, scale);
+                            bl, br, win, winFrames, (int)IN0(9), SAMPLERATE, scale, amp);
     }
 }
 static void FourGrain_Ctor(FourGrain* unit) {
     unit->core = (four::Grains*)RTAlloc(unit->mWorld, sizeof(four::Grains));
     if (!unit->core) {
         SETCALC(ft->fClearUnitOutputs); ClearUnitOutputs(unit, 1);
-        Print("FourGrain: no real-time memory for %lu bytes\n", (unsigned long)(sizeof(four::Grains)));
+        // (FourGrainAmp: the word that tells Engine_Four.plugHas this binary
+        // reads each grain's gain, the 108th change)
+        Print("FourGrainAmp: no real-time memory for %lu bytes\n", (unsigned long)(sizeof(four::Grains)));
         return;
     }
     unit->core->init();

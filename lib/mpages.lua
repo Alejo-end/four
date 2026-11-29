@@ -259,6 +259,7 @@ local SHORT = {
   scan = "SPEED", pitch = "PITCH",
   size = "SIZE", spread = "SPRD", density = "DENS", grain_level = "GRN",
   grain_jitter = "GJIT", grain_pitch_spread = "DTUN",
+  grain_rev = "REV", grain_scale = "SCALE", grain_amp = "GAMP",
   clouds_pos = "POS", clouds_tex = "TEX", clouds_fb = "FB", clouds_lofi = "LOFI",
   warp_window = "WIN", warp_rand = "RAND",
   tape_rate = "RATE", tape_pre = "PRE", loop_start = "STRT", loop_end = "LOOP",
@@ -299,6 +300,7 @@ local SHORT = {
   t2_pos_jitter = "T2 JIT", t2_size = "T2 SIZE", t2_density = "T2 DENS",
   t2_spread = "T2 SPRD", t2_grain_jitter = "T2 GJIT",
   t2_grain_pitch_spread = "T2 DTUN", t2_clouds_pos = "T2 POS",
+  t2_grain_rev = "T2 REV", t2_grain_scale = "T2 SCL", t2_grain_amp = "T2 GAMP",
   t2_clouds_tex = "T2 TEX", t2_clouds_fb = "T2 FB", t2_clouds_lofi = "T2 LOFI",
   t2_clouds_mode = "T2 CMOD", t2_mode = "T2 MODE", t2_warp_window = "T2 WIN",
   t2_warp_rand = "T2 RAND", t2_pv_freeze = "T2 PVFZ", t2_cutoff = "T2 CUT",
@@ -1106,7 +1108,9 @@ end
 -- at Lua's limit of 200 locals.)
 M.VO = { A = {}, X0 = 2, X1 = 125, prev = nil, from = nil, at = -99,
   -- (LIVE is GRAIN on LIVE since the ninety-seventh change: its tag says so)
-  NAME = { "OFF", "GRAIN", "WARP", "PV", "PLAY", "CLOUD", "GRAIN" } }
+  NAME = { "OFF", "GRAIN", "WARP", "PV", "PLAY", "CLOUD", "GRAIN" },
+  -- the grain randoms' words (the 108th change): the scale, by its option
+  SCALE = { false, "OCT", "5TH", "MIN", "MAJ" } }
 for x = 0, 127 do M.VO.A[x] = 0 end
 M.VO.GEN = {}
 for g = 0, 99 do M.VO.GEN[g] = "GEN " .. g end
@@ -1251,6 +1255,16 @@ local function body_VOICE(frame)
   U.title()
   U.t_chip(V.NAME[mode], mode ~= 1 and not silent)
   if mode == 7 then U.t_tag("LIVE", silent and U.LAB or U.HAND) end
+  -- the grain randoms that are up, as quiet words (the 108th change), each
+  -- only where it clears the state word (LIVE's WRITING leaves room for two)
+  if mode == 2 or mode == 7 then
+    local room = 123 - text_w(mode == 7 and (held_pv and "LOCKED" or "WRITING")
+      or (held_pv and "HELD" or ""), 1)
+    local sw = V.SCALE[clamp(floor(tp("grain_scale", 1) + 0.5), 1, 5)]
+    if tp("grain_rev", 0) > 0.001 and U.tx + V.W_REV <= room then U.t_word("REV") end
+    if sw and U.tx + text_w(sw, 1) <= room then U.t_word(sw) end
+    if tp("grain_amp", 0) > 0.001 and U.tx + V.W_AMP <= room then U.t_word("AMP") end
+  end
   if mode == 5 and not on_t2() and pget("erode", 0) > 0 then U.t_word("ERODE") end
   if mode == 7 then
     U.t_state(held_pv and "LOCKED" or "WRITING", held_pv and U.HAND or U.VAL)
@@ -3088,6 +3102,7 @@ function M.init(ctx)
     F.ptext, F.ptext_c, F.ptext_r, F.chip, F.text_w
   for _, f in ipairs(HFLAGS) do f.w = text_w(f.ch, 1) end
   for i, ch in ipairs(RP_CH) do RP_W[i] = text_w(ch, 1) end
+  M.VO.W_REV, M.VO.W_AMP = text_w("REV", 1), text_w("AMP", 1)   -- (the 108th change)
   layout_dots()
   if U then
     for i = 0, 600 do M.TK.SAY[i] = "TAKE " .. U.SECS[i]; M.MO.LOOP[i] = "LOOP " .. U.SECS[i] end

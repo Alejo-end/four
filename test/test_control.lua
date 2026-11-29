@@ -1611,7 +1611,14 @@ do
   end
   for id in sc:gmatch("addCommand%(\\([%w_]+)") do add(id) end
   four_cmds(sc, add)
-  ok(n == 199, "the engine command count is 199, the expected fingerprint (got " .. n .. ")")
+  ok(n == 211, "the engine command count is 211, the expected fingerprint (got " .. n .. ")")
+  -- (the 108th change: the three grain randoms and their nine twins)
+  for _, k in ipairs({ "grain_rev", "grain_scale", "grain_amp" }) do
+    for _, pre in ipairs({ "", "t2_", "t3_", "t4_" }) do
+      ok(params.lookup[pre .. k] ~= nil and (pre == "" and cmds[k] or sc:find("playParams", 1, true)),
+        pre .. k .. " is a param, and a command of the engine")
+    end
+  end
 
   -- (b) the buffer length lives in two languages; positions drift with no
   -- error anywhere if only one side changes
@@ -5825,6 +5832,71 @@ do
   params:set("mode", 5); params:set("t3_mode", 1)
   params:set("t3_pos_start", 0); params:set("t3_pos_end", 1)
   engine.t3_mode = saved_mode
+end
+
+
+-- ============================================================================
+-- THE THREE GRAIN RANDOMS (the 108th change)
+-- ============================================================================
+do
+  local got = {}
+  local saved = {}
+  local ids = { "grain_rev", "grain_scale", "grain_amp", "t3_grain_rev", "t3_grain_scale", "t3_grain_amp" }
+  for _, id in ipairs(ids) do
+    saved[id] = engine[id]
+    engine[id] = function(v) got[id] = v end
+  end
+  params:set("grain_rev", 0.4); params:set("grain_scale", 3); params:set("grain_amp", 0.7)
+  params:set("t3_grain_rev", 0.2); params:set("t3_grain_scale", 5); params:set("t3_grain_amp", 0.1)
+  ok(math.abs(got.grain_rev - 0.4) < 1e-9 and got.grain_scale == 2 and math.abs(got.grain_amp - 0.7) < 1e-9,
+    "the randoms reach the engine; the scale as its index less 1 (" .. tostring(got.grain_scale) .. ")")
+  ok(got.t3_grain_scale == 4 and math.abs(got.t3_grain_rev - 0.2) < 1e-9 and math.abs(got.t3_grain_amp - 0.1) < 1e-9,
+    "...and track 3's twins reach theirs")
+  ok(params:string("grain_scale") == "5TH" and params:string("t3_grain_scale") == "MAJ", "the scales are named")
+  -- a copy carries all three
+  params:set("copy_from", 1); params:set("track_sel", 2)
+  T.pulse("copy_track")
+  ok(math.abs(params:get("t2_grain_rev") - 0.4) < 1e-9 and params:get("t2_grain_scale") == 3
+    and math.abs(params:get("t2_grain_amp") - 0.7) < 1e-9, "a copy carries all three")
+  T.pulse("scene_safe_restore")
+  ok(params:get("t2_grain_scale") == 1, "...and the way back takes them back")
+  -- a scene keeps them; a motion lane can record two; the scale is a switch
+  local sc = CTX.scene
+  local inrec = {}
+  for _, id in ipairs(sc.SCENE_RECALL_IDS) do inrec[id] = true end
+  local mo = {}
+  for _, id in ipairs(CTX.motion.MOTION_IDS) do mo[id] = true end
+  local all = true
+  for _, pre in ipairs({ "", "t2_", "t3_", "t4_" }) do
+    for _, k in ipairs({ "grain_rev", "grain_scale", "grain_amp" }) do
+      if not inrec[pre .. k] then all = false; print("  not in a scene: " .. pre .. k) end
+    end
+    if not (mo[pre .. "grain_rev"] and mo[pre .. "grain_amp"]) or mo[pre .. "grain_scale"] then all = false end
+  end
+  ok(all, "a scene keeps the three on every track; a lane records reverse and level, not the scale")
+  local L = CTX.lfo
+  ok(L.TARGETS[#L.TARGETS - 1] == "grain_rev" and L.TARGETS[#L.TARGETS] == "grain_amp",
+    "a modulator can move reverse and level (appended to its targets)")
+  -- VOICE in GRAIN names the randoms that are up
+  params:set("track_sel", 1); params:set("mode", 2)
+  T.goto_page("VOICE")
+  local words = {}
+  local real = CTX.ui.t_word
+  CTX.ui.t_word = function(w, l) words[#words + 1] = w; return real(w, l) end
+  redraw()
+  CTX.ui.t_word = real
+  local wl = table.concat(words, " ")
+  ok(wl:find("REV", 1, true) and wl:find("5TH", 1, true) and wl:find("AMP", 1, true),
+    "VOICE in GRAIN names REV, the scale and AMP (" .. wl .. ")")
+  for _, id in ipairs(ids) do params:set(id, id:find("scale") and 1 or 0) end
+  words = {}
+  CTX.ui.t_word = function(w, l) words[#words + 1] = w; return real(w, l) end
+  redraw()
+  CTX.ui.t_word = real
+  ok(#words == 0, "...and none at rest (" .. table.concat(words, " ") .. ")")
+  params:set("mode", 5)
+  for _, id in ipairs(ids) do engine[id] = saved[id] end
+  T.goto_page("TAKE")
 end
 
 T.report("control harness OK")

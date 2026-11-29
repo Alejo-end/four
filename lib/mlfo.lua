@@ -59,6 +59,8 @@ local TARGETS = {
   "effect_amt", "effect_rate",
   -- the second effect slot (appended)
   "effect2_amt", "effect2_rate",
+  -- the grain randoms (appended, the 108th change)
+  "grain_rev", "grain_amp",
 }
 -- the knobs all four tracks share: the same id whatever the track
 local SHARED = {

@@ -20,12 +20,14 @@ are `/four/...` (lib/mosc.lua and visuals/bridge.js must agree), and the log lin
 with `four:`. The one-track mangler is retired as the git tag `mangler-1`. The GitHub
 repository is `Alejo-end/four` since 2026-11-13, and the old address redirects.
 
-**The fingerprint.** After a RESTART, maiden must read **`count: 199`**. That is
-mangler's 66 and nine for track 1: crush, the two FX sends, and six effect commands for
-the two slots. Then `dly_rev`, 36 for each of tracks 2 to 4, 12 sends, `rec_track`,
-`buf_track` and `head_sync` (the sixty-seventh change).
-Older text in this repository says 63, 65, 66, 173, 185, 197 or 198: each was true in its
-day. The device runs 199 since 2026-11-21.
+**The fingerprint.** After a RESTART, maiden must read **`count: 211`** (since the
+108th change; the device still runs 199). That is mangler's 66 and nine for track 1:
+crush, the two FX sends, and six effect commands for the two slots. Then `dly_rev`, 36
+for each of tracks 2 to 4, 12 sends, `rec_track`, `buf_track` and `head_sync` (the
+sixty-seventh change): 199. Then the three grain randoms (`grain_rev`, `grain_scale`,
+`grain_amp`) for track 1 and for each of tracks 2 to 4 (the 108th change): 211.
+Older text in this repository says 63, 65, 66, 173, 185, 197, 198 or 199: each was true in
+its day. The device runs 199 since 2026-11-21; 211 is not on it yet.
 
 **The instrument.**
 - Four tracks, each with its own material (four 60 s buffers). K1+E1 opens THE MIX POP
@@ -238,6 +240,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 105th: FOLLOW: an ENV modulator follows IN or a track's meter, with its own rise and fall (`lfo<i>_src`, `_rise`, `_fall`) (Lua, test tools) | no | no |
 | 106th: scenes that chain (`scene_rule` STAY NEXT RANDOM SAME, `scene_chance`, `scene_hold`) and Program Change 0 to 7 (`scene_pc`), `NEXT 3` on SCENE (Lua, test tools) | no | no |
 | 107th: copy a track: K1+K3 twice on TRACKS (the cell reads C), `copy_from` and `copy_track`, the `<` cell undoes it (Lua, test tools) | no | no |
+| 108th: three grain randoms for GRAIN and LIVE: reverse, a pitch scale, a level random (FourGrain's eleventh input), `count: 211` (engine, plugin, Lua, test tools) | no: the repo's armv7l binary is still the old one, to be built on the norns | no |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody
@@ -331,10 +334,10 @@ against RAIL and at every page on the OLED, and show the user REVERB's wide room
 **Engine deploy ritual (every time the .sc changes, no exceptions):**
 1. replace the file, and check it on disk with a REPL grep
 2. SYSTEM > RESTART (sclang only recompiles at startup; a script reload is NOT enough)
-3. load the script and check `Engine.register_commands; count: 199` in maiden. A wrong
+3. load the script and check `Engine.register_commands; count: 211` in maiden. A wrong
    count means an old engine is still live. An arity change on an existing command does
    NOT move the count. test/test_control.lua parses the command set and fails if the
-   source no longer adds up to 199. `rec_track` took a second argument in the
+   source no longer adds up to 211. `rec_track` took a second argument in the
    forty-ninth change and a third (the take's source) in the fifty-ninth: the script
    reads `engine.commands.rec_track.fmt` (`iii`) and says so when the engine is older.
    Its second argument 2 (an aligned overdub, the sixty-seventh change) is sent only to
@@ -766,7 +769,7 @@ lua test/amalgamate.lua
 lua test/controls.lua
 
 # the DSP, offline on the Mac, after ANY engine or ugen change: compiles the real
-# engine (count 199), renders the review probes, one verdict. About 30 s. KNOWN rows
+# engine (count 211), renders the review probes, one verdict. About 30 s. KNOWN rows
 # are open faults that fail only when they get worse. FOUR_PLUGIN_DIR (a folder with
 # FourStretch.scx from ugen/build_mac.sh) adds the plugin build.
 # The work folder must be OUTSIDE the repo: it holds a stand-in CroneEngine .sc file,

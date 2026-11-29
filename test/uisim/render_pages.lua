@@ -211,7 +211,15 @@ elseif GRAINX then
   run_ticks(60)
   redraw()
   export(pfx("VOICE", "_LIVE_OPEN"))
+  -- the grain randoms (the 108th change): their words in the title row,
+  -- on LIVE (the widest row: GRAIN, LIVE, WRITING) and on GRAIN
+  params:set("grain_rev", 0.5); params:set("grain_scale", 4); params:set("grain_amp", 0.5)
+  redraw()
+  export(pfx("VOICE", "_LIVE_RAND"))
   params:set("mode", 2)
+  redraw()
+  export(pfx("VOICE", "_RAND"))
+  params:set("grain_rev", 0); params:set("grain_scale", 1); params:set("grain_amp", 0)
 elseif TRACK2 then
   -- four: the pages on track 2. Track 1 stays in PLAY, so any grain or
   -- spectral texture on VOICE 2 is track 2's own. The head reads play_phase2.
