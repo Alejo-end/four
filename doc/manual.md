@@ -150,8 +150,10 @@ decay. Recording is never affected.
 | ![TRACKS](ui/tracks.png) | ![TRACKS, the sends](ui/tracks-sends.png) |
 | E2 picks the track and E3 sets its level. | Hold K1: E2 picks where the track sends, E3 how much. |
 
-E3 moves the level in steps of 0.5 dB, from silence to +3.5 dB. The bar is in dB too, and
-the two dots on it are 0 dB. The bright bar is how loud the track is now, after its level,
+Each row is one track: its number (white for the focus), its voice, its window on the
+take with the head, a small wave when a modulator moves it, its pan as a pip on a short
+rail, and its level. E3 moves the level in steps of 0.5 dB, from silence to +3.5 dB. The
+bar is in dB too, and the two dots on it are 0 dB. The bright bar is how loud the track is now, after its level,
 and the tick is where the knob stands. Compare the four bright bars to set a balance.
 
 K2 is MUTE on a tap. The loop runs on under the mute, and the level stays as it was. Hold
@@ -161,13 +163,16 @@ number in the header is dim. A scene and the motion loop leave the mutes alone. 
 keeps them. A new pass of REC on a muted track takes its mute off. Each mute is a param
 (PARAMS > tracks), so a MIDI button reaches it.
 
-Hold K3 to turn a track OFF: this is how you save CPU. K2 on a track that is off turns it on.
+K3 picks the next voice. Hold K3 to turn a track OFF: this is how you save CPU. K2 on a
+track that is off turns it on.
 
-The sends grid has a column for each track, D for the delay and R for the reverb. Every
+With K1 held the same rows show the sends: a column for each track, D for the delay and R
+for the reverb, with the column names under the rows. The white frame is the cell that
+E2 picks, and the footer reads its amount (`AMT.40%`). Every
 send starts at zero. The echoes and the tail are added to the dry sound, which never ducks.
 A send into the delay or the reverb while that effect's WET is 0 makes no sound, so its
-cell is drawn hollow. When you open one, the top row says `DELAY WET IS 0` or
-`REVERB WET IS 0` for a second.
+cell is drawn hollow. When you open one, the row under the header says `DELAY WET IS 0`
+or `REVERB WET IS 0` for a second.
 
 ### FILTER and EFFECT
 
@@ -202,7 +207,7 @@ is `FourBBD`, a model of a bucket brigade chip: a long time is dark.
 | | |
 |---|---|
 | ![MIX](ui/mix.png) | ![TAPE](ui/tape.png) |
-| MASTER: E2 fades between the engine and the tape. | TAPE: a loop deck with its own speed and direction. |
+| MASTER: IN, the engine, the tape and OUT, one to a row. E2 moves the handle between the engine's and the tape's bars. | TAPE: a loop deck with its own speed and direction. |
 
 ### Where the input goes
 

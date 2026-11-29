@@ -5870,3 +5870,29 @@ second step of doc/ui-design.md: what every page shares.
 - test_screen has a section H: MASTER, the say's band, its last frame and its page, the
   value pop's three frames, the page pop's dots and its leave, the bars in the cells.
 - Not on the norns. Nothing to hear.
+
+four, ninety-third change: **TRACKS and MASTER on the row law (Lua, test tools,
+documents)**. 2026-11-29. The third step of doc/ui-design.md (3.3, 3.6).
+- TRACKS: four rows at y 12, 22, 32 and 42. The cell is white for the focus, on a hair
+  band. Then the voice, the window on the take with the head (31 px), the mark of a
+  modulator, the pan (a pip on a 7 px rail, at LAB in the middle) and the level bar (36
+  px: travel, meter, knob, 0 dB). The pan had no place on any page before.
+- TRACKS with K1 held keeps the four rows. The strip, pan and bar become six cells: 1 2 3
+  4, a hairline, D R. The column heads sit on the floor, the cursor's at HAND, and the
+  cursor is a white frame. A send into an effect whose WET is 0 is hollow, and opening one
+  says so in THE SAY. The words on the right are gone: the footer reads the amount at rest
+  (`AMT.40%`), and its turn has no value pop, so nothing covers the heads.
+- K3's word on TRACKS is VOICE (it was MODE). Its hold is still OFF.
+- MASTER (the page MIX): four rows. IN with MON and DRY as words and a stereo meter. ENG
+  and TAPE with what each holds at its real gain, a head, and a gain bar each, and the
+  crossfade handle between the two bars. OUT with a stereo meter and the level bar. The
+  meters' peak pips fall slowly, as before. K1 held: MON and DRY as two wide rows with a
+  bar each, `BOTH UP: HEARD TWICE` and `NO FILTER OR FX ON EITHER`.
+- The rows are `Mpages.TR.head` and `Mpages.TR.tail`, for the mix pop of the next change.
+  The old grid's locals are fields of `Mpages.TR` now, which freed seven locals.
+- test_screen: C11 is rewritten for the rows and the say (the say covers row 1 while it
+  lives), and a new section T: the focus band, the pan's pip, the level's tick, MUTE in
+  the bar's place, MASTER's handle and bars, K1's two rows. test_control reads K1 held on
+  MASTER off the new rows. doc/ui is rendered again.
+- Not on the norns. Nothing to hear. The design asks to look at HAIR against RAIL on the
+  OLED after this step.

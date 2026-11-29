@@ -848,7 +848,7 @@ for n = 1, NTRACKS do
   }
   -- MODE's tap cycles the voices and skips OFF; held, it turns the track
   -- OFF (K2 mutes a track that is on: the head runs on, and no CPU is saved)
-  T_MODE[n] = { label = "MODE", tap = function()
+  T_MODE[n] = { label = "VOICE", tap = function()
     if pget(mid, 1) == 1 then fit_new_track(n) end
     cycle_mode(mid)
   end, hold = function() T_ON[n].poff() end, hold_label = "OFF" }

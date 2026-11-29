@@ -718,43 +718,83 @@ end
 
 -- ============================================================================
 -- C11 · TRACKS with K1: a send into an effect whose WET is 0 is hollow, and
--- opening one says so for a second
+-- opening one says so in THE SAY. The sends keep the four rows.
 -- ============================================================================
 do
-  local Mf = CTX.font
-  local function mask(x, y, w)
-    local t = {}
-    for yy = y, y + 4 do
-      for xx = x, x + w - 1 do t[#t + 1] = px(xx, yy) > 0 and "1" or "0" end
-    end
-    return table.concat(t)
-  end
-  local function reads(str, x, y)
-    local w = Mf.text_w(str, 1)
-    local drawn = mask(x, y, w)
-    screen.clear()
-    Mf.ptext(str, x, y, 1, 15)
-    local want = mask(x, y, w)
-    redraw()
-    return drawn == want
-  end
-  T.goto_page("TRACKS")
+  local U = CTX.ui
+  T.goto_page("TRACKS"); CTX.page_flash = nil
   params:set("track_sel", 1); params:set("route_sel", 5)      -- T1 > R
   local rm = params:get("rev_mix")
   params:set("rev_mix", 0); params:set("fx_rev", 0)
   key(1, 1); _h.run_ticks(2)
   params:set("fx_rev", 0.5); _h.run_ticks(1); redraw()
-  local msg = "REVERB WET IS 0"
-  ok(reads(msg, math.floor(64 - Mf.text_w(msg, 1) / 2 + 0.5), 12),
-    "opening a send into the reverb at WET 0 says REVERB WET IS 0")
-  local x, y = 20 + 5 * 14, 19                  -- the T1 > R cell
-  ok(px(x + 1, y + 1) > 0 and px(x + 3, y + 2) == 0 and px(x + 3, y + 3) == 0,
-    "...and its cell is hollow")
-  _h.run_ticks(16); redraw()
-  ok(reads("TO", 6, 12), "after a second the column names come back")
+  ok(CTX.say_text == "REVERB WET IS 0" and U.saying() and px(0, 10) == U.RAIL,
+    "opening a send into the reverb at WET 0 says REVERB WET IS 0 in the say")
+  ok(px(20, U.ROW_Y[1] + 2) == U.RAIL, "...the say covers the first row while it lives")
+  _h.run_ticks(U.SAY_FRAMES + 1); redraw()
+  ok(not U.saying(), "after a second the say is gone")
+  local x, y = Mp.TR.cx(6), U.ROW_Y[1]                 -- the T1 > R cell, on row 1
+  ok(px(x, y) == U.LAB and px(x + 2, y + 2) == 0 and px(x + 1, y + 3) == 0,
+    "...and the cell on the track's row is hollow")
+  ok(px(x - 2, y - 2) == 15 and px(x + 11, y + 6) == 15, "...framed white: the cursor")
+  ok(px(Mp.TR.cx(1) + 4, y + 2) == U.RAIL and px(Mp.TR.cx(1), y) <= U.HAIR,
+    "the track's own column is a dash, not a cell")
+  local head = false
+  for xx = x, x + 10 do for yy = 50, 54 do if px(xx, yy) == 15 then head = true end end end
+  ok(head, "the cursor's column head on the floor is at HAND")
+
   params:set("rev_mix", 0.5); redraw()
-  ok(px(x + 3, y + 2) > 0 and px(x + 3, y + 3) > 0, "with the reverb's WET up the cell is filled")
+  ok(px(x + 2, y + 2) > 0 and px(x + 1, y + 3) > 0, "with the reverb's WET up the cell is filled")
   params:set("fx_rev", 0); params:set("rev_mix", rm)
+  key(1, 0); _h.run_ticks(1)
+end
+
+-- ============================================================================
+-- T · TRACKS and MASTER on THE ROW LAW (the ninety-third change)
+-- ============================================================================
+do
+  local U = CTX.ui
+  T.goto_page("TRACKS"); CTX.page_flash = nil
+  params:set("track_sel", 2); _h.run_ticks(1); CTX.page_flash = nil; redraw()
+  local y2 = U.ROW_Y[2]
+  ok(px(1, y2 - 2) == 15 and px(0, y2 - 2) == U.HAIR and px(127, y2 + 6) == U.HAIR,
+    "the focused row has a hair band and a white cell")
+  ok(px(1, U.ROW_Y[1] - 2) == 0, "...and only that row")
+  -- the pan has a column: a pip on a 7 px rail, at LAB in the middle
+  params:set("t2_pan", 0); redraw()
+  ok(px(83, y2 + 1) == U.LAB and px(80, y2 + 2) == U.HAIR, "a centred pan is a LAB pip on the rail")
+  params:set("t2_pan", 1); redraw()
+  ok(px(83, y2 + 1) ~= U.LAB and px(86, y2 + 1) > 0, "...and a pan to the right moves the pip right")
+  params:set("t2_pan", 0)
+  -- the level bar: its knob tick follows the level
+  local function tick_x(y)
+    for x = 125, 90, -1 do if px(x, y - 1) >= U.LAB and px(x, y) >= U.LAB and px(x, y + 5) >= U.LAB then return x end end
+  end
+  params:set("track_sel", 1); _h.run_ticks(1); CTX.page_flash = nil
+  params:set("grain_level", 1); redraw()
+  local a = tick_x(U.ROW_Y[1])
+  params:set("grain_level", 0.5); redraw()
+  local b = tick_x(U.ROW_Y[1])
+  ok(a and b and b < a, "the level's knob is a tick that moves with the level (" .. tostring(a) .. ", " .. tostring(b) .. ")")
+  params:set("grain_level", 1)
+  params:set("mute_1", 1); redraw()
+  local ink = 0
+  for x = 90, 110 do if px(x, U.ROW_Y[1] + 2) > U.HAIR then ink = ink + 1 end end
+  ok(ink > 3 and px(124, U.ROW_Y[1] + 2) <= U.HAIR, "a muted track says MUTE in the bar's place")
+  params:set("mute_1", 0); redraw()
+  -- MASTER: four rows, the crossfade handle between the two gain bars
+  T.goto_page("MIX"); CTX.page_flash = nil
+  params:set("mix", 0); redraw()
+  local h0 = px(90, 28) == 15 and px(92, 31) == 15
+  params:set("mix", 1); redraw()
+  local h1 = px(123, 28) == 15 and px(90, 28) ~= 15
+  ok(h0 and h1, "MASTER: E2 moves the crossfade handle between the two bars")
+  ok(px(124, 34) == U.VAL and px(124, 24) ~= U.VAL, "...thrown to the tape, the tape's bar is full and the engine's is not")
+  params:set("mix", 0.5); redraw()
+  ok(px(124, 34) == U.VAL and px(124, 24) == U.VAL, "...in the middle both decks are full")
+  key(1, 1); _h.run_ticks(1); redraw()
+  ok(px(54, U.ROW_Y[2] + 2) > 0 and px(54, U.ROW_Y[3] + 2) > 0,
+    "K1 held on MASTER shows MON and DRY as two wide bars")
   key(1, 0); _h.run_ticks(1)
 end
 

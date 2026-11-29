@@ -58,7 +58,8 @@ day. The device runs 199 since 2026-11-21.
   goes out of a MIDI port, comes back on the line input into one take, and is cut on
   its attack. A MIDI keyboard then plays the take as a multisample (`ctx.pad_notes`).
 - TRACKS (the seventy-third and seventy-fourth changes): E3 is the level in steps of
-  0.5 dB, K2 MUTE, held SOLO, K3 held OFF. The bar is each track's meter.
+  0.5 dB, K2 MUTE, held SOLO, K3 VOICE, held OFF. The bar is each track's meter. Since the
+  ninety-third change each row also shows the pan, and K1 held draws the sends on the rows.
 - Twelve pages: TAKE VOICE TRACKS TAPE FILTER EFFECT DELAY REVERB MASTER PADS MOTION SCENE.
   MASTER is the page MIX by its title since the ninety-second change: `PAGES`, the key
   maps and every param id still say MIX.
@@ -212,6 +213,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 90th: LIVE's review fixes: no writer while a voice change waits, the delay after a lock, the head where a short ring wraps, a ring that other writes lock first and UNDO can step over (engine, Lua, test tools; branch `live`) | no | no |
 | 91st: THE KIT, `lib/mui.lua`: the shared objects of the new screen (doc/ui-design.md). No page calls it yet (Lua, test tools) | no | nothing to hear |
 | 92nd: THE CHROME: MASTER, THE SAY in the title row on every page, the page pop with its dots, the value pop's leave, the opening's flight (Lua, test tools) | no | nothing to hear |
+| 93rd: TRACKS and MASTER on the row law: the pan has a column, the sends keep the four rows, MASTER's four rows (Lua, test tools) | no | nothing to hear |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody

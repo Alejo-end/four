@@ -5027,9 +5027,10 @@ do
   key(1, 1); enc(2, 5); _h.run_ticks(1)
   ok(params:get("monitor_level") > mon, "MIX K1+E2 is the norns's MONITOR")
   local lit = 0
-  for x = 2, 60 do if _h.pixel(x, 13) > 0 then lit = lit + 1 end end
+  for x = 2, 28 do if _h.pixel(x, 23) > 1 then lit = lit + 1 end end
+  local bar = _h.pixel(115, 24) > 0 and _h.pixel(115, 34) > 0
   key(1, 0)
-  ok(lit > 10, "...and K1 held shows the input's two ways")
+  ok(lit > 10 and bar, "...and K1 held shows the input's two ways, MON and DRY, each a row with a bar")
   params:set("monitor_level", mon)
 
   CTX.wave_any = false

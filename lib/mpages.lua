@@ -575,7 +575,11 @@ local SELECTOR_IDS = {
   route_sel = true, track_sel = true, ["@route_to"] = true,
   seq_slice = true, motion_lane = true, scene_slot = true, scene_slot_a = true,
   ["@mo_sel"] = true, ["@rec_src"] = true,
+  -- the sends' amount on TRACKS reads in the footer (AMT.40%), so that no
+  -- pop covers the column heads on the floor (the ninety-third change)
+  ["@route_amt"] = true,
 }
+M.NO_POP = { ["@route_amt"] = true }
 
 local FY = 58  -- the footer text row (four quiet words)
 
@@ -680,7 +684,7 @@ local function draw_big_value()
   -- THE VALUE POP: there on the first detent, y 40 to 54. It stays while the
   -- knob turns and leaves in 2 frames: dim, gone.
   local fid = C.flash_id
-  if not fid or C.mix_pop then return end
+  if not fid or C.mix_pop or M.NO_POP[fid] then return end
   if fid ~= C.enc_param(2) and fid ~= C.enc_param(3) then return end
   local left = C.flash_until - C.frame
   if left < 0 then return end
@@ -762,7 +766,7 @@ local FILT_DB0_Y = floor(FILT_TOP
   + FILT_DB_TOP * (FILT_BOT - FILT_TOP) / FILT_DB_RANGE + 0.5)
 
 -- MIX: master/input peak-hold pips (slow decay, static state)
-local vu_peak = { 0, 0 }
+local vu_peak = { 0, 0, 0, 0 }   -- in L, in R, out L, out R
 local vu_last_frame = -1
 
 -- PADS: per-pad "a voice is sounding" flags, refilled each frame
@@ -1233,209 +1237,144 @@ local function body_VOICE(frame)
 end
 
 -- ============================================================================
--- TRACKS (four): the hub. At rest, the four tracks in a list: the focus
--- marked, each track's mode, its window on the take with its head, and its
--- level. With K1 held, the sends as a grid, the S-4's routing: a row is
--- where a sound comes FROM, a column where it goes TO; the diagonal is the
--- track itself. A cell fills with its send level, the focused track's row is
--- the one the encoders reach, and the cursor's cell is framed bright. On the
--- right, the cursor's route in words. A label is bright while its track
--- sounds; everything dims while STOP or the MIX throw silences the engine.
+-- TRACKS (four): the console, on THE ROW LAW (doc/ui-design.md, 2.6 and
+-- 3.3). A row for each track: the cell (white for the focus), the voice, the
+-- window on its take with the head, the mark of a modulator, the pan and the
+-- level bar (travel, meter, knob, 0 dB). With K1 held the same rows show the
+-- sends: six cells, 1 2 3 4, a hairline, D R, the column heads on the floor.
+-- A row is where a sound comes FROM, a column where it goes TO. A word is
+-- bright while its track sounds; everything dims while STOP or the MASTER
+-- throw silences the engine. (Fields of M and M.TR: this file is at Lua's
+-- limit of 200 locals.)
 -- ============================================================================
--- The last two columns are SPACE: how much of the track goes into the
--- shared delay (D) and reverb (R), full by default.
-local RT_X0, RT_Y0, RT_CW, RT_RH = 20, 19, 14, 8
-local RT_CELL = 12
-local RT_ROW = { "T1", "T2", "T3", "T4" }
-local RT_COL = { "1", "2", "3", "4", "D", "R" }
-local RT_TO = { "T1", "T2", "T3", "T4", "DLY", "REV" }
--- the send ids and the percent words, built once (no allocation per frame)
-local RID, PCT = {}, {}
+M.TR = {
+  MODE = { "OFF", "GRAIN", "WARP", "PV", "PLAY", "CLOUD", "LIVE" },
+  PAN = { "pan", "t2_pan", "t3_pan", "t4_pan" },
+  COL = { "1", "2", "3", "4", "D", "R" },
+  SX0 = 44, SCW = 13,   -- the sends' first cell, and the step between cells
+  RID = {},
+}
 for r = 1, 4 do
-  RID[r] = {}
-  for c = 1, 4 do RID[r][c] = "send_" .. r .. "_" .. c end
-  RID[r][5] = r == 1 and "fx_dly" or ("t" .. r .. "_fx_dly")
-  RID[r][6] = r == 1 and "fx_rev" or ("t" .. r .. "_fx_rev")
+  M.TR.RID[r] = {}
+  for c = 1, 4 do M.TR.RID[r][c] = "send_" .. r .. "_" .. c end
+  M.TR.RID[r][5] = r == 1 and "fx_dly" or ("t" .. r .. "_fx_dly")
+  M.TR.RID[r][6] = r == 1 and "fx_rev" or ("t" .. r .. "_fx_rev")
 end
-for v = 0, 100 do PCT[v] = v .. "%" end
+-- the left edge of a sends cell
+function M.TR.cx(c) return M.TR.SX0 + (c - 1) * M.TR.SCW + (c > 4 and 4 or 0) end
 -- A SEND INTO A SILENT EFFECT (C11 of doc/signature-workflow.md): with the
 -- delay's or the reverb's WET at 0 a send into it makes no sound, so its
--- cell is drawn hollow, and opening one says why for a second. (Fields of
--- M: this file is at Lua's limit of 200 locals.)
+-- cell is drawn hollow, and opening one says why in THE SAY.
 M.RT_WET = { [5] = "delay_mix", [6] = "rev_mix" }
 M.RT_MSG = { [5] = "DELAY WET IS 0", [6] = "REVERB WET IS 0" }
-M.rt_prev, M.rt_prev_id, M.rt_msg, M.rt_msg_at = 0, nil, nil, nil
+M.rt_prev, M.rt_prev_id = 0, nil
 local function track_sounds(n)
   if n == 1 then
     return pget("mode", 5) ~= 1 and pget("grain_level", 1) > 0.001 and C.track_gain(1) > 0
   end
   return track_live(n)
 end
-local function route_grid(frame)
-  local audible = (C.mix_gains()) > 0.001
-  local cur = C.route_cur and C.route_cur()
-  -- a send the cursor just opened into an effect whose WET is 0
-  if cur and M.RT_WET[cur.to] then
-    local v = pget(cur.id, 0)
-    if v > 0.001 and M.rt_prev <= 0.001 and M.rt_prev_id == cur.id
-        and pget(M.RT_WET[cur.to], 0) <= 0.001 then
-      M.rt_msg, M.rt_msg_at = cur.to, frame
-    end
-    M.rt_prev, M.rt_prev_id = v, cur.id
-  else
-    M.rt_prev_id = nil
-  end
-  if M.rt_msg_at and frame - M.rt_msg_at < FPS then
-    ptext_c(M.RT_MSG[M.rt_msg], 64, 12, 1, 12)
-  else
-    ptext("TO", 6, 12, 1, 3)       -- columns: where a send goes
-    for c = 1, 6 do
-      ptext_c(RT_COL[c], RT_X0 + (c - 1) * RT_CW + RT_CELL / 2, 12, 1, c > 4 and 7 or 5)
-    end
-  end
-  -- the line between the tracks and the FX
-  screen.level(1)
-  screen.rect(RT_X0 + 4 * RT_CW - 2, RT_Y0 - 1, 1, 4 * RT_RH)
-  screen.fill()
-  for r = 1, 4 do
-    local y = RT_Y0 + (r - 1) * RT_RH
-    ptext(RT_ROW[r], 6, y, 1, (audible and track_sounds(r)) and 13 or 4)
-    if r == cur_track() then ptext(">", 1, y, 1, 15) end
-    for c = 1, 6 do
-      local x = RT_X0 + (c - 1) * RT_CW
-      if r == c then
-        screen.level(2)
-        screen.rect(x + RT_CELL / 2 - 1, y + 2, 2, 1)
-        screen.fill()
-      else
-        local v = clamp(pget(RID[r][c], 0), 0, 1)
-        screen.level(2)
-        screen.rect(x, y, RT_CELL, 6)
-        screen.stroke()
-        if v > 0.001 then
-          local w = max(1, floor(v * (RT_CELL - 2) + 0.5))
-          screen.level(audible and 11 or 4)
-          if M.RT_WET[c] and pget(M.RT_WET[c], 0) <= 0.001 then
-            -- hollow: the effect's WET is 0, so this send makes no sound
-            screen.rect(x + 1, y + 1, w, 1)
-            screen.rect(x + 1, y + 4, w, 1)
-            screen.rect(x + 1, y + 2, 1, 2)
-            screen.rect(x + w, y + 2, 1, 2)
-          else
-            screen.rect(x + 1, y + 1, w, 4)
-          end
-          screen.fill()
-        end
-        if cur and cur.from == r and cur.to == c then
-          screen.level(15)
-          screen.rect(x - 1, y - 1, RT_CELL + 2, 8)
-          screen.stroke()
-        end
-      end
-    end
-  end
-  -- the cursor's route, in words, on the right
-  if cur then
-    ptext_c(RT_ROW[cur.from], 116, 19, 1, 12)
-    ptext_c(">", 116, 27, 1, 6)
-    ptext_c(RT_TO[cur.to], 116, 35, 1, 12)
-    local v = clamp(pget(cur.id, 0), 0, 1)
-    ptext_c(v > 0.001 and PCT[floor(v * 100 + 0.5)] or "OFF", 116, 45, 1, v > 0.001 and 10 or 4)
-  end
-end
-
-local TR_MODE = { "OFF", "GRAIN", "WARP", "PV", "PLAY", "CLOUD", "LIVE" }
-local TR_EMPTY = "EMPTY"
-local TR_Y0, TR_RH = 12, 10
-local TR_SX, TR_SW = 46, 49          -- the window strip
-local TR_LX, TR_LW = 102, 24         -- the level bar
-M.TR_ZERO = 22   -- 0 dB on the level bar, in pixels (of TR_LW, see level_bar)
+M.track_sounds = track_sounds
 -- where a level sits on the bar, 0 to 1, in dB
 function M.level_bar(v)
   local lo, hi = C.LEVEL_FLOOR, C.level_db(C.LEVEL_TOP)
   return clamp((C.level_db(v) - lo) / (hi - lo), 0, 1)
 end
+-- the cell and the voice of a row: the same on TRACKS, its sends and the
+-- mix pop. Returns the row's y and whether its track sounds.
+function M.TR.head(n, focus, audible)
+  local U = C.ui
+  local y = U.ROW_Y[n]
+  local mode = clamp(floor(pget(C.MODE_ID[n], 1) + 0.5), 1, #M.TR.MODE)
+  local sounds = audible and track_sounds(n)
+  U.row_cell(U.TRACK[n], y, n == focus, sounds)
+  ptext(M.TR.MODE[mode], 12, y, 1, mode == 1 and U.RAIL or (sounds and U.VAL or U.LAB))
+  return y, sounds, mode
+end
+-- the mark, the pan and the level bar of a row (or MUTE in the bar's place)
+function M.TR.tail(n, y, focus, sounds, audible, no_pan)
+  local U = C.ui
+  if C.lfo and C.lfo.moves_track(n) then U.mod_mark(73, y, sounds and U.VAL or U.LAB) end
+  if not no_pan then U.pan_pip(80, y, pget(M.TR.PAN[n], 0), sounds) end
+  if C.solo ~= n and pget(C.MUTE_ID[n], 0) == 1 then
+    ptext("MUTE", 90, y, 1, n == focus and U.VAL or U.LAB)
+    return
+  end
+  local W = U.COL.BAR_W
+  local knob = floor(M.level_bar(pget(C.LEVEL_ID[n], 1)) * W + 0.5)
+  local meter = (C.has_meter and audible) and floor(M.level_bar(C.amp_t[n]) * W + 0.5) or nil
+  if not C.has_meter then meter = sounds and knob or nil end
+  U.level_bar(90, y, W, knob, meter, floor(M.level_bar(1) * W + 0.5), sounds)
+end
+local function route_grid(frame)
+  local U = C.ui
+  local audible = (C.mix_gains()) > 0.001
+  local cur = C.route_cur and C.route_cur()
+  local focus = cur_track()
+  -- a send the cursor just opened into an effect whose WET is 0: the say
+  if cur and M.RT_WET[cur.to] then
+    local v = pget(cur.id, 0)
+    if v > 0.001 and M.rt_prev <= 0.001 and M.rt_prev_id == cur.id
+        and pget(M.RT_WET[cur.to], 0) <= 0.001 then
+      U.say(M.RT_MSG[cur.to], false)
+    end
+    M.rt_prev, M.rt_prev_id = v, cur.id
+  else
+    M.rt_prev_id = nil
+  end
+  for r = 1, 4 do
+    local y, sounds = M.TR.head(r, focus, audible)
+    for c = 1, 6 do
+      local x = M.TR.cx(c)
+      if r == c then
+        U.R(x + 4, y + 2, 2, 1, U.RAIL)       -- the track itself
+      else
+        U.R(x, y, 10, 5, U.HAIR)
+        local v = clamp(pget(M.TR.RID[r][c], 0), 0, 1)
+        if v > 0.001 then
+          local w = max(1, floor(v * 10 + 0.5))
+          if M.RT_WET[c] and pget(M.RT_WET[c], 0) <= 0.001 then
+            -- hollow: the effect's WET is 0, so this send makes no sound
+            U.frame(x, y, max(w, 3), 5, U.LAB)
+            U.R(x + 1, y + 1, max(w, 3) - 2, 3, 0)
+          else
+            U.R(x, y, w, 5, (audible and sounds) and U.VAL or U.LAB)
+          end
+        end
+        if cur and cur.from == r and cur.to == c then U.frame(x - 2, y - 2, 14, 9, U.HAND) end
+      end
+    end
+  end
+  -- the column heads sit on the floor, under the grid
+  for c = 1, 6 do
+    ptext_c(M.TR.COL[c], M.TR.cx(c) + 5, 50, 1, (cur and cur.to == c) and U.HAND or U.LAB)
+  end
+  ptext("TO", 12, 50, 1, U.RAIL)
+  U.vl(M.TR.SX0 + 4 * M.TR.SCW, 10, 54, U.HAIR)
+end
+
 local function body_TRACKS(frame)
   if C.alt then route_grid(frame); return end
+  local U = C.ui
   local audible = (C.mix_gains()) > 0.001
   local focus = cur_track()
+  local SX, SW = U.COL.STRIP, U.COL.STRIP_W
   for n = 1, 4 do
-    local y = TR_Y0 + (n - 1) * TR_RH
-    local mode = clamp(floor(pget(C.MODE_ID[n], 1) + 0.5), 1, #TR_MODE)
-    local sounds = audible and track_sounds(n)
-    if n == focus then
-      screen.level(2)
-      screen.rect(0, y - 2, 128, TR_RH - 1)
-      screen.fill()
-      ptext(">", 1, y, 1, 15)
-    end
-    ptext(RT_ROW[n], 7, y, 1, sounds and 15 or 5)
-    ptext(TR_MODE[mode], 20, y, 1, mode == 1 and 3 or (sounds and 12 or 6))
-    -- a modulator moves one of this track's knobs: a small wave between
-    -- the window strip and the level bar
-    if C.lfo and C.lfo.moves_track(n) then
-      screen.level(sounds and 12 or 4)
-      screen.rect(96, y + 2, 1, 1)
-      screen.rect(97, y + 1, 1, 1)
-      screen.rect(98, y + 2, 1, 1)
-      screen.rect(99, y + 3, 1, 1)
-      screen.rect(100, y + 2, 1, 1)
-      screen.fill()
-    end
+    local y, sounds, mode = M.TR.head(n, focus, audible)
     -- the window on the take, and the head while it sounds
-    local lo, hi = track_window_n(n)
-    screen.level(1)
-    screen.rect(TR_SX, y + 2, TR_SW, 1)
-    screen.fill()
     if not C.track_has(n) then
-      ptext(TR_EMPTY, TR_SX + 14, y, 1, 3)   -- no material of its own yet
+      ptext("EMPTY", SX, y, 1, U.RAIL)   -- no material of its own yet
     else
-      screen.level(mode == 1 and 4 or (n == focus and 12 or 8))
-      screen.rect(TR_SX + floor(lo * (TR_SW - 1)), y + 1,
-        max(1, floor((hi - lo) * (TR_SW - 1) + 0.5)), 3)
-      screen.fill()
+      local lo, hi = track_window_n(n)
+      U.R(SX, y + 2, SW, 1, U.RAIL)
+      U.R(SX + floor(lo * (SW - 1)), y + 1, max(1, floor((hi - lo) * (SW - 1) + 0.5)), 3,
+        mode == 1 and U.RAIL or (n == focus and U.VAL or U.LAB))
       if sounds then
         local ph = n == 1 and C.play_phase or (C.play_phases[n] or 0)
-        screen.level(15)
-        screen.rect(TR_SX + floor(clamp(ph, 0, 1) * (TR_SW - 1)), y - 1, 1, 7)
-        screen.fill()
+        U.R(SX + floor(clamp(ph, 0, 1) * (SW - 1)), y - 1, 1, 7, U.HAND)
       end
     end
-    -- the level in dB (silence to the top, 0 dB marked), or the mute
-    if C.solo ~= n and pget(C.MUTE_ID[n], 0) == 1 then
-      ptext("MUTE", TR_LX, y, 1, n == focus and 12 or 7)
-    else
-      local lv = M.level_bar(pget(C.LEVEL_ID[n], 1))
-      screen.level(1)
-      screen.rect(TR_LX, y + 1, TR_LW, 3)
-      screen.fill()
-      local kx = floor(lv * TR_LW + 0.5)
-      if C.has_meter then
-        -- the knob's travel dim, the track's sound over it (after its level),
-        -- and the knob itself a tick. A track that is not heard lies flat
-        screen.level(3)
-        screen.rect(TR_LX, y + 1, kx, 3)
-        screen.fill()
-        local mw = floor(M.level_bar(C.amp_t[n]) * TR_LW + 0.5)
-        if audible and mw > 0 then   -- (a track that is OFF can play a send)
-          screen.level(12)
-          screen.rect(TR_LX, y + 1, mw, 3)
-          screen.fill()
-        end
-        screen.level(sounds and 15 or 5)
-        screen.rect(TR_LX + min(kx, TR_LW - 1), y - 1, 1, 7)
-        screen.fill()
-      else
-        screen.level(sounds and 11 or 4)
-        screen.rect(TR_LX, y + 1, kx, 3)
-        screen.fill()
-      end
-      -- 0 dB: a dot over and under the bar
-      screen.level(7)
-      screen.rect(TR_LX + M.TR_ZERO, y, 1, 1)
-      screen.rect(TR_LX + M.TR_ZERO, y + 4, 1, 1)
-      screen.fill()
-    end
+    M.TR.tail(n, y, focus, sounds, audible)
   end
 end
 
@@ -1897,120 +1836,124 @@ local function body_REVERB(frame)
 end
 
 -- ============================================================================
--- 8 · MIX — the console (in meter → the two decks at their REAL gains →
---     master VU). this console is the engine <> tape crossfade.
+-- 8 · MASTER (the page MIX) — the console on THE ROW LAW: IN with its two
+--     ways out as words and a stereo meter, ENG and TAPE with what each
+--     holds and its REAL gain, the crossfade handle between their two bars,
+--     OUT with a stereo meter and the level bar (doc/ui-design.md, 3.6).
 -- ============================================================================
--- one console meter: frame, the signal bar (sqrt law), and a peak pip that
--- decays slowly. `k` picks its peak slot; the pip decays once per frame.
-local function vu(x, sig, k, newframe)
-  screen.level(1)
-  screen.rect(x - 1.5, 18.5, 8, 31)
-  screen.stroke()
-  if sig > 0.01 then
-    screen.level(11)
-    screen.rect(x, 48 - sig * 28, 5, sig * 28)
-    screen.fill()
+-- a stereo pair at the meter's law (sqrt), with its peak pips that fall
+-- slowly. k is the pair's first slot in vu_peak.
+M.vu_l, M.vu_r = 0, 0
+local function vu_pair(amp, k, newframe)
+  local l, r = sqrt(clamp(amp[1], 0, 1)), sqrt(clamp(amp[2], 0, 1))
+  if newframe then
+    vu_peak[k] = max(l, vu_peak[k] - 0.0045)
+    vu_peak[k + 1] = max(r, vu_peak[k + 1] - 0.0045)
   end
-  if newframe then vu_peak[k] = max(sig, vu_peak[k] - 0.0045) end
-  if vu_peak[k] > 0.02 then
-    screen.level(15)
-    screen.rect(x, 48 - vu_peak[k] * 28 - 1, 5, 1)
-    screen.fill()
-  end
+  M.vu_l, M.vu_r = l, r
 end
 
--- MIX with K1 held (the seventieth change): the input's two ways to the
+-- MASTER with K1 held (the seventieth change): the input's two ways to the
 -- output. The user heard the input pass through and could not tell how
 -- (doc/ux-feedback.md, item 35). MON is the norns's own monitor: it runs with
 -- or without a script. DRY is four's dry/wet: the input as it comes, mixed
 -- with what four plays. Neither has a filter or an effect on it, and with
 -- both up the input is heard twice, 6 ms apart (the limiter's delay).
+M.MI_ROWS = { { "MON", "NORNS" }, { "DRY", "FOUR" } }
 function M.mix_input(frame)
-  ptext("THE INPUT GOES OUT TWO WAYS", 2, 12, 1, 8)
+  local U = C.ui
+  local newframe = C.frame ~= vu_last_frame
+  vu_pair(amp_in, 1, newframe)
+  if newframe then vu_last_frame = C.frame end
+  ptext("IN", 3, 12, 1, U.VAL)
+  U.stereo(90, 12, 36, M.vu_l, M.vu_r, vu_peak[1], vu_peak[2])
   local p = params.lookup["monitor_level"] and params:lookup_param("monitor_level")
   local cs = p and p.controlspec
   local mon = (cs and cs.unmap) and cs:unmap(params:get("monitor_level"))
     or pget("monitor_level", 0)
+  mon = clamp(mon, 0, 1)
   local dry = sqrt(clamp(1 - pget("dry_wet", 0.5), 0, 1))
+  local turn = C.flash_id
   for i = 1, 2 do
-    local y = 20 + (i - 1) * 11
-    local v = i == 1 and clamp(mon, 0, 1) or dry
-    ptext(i == 1 and "MON" or "DRY", 2, y, 1, 12)
-    screen.level(2)
-    screen.rect(20, y, 60, 5)
-    screen.fill()
-    screen.level(v > 0.001 and 12 or 1)
-    screen.rect(20, y, floor(v * 60 + 0.5), 5)
-    screen.fill()
-    ptext_r(i == 1 and "NORNS" or "FOUR", 126, y, 1, 5)
+    local y = U.ROW_Y[i + 1]
+    local v = i == 1 and mon or dry
+    if turn == (i == 1 and "monitor_level" or "dry_wet") and C.frame <= C.flash_until then
+      U.R(0, y - 2, 128, 9, U.HAIR)
+    end
+    ptext(M.MI_ROWS[i][1], 3, y, 1, U.VAL)
+    ptext(M.MI_ROWS[i][2], 24, y, 1, U.LAB)
+    U.R(54, y + 1, 72, 3, U.HAIR)
+    if v > 0.001 then U.R(54, y + 1, floor(v * 72 + 0.5), 3, U.VAL) end
+    U.R(54 + min(71, floor(v * 72 + 0.5)), y - 1, 1, 7, U.HAND)
   end
-  ptext("NO FILTER OR FX ON EITHER", 2, 42, 1, 5)
   if mon > 0.001 and dry > 0.001 then
-    ptext("BOTH UP: HEARD TWICE", 2, 49, 1, 10)
+    ptext("BOTH UP: HEARD TWICE", 3, 42, 1, U.VAL)
   end
+  ptext("NO FILTER OR FX ON EITHER", 3, 49, 1, U.LAB)
 end
 
 local function body_MIX(frame)
   if C.alt then return M.mix_input(frame) end
+  local U = C.ui
+  local SX, BX, BW = U.COL.STRIP, U.COL.BAR, U.COL.BAR_W
   -- each lane's energy is its deck's REAL gain: the ONE law itself
-  -- (C.mix_gains — trim x crossfade plateau x master x STOP), not a mirror
+  -- (C.mix_gains: trim x crossfade plateau x master x STOP), not a mirror
   local mixv = pget("mix", 0.5)
   local eng_g, tape_g = C.mix_gains()
   local eng_on = pget("mode", 5) ~= 1 and eng_g > 0.001 and C.wave_any
   local tape_on = C.twave_any and tape_g > 0.001
-  -- the tape lane shows what the TAPE page shows: the loop, not the 60s
+  local newframe = C.frame ~= vu_last_frame
+  -- IN: its two ways out as words, and its meter
+  vu_pair(amp_in, 1, newframe)
+  local inl = M.vu_l > 0.01 or M.vu_r > 0.01
+  ptext("IN", 3, 12, 1, inl and U.VAL or U.LAB)
+  ptext("MON", SX, 12, 1, pget("monitor_level", 0) > 0.001 and U.VAL or U.RAIL)
+  ptext("DRY", SX + 19, 12, 1, pget("dry_wet", 0.5) < 0.999 and U.VAL or U.RAIL)
+  U.stereo(BX, 12, BW, M.vu_l, M.vu_r, vu_peak[1], vu_peak[2])
+  -- ENG: the real take at the deck's real gain, and its head
+  local y = 22
+  ptext("ENG", 3, y, 1, eng_g > 0.001 and U.VAL or U.RAIL)
+  if eng_on then
+    screen.level(eng_g > 0.5 and U.VAL or U.LAB)
+    wave_lane(wave, SX, SX + 43, y + 2.5, clamp(eng_g, 0, 1) * 3, 0.5, 3)
+    U.R(SX + floor(clamp(C.play_phase, 0, 1) * 43), y - 1, 1, 7, U.HAND)
+  else
+    U.R(SX, y + 2, 44, 1, U.HAIR)
+  end
+  U.R(BX, y + 1, BW, 3, U.HAIR)
+  if eng_g > 0.001 then U.R(BX, y + 1, floor(clamp(eng_g, 0, 1) * BW + 0.5), 3, U.VAL) end
+  -- TAPE: the loop, as the TAPE page shows it, at its real gain. The head
+  -- always runs on it.
+  y = 32
   local ttd = C.tape_deck
   local tvlo, tvspan = deck_view(pget("loop_start", 0), pget("loop_end", 1),
     ttd and ttd.mat_lo, ttd and ttd.mat_hi, C.TAPE_LEN or 60)
-  local newframe = C.frame ~= vu_last_frame
-  -- input meter, left
-  ptext("IN", 3, 12, 1, 5)
-  vu(5, sqrt(clamp(max(amp_in[1], amp_in[2]), 0, 1)), 1, newframe)
-  -- the engine deck lane (the real take, at the deck's real gain)
-  ptext("ENG", 18, 13, 1, 5)
-  if not eng_on then
-    screen.level(1)
-    screen.move(18, 23.5) screen.line(104, 23.5)
-    screen.stroke()
+  ptext("TAPE", 3, y, 1, tape_g > 0.001 and U.VAL or U.RAIL)
+  if tape_on then
+    screen.level(tape_g > 0.5 and U.VAL or U.LAB)
+    wave_lane(twave, SX, SX + 43, y + 2.5, clamp(tape_g, 0, 1) * 3, 0.5, 3, tvlo, tvspan)
   else
-    screen.level(12)
-    wave_lane(wave, 18, 104, 23.5, clamp(eng_g, 0, 1) * 5, 0.5, 5)
-    if pget("mode", 5) ~= 1 then
-      screen.level(15)
-      local phx = 18 + clamp(C.play_phase, 0, 1) * 86
-      screen.move(phx, 19) screen.line(phx, 28)
-      screen.stroke()
-    end
-  end
-  -- the crossfade rail + tick (the tick stays put in STOP: settings held)
-  screen.level(2)
-  screen.move(18, 32.5) screen.line(104, 32.5)
-  screen.stroke()
-  screen.level(15)
-  screen.rect(18 + mixv * 84, 30, 3, 6)
-  screen.fill()
-  -- the tape deck lane (the real loop; the head is ALWAYS running on it)
-  if not tape_on then
-    screen.level(1)
-    screen.move(18, 41.5) screen.line(104, 41.5)
-    screen.stroke()
-  else
-    screen.level(10)
-    wave_lane(twave, 18, 104, 41.5, clamp(tape_g, 0, 1) * 4, 0.5, 4, tvlo, tvspan)
+    U.R(SX, y + 2, 44, 1, U.HAIR)
   end
   if C.twave_any then
-    local hx = view_x(clamp(C.tape_phase, 0, 1), 18, 104, tvlo, tvspan)
-    if hx then
-      screen.level(tape_on and 15 or 4)
-      screen.move(hx + 0.5, 38) screen.line(hx + 0.5, 45)
-      screen.stroke()
-    end
+    local hx = view_x(clamp(C.tape_phase, 0, 1), SX, SX + 43, tvlo, tvspan)
+    if hx then U.R(floor(hx), y - 1, 1, 7, tape_on and U.HAND or U.LAB) end
   end
-  ptext("TAPE", 18, 47, 1, 5)
-  -- master VU, right
-  vu(114, sqrt(clamp(max(amp_out[1], amp_out[2]), 0, 1)), 2, newframe)
+  U.R(BX, y + 1, BW, 3, U.HAIR)
+  if tape_g > 0.001 then U.R(BX, y + 1, floor(clamp(tape_g, 0, 1) * BW + 0.5), 3, U.VAL) end
+  -- the crossfade, between the two bars it feeds (the handle stays put in
+  -- STOP: settings held)
+  U.R(BX, 29, BW, 1, U.RAIL)
+  U.R(BX + floor(clamp(mixv, 0, 1) * (BW - 3) + 0.5), 27, 3, 5, U.HAND)
+  -- OUT: its meter and its level
+  vu_pair(amp_out, 3, newframe)
   if newframe then vu_last_frame = C.frame end
-  ptext("OUT", 112, 12, 1, 5)
+  y = 42
+  ptext("OUT", 3, y, 1, U.VAL)
+  U.stereo(SX, y, 44, M.vu_l, M.vu_r, vu_peak[3], vu_peak[4])
+  local ol = pget("out_level", 1) / 1.5
+  U.level_bar(BX, y, BW, floor(ol * BW + 0.5), floor(max(M.vu_l, M.vu_r) * BW + 0.5),
+    floor(BW / 1.5 + 0.5), true)
 end
 
 -- ============================================================================
