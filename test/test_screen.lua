@@ -1493,4 +1493,21 @@ do
   sc.slots[2] = nil
 end
 
+-- ============================================================================
+-- TAPE's map zooms onto the loop (the 117th change)
+-- ============================================================================
+do
+  local U = CTX.ui
+  T.goto_page("TAPE"); CTX.page_flash = nil
+  local a, b = params:get("loop_start"), params:get("loop_end")
+  params:set("loop_start", 0); params:set("loop_end", 4 / 60)
+  CTX.twave_any = true
+  redraw()
+  ok(U.map_x(4 / 60) - U.map_x(0) > 40, "a 4 s loop spans a good part of TAPE's map ("
+    .. (U.map_x(4 / 60) - U.map_x(0)) .. " px)")
+  params:set("loop_start", a); params:set("loop_end", b)
+  T.goto_page("TAKE"); redraw()
+  ok(U.map_x(1) == 125, "TAKE's map is the whole 60 s again")
+end
+
 T.report("screen harness OK")

@@ -1657,12 +1657,12 @@ function M.TP.src()
   if src < 0.02 then return "DRY", true end
   return M.TP.BLEND[floor(src * 100 + 0.5)], true
 end
--- a reel: the flange (a hairline ring), the pack of tape on it (a disc of
+-- a reel: the flange (a ring at RAIL), the pack of tape on it (a disc of
 -- radius `pack`), three windows cut through the pack that turn with the
 -- reel, and the hub
 function M.TP.reel(cx, pack, ang, l)
   local cy = M.TP.CY
-  screen.level(U.HAIR)
+  screen.level(U.RAIL)        -- (the flange: RAIL since the 117th change; HAIR did not read)
   screen.circle(cx, cy, 11)
   screen.stroke()
   screen.level(U.RAIL)
@@ -1796,7 +1796,14 @@ local function body_TAPE(frame)
   else
     U.needle(hx, heard and U.HAND or U.VAL)
   end
-  U.map(td and td.mat_hi or 1, lo, hi, tph, not heard)
+  -- THE MAP zooms as TAKE's stage does (the 117th change): from the tape's
+  -- start to a quarter past the loop's end (or as far as the material while
+  -- no loop is set), 8 s at least, so a loop of a few seconds is not a stub
+  -- on a 60 s rail
+  local mat = td and td.mat_hi or 1
+  local mspan = (hi - lo >= 0.999) and mat or (hi + (hi - lo) * 0.25)
+  mspan = max(mspan, tph, 8 / len)
+  U.map(mat, lo, hi, tph, not heard, mspan)
   -- a pass that hears nothing says so while it runs (a silent source looks
   -- like a tape that does not record), as long as it is true; what the pass
   -- that just closed did, for two seconds

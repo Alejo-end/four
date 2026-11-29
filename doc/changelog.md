@@ -6512,3 +6512,15 @@ bar styles in the right column, and a K1 layer in prose (`BOTH UP: HEARD TWICE`)
   layer of its own (`M.K1_PAGE`).
 - test_screen and test_control read the fader and the diagram.
 - Not on the norns. Nothing to hear.
+
+## The 117th change: TAPE's map on the loop (2026-11-29)
+
+Lua only. The 110th change's scrolling tape stays.
+- THE MAP zooms as TAKE's stage does: from the tape's start to a quarter past the loop's
+  end (as far as the material while no loop is set), 8 s at least. A loop of 4.8 s was a
+  7 px stub on the 60 s rail; it is now most of the map. `U.map` takes a sixth argument,
+  the view's span (`nil` for the whole buffer, as on TAKE and VOICE).
+- The reels' flanges are at RAIL (HAIR did not read).
+- test_screen: a 4 s loop spans more than 40 px of TAPE's map, and TAKE's map is the
+  whole 60 s again.
+- Not on the norns. Nothing to hear.

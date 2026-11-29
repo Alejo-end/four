@@ -176,9 +176,13 @@ end
 -- The 60 s are a HAIR rail. mat (0..1): the recorded part, at LAB. lo, hi:
 -- the window or loop, 3 px high. head: a HAND tick. All fractions of the
 -- whole, nil for what is not there.
-local function map_x(v) return 2 + floor(max(0, min(1, v)) * 123 + 0.5) end
+-- `span` (0..1, nil for all of it) zooms the map onto the start of the buffer:
+-- TAPE shows as far as its material or its loop reach (the 117th change).
+local vspan = 1
+local function map_x(v) return 2 + floor(max(0, min(1, v / vspan)) * 123 + 0.5) end
 M.map_x = map_x
-function M.map(mat, lo, hi, head, dim)
+function M.map(mat, lo, hi, head, dim, span)
+  vspan = (span and span > 0.0001) and min(span, 1) or 1
   hl(2, 125, 49, HAIR)
   if mat and mat > 0 then R(2, 49, max(1, map_x(mat) - 2), 1, LAB) end
   if lo then R(map_x(lo), 48, max(2, map_x(hi) - map_x(lo)), 3, dim and LAB or VAL) end

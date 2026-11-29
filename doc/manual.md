@@ -303,7 +303,9 @@ as DRY/WET on MASTER lets it through. The box beside PLAY or REC says `WET`. Hol
 turn E3 down to `DRY`, and a pass records the line input alone. If the source is silent
 while the tape records, the row under the header says `NO SOUND - K1+E3 SOURCE` for as
 long as it is true. TAPE draws the loop between two reels: they turn at the tape's speed,
-and the tape winds from the left reel onto the right one as the loop goes round. A tape
+and the tape winds from the left reel onto the right one as the loop goes round. The line
+at the bottom is the tape from its start to a little past the loop's end (8 seconds at
+least), so a short loop is long on it. A tape
 that plays unheard (MASTER thrown to the engine) is dim and says `SEE MASTER`. A new take starts at the start of
 the tape. A take longer than the tape's 60 seconds fills it, and the page says
 `TAPE FULL - 60 S`.
