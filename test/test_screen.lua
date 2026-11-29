@@ -758,4 +758,82 @@ do
   key(1, 0); _h.run_ticks(1)
 end
 
+-- ============================================================================
+-- K · THE KIT (lib/mui.lua, the ninety-first change): the shared objects
+-- ============================================================================
+do
+  local U = CTX.ui
+  local Mf = CTX.font
+  ok(U ~= nil and U.HAND == 15 and U.VAL == 10 and U.LAB == 5 and U.HAIR == 1,
+    "the kit is handed to the pages as ctx.ui, with its greys")
+  ok(U.RAIL == 3, "RAIL is 3: it must separate from HAIR in a dark room")
+  -- a chip is a white box with black text, a tag a frame with text in it
+  screen.clear()
+  local w = U.chip("PLAY", 2, 11)
+  ok(w == Mf.text_w("PLAY", 1) + 5, "a chip is as wide as its word and 5")
+  ok(px(2, 11) == 15 and px(2 + w - 1, 19) == 15 and px(2 + w, 15) == 0,
+    "a chip is a white box, 9 px high")
+  ok(px(5, 13) == 0, "...with its text cut out in black")
+  screen.clear()
+  w = U.tag("IN", 2, 11, U.VAL)
+  ok(px(2, 11) == U.VAL and px(2 + w - 1, 19) == U.VAL and px(3, 12) == 0,
+    "a tag is a 1 px frame, hollow")
+  -- the title row runs left to right and the state word ends at x 126
+  screen.clear()
+  U.title(); U.t_chip("REC", true); U.t_tag("IN"); U.t_word("DUB"); U.t_state("6.2S")
+  ok(px(2, 11) == 15, "the title row's chip starts at x 2")
+  ok(px(126, 13) > 0 or px(125, 13) > 0 or px(126, 17) > 0 or px(125, 17) > 0,
+    "the state word is right-aligned at x 126")
+  screen.clear()
+  U.title(); U.t_chip("OFF", false)
+  local white = false
+  for y = 10, 20 do for x = 0, 40 do if px(x, y) == 15 then white = true end end end
+  ok(not white, "a chip whose state does not sound is a dim tag: nothing white")
+  -- the string tables cover their whole range (a nil is a black screen)
+  local full = true
+  for i = 0, 600 do if type(U.SECS[i]) ~= "string" then full = false end end
+  ok(full and U.secs(60) == "60.0S" and U.secs(5.24) == "5.2S" and U.secs(99) == "60.0S",
+    "the seconds table covers 0.0S to 60.0S and clamps")
+  ok(U.pct(0.4) == "40%" and U.pct(2) == "100%" and U.pct(-1) == "0%", "the percent table clamps")
+  ok(U.ms(0.3) == "300MS" and U.ms(9) == "2000MS", "the milliseconds table covers 2000MS")
+  ok(U.db(1) == "0.0DB" and U.db(0.5) == "-6.0DB" and U.db(0) == "-INF" and U.db(1.5) == "+3.5DB",
+    "the dB table goes in half steps, and silence is -INF")
+  ok(U.pan(0) == "PAN C" and U.pan(0.6) == "PAN R60" and U.pan(-0.6) == "PAN L60",
+    "the pan reads in words a player knows")
+  for _, str in ipairs({ U.SECS[600], U.DB[-80], U.MS[2000], U.PAN[-100] }) do
+    ok(Mf.text_w(str, 2) + 11 <= 124, "the widest strings fit the value pop (" .. str .. ")")
+  end
+  -- the map: the rail, the material, the window, the head
+  screen.clear()
+  U.map(0.5, 0.1, 0.3, 0.2)
+  ok(px(124, 49) == U.HAIR and px(50, 49) == U.LAB, "the map: the 60 s are a hair rail, the material is at LAB")
+  ok(px(U.map_x(0.15), 48) == U.VAL and px(U.map_x(0.15), 50) == U.VAL, "...the window is 3 px high")
+  ok(px(U.map_x(0.2), 47) == U.HAND and px(U.map_x(0.2), 51) == U.HAND, "...and the head is a tick")
+  -- the two heads
+  screen.clear()
+  U.needle(40); U.flag(60, true); U.flag(80, false)
+  ok(px(40, 23) == 15 and px(40, 43) == 15 and px(40, 22) == 0, "the needle is a line from y 23 to 43")
+  ok(px(60, 23) == 15 and px(58, 21) == 15 and px(60, 44) == 15, "a flag that writes is solid on its line")
+  ok(px(80, 23) == 0 and px(78, 21) == U.VAL and px(80, 30) == 0, "a flag that waits is hollow, with no line")
+  -- the level bar: travel, meter, knob, the two dots at 0 dB
+  screen.clear()
+  U.level_bar(90, 22, 36, 20, 10, 30, true)
+  ok(px(92, 24) == U.VAL and px(105, 24) == U.RAIL and px(124, 24) == U.HAIR,
+    "the level bar: meter over travel over the empty bar")
+  ok(px(110, 21) == U.HAND and px(110, 27) == U.HAND, "...the knob is a tick 7 px high")
+  ok(px(120, 21) == U.LAB and px(120, 27) == U.LAB, "...and two dots mark 0 dB")
+  -- the ease tables end at 1
+  ok(U.ease(3, 3) == 1 and U.ease(4, 9) == 1 and U.ease(3, 0) == 0 and U.ease(3, 1) == 0.5,
+    "a landing is a table: 3 frames stand at 0.5, 0.85 and 1")
+  -- the picker: the choice at 2x, its neighbours, what it brings with no encoder names
+  screen.clear()
+  U.picker({ "OFF", "PLAY", "GRAIN", "WARP" }, 3, "A CLOUD OF", "SMALL BITS", "SIZE", "DENSITY",
+    "SRC", { "TAKE", "LIVE" }, 2)
+  local ink2x = false
+  for y = 27, 36 do for x = 6, 50 do if px(x, y) == 15 then ink2x = true end end end
+  ok(ink2x and px(0, 30) == 15, "the picker shows its choice at 2x beside a white bar")
+  ok(px(64, 30) == U.RAIL, "...and a rail parts the wheel from what the choice is")
+  redraw()
+end
+
 T.report("screen harness OK")

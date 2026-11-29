@@ -255,6 +255,7 @@ local ctx = {
 }
 
 local Mfont = include "lib/mfont"
+local Mui = include "lib/mui"
 local Mtape = include "lib/mtape"
 local Mdeck = include "lib/mdeck"
 local Minput = include "lib/minput"
@@ -271,6 +272,7 @@ local Mplugin = include "lib/mplugin"
 local Msample = include "lib/msample"
 
 ctx.font = Mfont
+ctx.ui = Mui           -- THE KIT (doc/ui-design.md): mpages draws with it as ctx.ui
 ctx.wav = Mwav          -- the wav file layer; mpages paints strips through it
 ctx.grid = Mgrid
 ctx.motion = Mmotion
@@ -468,6 +470,7 @@ local function take_say(msg, detail)
 end
 ctx.take_say = take_say
 
+Mui.init(ctx)
 Minput.init(ctx)
 Mgrid.init(ctx)
 Mmotion.init(ctx)

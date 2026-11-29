@@ -208,6 +208,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 87th: the room keeps no DC at short decays: a floor under the loss filter's pole (plugin, test tools; doc/room-dc-plan.md) | yes, 2026-11-28, `count: 199`, plugin built there: the budget unchanged (56.0%, 48.6%) | no. Changes the sound only under a decay of 0.83 s |
 | 89th: LIVE, a granulator on the line input: a seventh voice that writes the input round its window and reads grains behind the write head, `pv_freeze` locks it (engine, Lua, test tools; branch `live`, doc/s4-plan.md) | no: the norns left the network before the deploy | no |
 | 90th: LIVE's review fixes: no writer while a voice change waits, the delay after a lock, the head where a short ring wraps, a ring that other writes lock first and UNDO can step over (engine, Lua, test tools; branch `live`) | no | no |
+| 91st: THE KIT, `lib/mui.lua`: the shared objects of the new screen (doc/ui-design.md). No page calls it yet (Lua, test tools) | no | nothing to hear |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody

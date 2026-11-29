@@ -5827,3 +5827,24 @@ each has a test.
   footer says FRZ in LIVE. An older engine reads mode 6 as nothing: the deploy ritual
   covers that, the count does not.
 - Not on the norns yet. Not heard.
+
+four, ninety-first change: **THE KIT, the shared objects of the new screen (Lua, test tools)**.
+2026-11-29. The first step of doc/ui-design.md, with the fixes of doc/ui-design-review.md.
+The steps are built in the review's order, so the numbers differ from the design's table:
+the kit (91st), the chrome (92nd), TRACKS and MASTER (93rd), the mix pop (94th), TAKE
+(95th), VOICE and the picker (96th), the fold of LIVE (97th), FILTER and EFFECT (98th),
+DELAY and REVERB (99th), TAPE (100th), PADS (101st), MOTION (102nd), SCENE (103rd).
+- A new module, `lib/mui.lua`. It holds the five greys (HAND 15, VAL 10, LAB 5, RAIL 3,
+  HAIR 1), the chip, the tag, the title row, the say, the map, the needle, the flag, the
+  stereo meter, the level bar, the row law's cell, pan and mark, the chain, the sends row,
+  the picker, the invitation, the two ease tables and the string tables (seconds, percent,
+  milliseconds, dB in half steps, the pan in words).
+- RAIL is 3, not 2 (the review's finding 9): it must separate from HAIR in a dark room.
+- four.lua includes it once and hands it ctx (`Mui.init`). lib/mpages.lua receives it as
+  `ctx.ui` and binds it as `U`. `REC_THEN` and `REC_LAST` became one table to free the
+  local: a chunk-level local also counts under the nested loops further down.
+- No page calls the kit yet. The renders do not change (103 shots).
+- test_screen has a new section K: the chip, the tag, the title row, every string table
+  over its whole range, the map, the two heads, the level bar, the ease tables, the picker.
+- The single-file build inlines 16 modules.
+- Not on the norns. Nothing to hear.

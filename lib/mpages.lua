@@ -14,6 +14,7 @@ local abs, sqrt, min, max = math.abs, math.sqrt, math.min, math.max
 local log, exp, PI = math.log, math.exp, math.pi
 
 local C     -- shared ctx, bound at init
+local U     -- THE KIT (lib/mui.lua), handed in as ctx.ui
 local W     -- lib/mwav (the file reader), handed in through ctx.wav
 local pget, clamp, window_bounds, FPS, PAGES
 local ptext, ptext_c, ptext_r, chip, text_w
@@ -794,8 +795,8 @@ local TK_MID, TK_HALF = 30, 11
 -- the buffer (RSMP, REGN). What K3's SNAP or UNDO just did takes the whole row
 -- for a moment: the action proves it happened.
 local REC_INTO = { "TRACK 1", "TRACK 2", "TRACK 3", "TRACK 4" }
-local REC_THEN = { "THEN 2", "THEN 3", "THEN 4" }
-local REC_LAST = "THEN STOP"
+-- (one table: this chunk is at Lua's limit of 200 locals)
+local REC_THEN = { "THEN 2", "THEN 3", "THEN 4", "THEN STOP" }
 local function take_top_row(frame, rec)
   if C.take_msg and (frame - (C.take_msg_at or -1e9)) < FPS * 1.2 then
     screen.level(0); screen.rect(0, 11, 128, 7); screen.fill()
@@ -830,7 +831,7 @@ local function take_top_row(frame, rec)
       -- a take on the clock: the stop waits for the line
       ptext(C.rec_sync_word() == "BEAT" and "STOP ON BEAT" or "STOP ON BAR", bx, 12, 1, 12)
     elseif pget("rec_end", 1) == 2 then
-      ptext(n < 4 and REC_THEN[n] or REC_LAST, bx, 12, 1, 6)
+      ptext(REC_THEN[n], bx, 12, 1, 6)
     end
     return
   end
@@ -2989,6 +2990,7 @@ end
 
 function M.init(ctx)
   C = ctx
+  U = ctx.ui
   W = ctx.wav
   pget, clamp, window_bounds = ctx.pget, ctx.clamp, ctx.window_bounds
   FPS, PAGES = ctx.FPS, ctx.PAGES
