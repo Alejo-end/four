@@ -1387,9 +1387,11 @@ do
     return n
   end
   params:set("motion_lane", 0); params:set("mod_focus", 1); redraw()
-  ok(cell_ink(24) > 0 and cell_ink(34) > 0 and cell_ink(44) > 0, "three rows on the row law, each with its cell")
-  ok(Mp.MO.cell("cutoff") == "1" and Mp.MO.cell("t3_cutoff") == "3" and Mp.MO.cell("delay_mix") == "-",
-    "a lane's cell is its knob's track, - for a shared knob")
+  local cells = 0
+  for _, y in ipairs({ 24, 34, 44 }) do if cell_ink(y) > 0 then cells = cells + 1 end end
+  ok(cells >= 2, "three rows on the row law, a track's knob with its cell (" .. cells .. ")")
+  ok(Mp.MO.cell("cutoff") == "1" and Mp.MO.cell("t3_cutoff") == "3" and Mp.MO.cell("delay_mix") == "",
+    "a lane's cell is its knob's track, empty for a shared knob (the 118th change: it read -)")
   -- one needle crosses every lane while the loop plays
   params:set("motion_play", 1); _h.run_ticks(3); redraw()
   local needle = false

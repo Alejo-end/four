@@ -260,6 +260,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 115th: EFFECT in two halves: each slot named above its half, the track's recent sound as bars with the type acting on it (added bright, taken away a ghost), an off slot dim (Lua, test tools) | no | nothing to hear |
 | 116th: MASTER finished: one level bar style, the crossfade as one upright fader, 1 px lines for ENG and TAPE, K1 as a diagram of the input's two paths (Lua, test tools) | no | nothing to hear |
 | 117th: TAPE: the map zooms onto the loop, the reels' flanges at RAIL (Lua, test tools) | no | nothing to hear |
+| 118th: eight modulators grouped by track on MOTION, rows in words with a shape glyph, the SHAPE picker on K3 held (TRACK, SOURCE, RISE, FALL), ENV's SOURCE on K1+E2 (Lua, test tools) | no | no |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody

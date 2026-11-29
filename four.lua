@@ -1381,6 +1381,10 @@ local function key_def(n)
   if page == "VOICE" and n == 2 and pget("mode", 5) == 5 then
     return VOICE_HEAL
   end
+  -- MOTION with a modulator selected: K3 tap PLAY, held the SHAPE picker
+  if page == "MOTION" and n == 3 and pget("mod_focus", 1) > 1.5 then
+    return ctx.MOTION_K3
+  end
   local defs = KEYS[page]
   if not defs then return nil end
   return n == 2 and defs.k2 or defs.k3
@@ -1453,15 +1457,51 @@ local GRAIN_ALT = { "pos_jitter", "grain_pitch_spread" }
 -- speed (scan, STRETCH) is in PARAMS and MIDI.
 ctx.LIVE_ALT = { "clouds_fb", "pitch" }
 
--- MOTION with a modulator row selected (mod_focus 2 to 5): E3 its depth,
+-- MOTION with a modulator row selected (mod_focus 2 to 9): E3 its depth,
 -- K1+E2 its period, K1+E3 its target. E2 stays the row selector. Picking a
 -- target puts the modulator on the focused track (K1+E1 picks the track).
 local MOTION_LFO, LFO_TRACK = {}, {}
 for i = 1, Mlfo.N do
   local p = "lfo" .. i .. "_"
-  MOTION_LFO[i] = { "@mo_sel", p .. "period", p .. "depth", p .. "target" }
+  MOTION_LFO[i] = { "@mo_sel", p .. "period", p .. "depth", p .. "target", p .. "shape", p .. "src" }
   LFO_TRACK[p .. "target"] = p .. "track"
 end
+-- THE SHAPE PICKER (the 118th change): K3 held on MOTION with a modulator
+-- selected. The wheel is the shape; its rows are the modulator's TRACK and,
+-- for ENV, what it follows (SOURCE), its RISE and its FALL. A tap of K3 is
+-- still PLAY.
+ctx.LFO_SRC = Mlfo.SRC
+ctx.LFO_ROW_ID = {}
+for i = 1, Mlfo.N do
+  ctx.LFO_ROW_ID[i] = {}
+  for _, w in ipairs({ "src", "rise", "fall", "track" }) do
+    ctx.LFO_ROW_ID[i][w] = "lfo" .. i .. "_" .. w
+  end
+end
+do
+  local R = ctx.PICK_ROW
+  R.SOURCE = { word = "SOURCE", id = "src", names = "LFO_SRC" }
+  R.RISE = { word = "RISE", id = "rise", ms = true }
+  R.FALL = { word = "FALL", id = "fall", ms = true }
+  R.TRACK = { word = "TRACK", id = "track", track = true }
+  ctx.PICK_ROWS.ENV = { R.SOURCE, R.RISE, R.FALL, R.TRACK }
+  ctx.PICK_ROWS.WAVE = { R.TRACK }
+end
+ctx.PICK.SHAPE = { words = Mlfo.SHAPES, vals = { 1, 2, 3, 4, 5, 6, 7 }, enc = "@pick_shape",
+  rows = function(p)
+    return ctx.PICK.SHAPE.vals[p.sel] == 6 and ctx.PICK_ROWS.ENV or ctx.PICK_ROWS.WAVE
+  end,
+  row_id = function(p, row) return ctx.LFO_ROW_ID[p.n][row.id] end,
+  commit = function(p, v)
+    if math.floor(pget(p.id, 1) + 0.5) ~= v then params:set(p.id, v) end
+  end }
+ctx.MOTION_K3 = { label = "PLAY", lit = function() return pget("motion_play", 0) == 1 end,
+  tap = function() ptoggle("motion_play") end,
+  hold = function()
+    local i = math.floor(pget("mod_focus", 1) + 0.5) - 1
+    if MOTION_LFO[i] then ctx.pick_open("SHAPE", MOTION_LFO[i][5], i) end
+  end, hold_at = TAP_FRAMES, hold_label = "SHAPE",
+  release = function() ctx.pick_close(true) end, pick = true }
 
 -- the param id addressed by encoder n (2 or 3), page + alt + mode aware
 local function enc_param(n)
@@ -1483,6 +1523,9 @@ local function enc_param(n)
     local f = math.floor(pget("mod_focus", 1) + 0.5)
     local m = MOTION_LFO[f - 1]
     if m then
+      -- an ENV follows: K1+E2 is its SOURCE where the others have a PERIOD
+      -- (the 118th change)
+      if n == 2 and ctx.alt and pget(m[5], 1) == 6 then return m[6] end
       if n == 2 then return ctx.alt and m[2] or m[1] end
       if n == 3 then return ctx.alt and m[4] or m[3] end
       return nil
@@ -4187,7 +4230,9 @@ local function init_params()
       return ids[v]
     end)
   -- which rows MOTION's encoders address: the lanes, or one modulator
-  params:add_option("mod_focus", "motion focus", { "LANES", "LFO 1", "LFO 2", "LFO 3", "LFO 4" }, 1)
+  -- (append-only: the 118th change added LFO 5 to LFO 8)
+  params:add_option("mod_focus", "motion focus",
+    { "LANES", "LFO 1", "LFO 2", "LFO 3", "LFO 4", "LFO 5", "LFO 6", "LFO 7", "LFO 8" }, 1)
   params:add_control("motion_depth", "motion depth", unit(1.0))
   -- settable loop length (K1+E2 on MOTION). 0 = AUTO (the recorded length);
   -- >0 retimes the loop's playback SPEED without touching the stored gesture.
@@ -4725,14 +4770,15 @@ function enc(n, d)
       else params:delta(real, fine_delta(real, d)) end
     elseif id == "@mo_sel" then
       -- one walk over the rows MOTION draws: no lane (0), the lanes, then
-      -- the four modulators
+      -- the eight modulators, grouped by track (Mlfo.order, the 118th change)
       local n = #ctx.motion.lane_ids
       local f = math.floor(pget("mod_focus", 1) + 0.5)
-      local cur = f > 1 and n + f - 1
+      Mlfo.order()
+      local cur = f > 1 and n + Mlfo.POS[f - 1]
         or clamp(math.floor(pget("motion_lane", 0) + 0.5), 0, n)
       local nxt = clamp(cur + d, 0, n + Mlfo.N)
       if nxt > n then
-        params:set("mod_focus", nxt - n + 1)
+        params:set("mod_focus", Mlfo.ORD[nxt - n] + 1)
       else
         params:set("mod_focus", 1)
         params:set("motion_lane", nxt)

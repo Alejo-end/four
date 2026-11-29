@@ -28,8 +28,9 @@ and reach are in PARAMS (orbit).
 Compound targets: `@win_move` slides the take window. `@trk_level` is the
 focused track's level. `@route_to` and `@route_amt` pick and set one of the
 focused track's sends. `@mo_sel` walks MOTION's rows: the recorded lanes,
-then the four modulators. With a modulator selected the other knobs are
-its own.
+then the eight modulators, grouped by track. With a modulator selected the
+other knobs are its own: on an ENV, K1+E2 is its SOURCE. K3 held there is
+the SHAPE picker (its rows: TRACK, and on ENV SOURCE, RISE, FALL).
 
 Tracks: four engine tracks and one focus. On TRACKS, E2 picks the focused
 track and E3 sets its level in steps of 0.5 dB. K2 mutes it on a tap and
@@ -73,10 +74,14 @@ K3 is still UNDO). On an empty VOICE, and while a pass records, K2 is REC.
 | MIX | MIX `mix` | OUT `out_level` | MONITOR `monitor_level` | DRY/WET `dry_wet` | ENG* | TAPE* | no |
 | PADS | SLICE `seq_slice` | PITCH `pad_pitch` | VOICE `pad_voice` | RELEASE `voice_rel` | PAD, sounds while held | ROUTE* | no |
 | MOTION (lanes) | LANE `@mo_sel` | DEPTH `motion_depth` | LENGTH `motion_len` | PASS `motion_bars` | REC* | PLAY* | yes |
-| MOTION (LFO 1) | LANE `@mo_sel` | DEPTH `lfo1_depth` | PERIOD `lfo1_period` | TARGET `lfo1_target` | REC* | PLAY* | yes |
-| MOTION (LFO 2) | LANE `@mo_sel` | DEPTH `lfo2_depth` | PERIOD `lfo2_period` | TARGET `lfo2_target` | REC* | PLAY* | yes |
-| MOTION (LFO 3) | LANE `@mo_sel` | DEPTH `lfo3_depth` | PERIOD `lfo3_period` | TARGET `lfo3_target` | REC* | PLAY* | yes |
-| MOTION (LFO 4) | LANE `@mo_sel` | DEPTH `lfo4_depth` | PERIOD `lfo4_period` | TARGET `lfo4_target` | REC* | PLAY* | yes |
+| MOTION (LFO 1) | LANE `@mo_sel` | DEPTH `lfo1_depth` | PERIOD `lfo1_period` | TARGET `lfo1_target` | REC* | PLAY, hold SHAPE | yes |
+| MOTION (LFO 2) | LANE `@mo_sel` | DEPTH `lfo2_depth` | PERIOD `lfo2_period` | TARGET `lfo2_target` | REC* | PLAY, hold SHAPE | yes |
+| MOTION (LFO 3) | LANE `@mo_sel` | DEPTH `lfo3_depth` | PERIOD `lfo3_period` | TARGET `lfo3_target` | REC* | PLAY, hold SHAPE | yes |
+| MOTION (LFO 4) | LANE `@mo_sel` | DEPTH `lfo4_depth` | PERIOD `lfo4_period` | TARGET `lfo4_target` | REC* | PLAY, hold SHAPE | yes |
+| MOTION (LFO 5) | LANE `@mo_sel` | DEPTH `lfo5_depth` | PERIOD `lfo5_period` | TARGET `lfo5_target` | REC* | PLAY, hold SHAPE | yes |
+| MOTION (LFO 6) | LANE `@mo_sel` | DEPTH `lfo6_depth` | PERIOD `lfo6_period` | TARGET `lfo6_target` | REC* | PLAY, hold SHAPE | yes |
+| MOTION (LFO 7) | LANE `@mo_sel` | DEPTH `lfo7_depth` | PERIOD `lfo7_period` | TARGET `lfo7_target` | REC* | PLAY, hold SHAPE | yes |
+| MOTION (LFO 8) | LANE `@mo_sel` | DEPTH `lfo8_depth` | PERIOD `lfo8_period` | TARGET `lfo8_target` | REC* | PLAY, hold SHAPE | yes |
 | SCENE | A `scene_slot_a` | B `scene_slot` | TEMPO `@tempo` | FADE `scene_morph_amt` | RCL, hold PEEK | CAP | yes |
 
 On tracks 2 to 4 (shown for track 2) these rows differ from track 1's.

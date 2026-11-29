@@ -206,6 +206,12 @@ local MOTION_EXCLUDE = {
   "lfo1_src", "lfo1_rise", "lfo1_fall", "lfo2_src", "lfo2_rise", "lfo2_fall",
   "lfo3_src", "lfo3_rise", "lfo3_fall", "lfo4_src", "lfo4_rise", "lfo4_fall",
 }
+-- modulators 5 to 8 (the 118th change), the same nine knobs each
+for i = 5, 8 do
+  for _, w in ipairs({ "target", "shape", "period", "rate", "depth", "track", "src", "rise", "fall" }) do
+    MOTION_EXCLUDE[#MOTION_EXCLUDE + 1] = "lfo" .. i .. "_" .. w
+  end
+end
 
 local M = {
   loop_len = 0,     -- frames; 0 = empty (no take yet). the PLAYBACK length —

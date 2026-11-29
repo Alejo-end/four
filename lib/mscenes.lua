@@ -310,6 +310,12 @@ local SCENE_EXCLUDE = {
   -- copy a track (the 107th change): a gesture, not a sound
   "copy_from", "copy_track",
 }
+-- modulators 5 to 8 (the 118th change), machines like the first four
+for i = 5, 8 do
+  for _, w in ipairs({ "target", "shape", "period", "rate", "depth", "track", "src", "rise", "fall" }) do
+    SCENE_EXCLUDE[#SCENE_EXCLUDE + 1] = "lfo" .. i .. "_" .. w
+  end
+end
 
 -- ===========================================================================
 -- module state

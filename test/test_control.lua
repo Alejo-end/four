@@ -2631,7 +2631,7 @@ do
   local function tindex(id)
     for k, t in ipairs(lfo.TARGETS) do if t == id then return k + 1 end end
   end
-  ok(lfo.N == 4, "there are four modulators")
+  ok(lfo.N == 8, "there are eight modulators (the 118th change)")
   local sent = {}
   local names = { "cutoff", "t3_cutoff", "t2_level", "delay_mix" }
   local real = {}
@@ -3294,6 +3294,7 @@ end
 -- selected modulator go and leaves the lanes.
 do
   T.goto_page("MOTION")
+  for i = 1, 8 do params:set("lfo" .. i .. "_track", 1) end
   params:set("mod_focus", 1); params:set("motion_lane", 0)
   local n = #CTX.motion.lane_ids
   for _ = 1, n do enc(2, 1) end
@@ -3303,12 +3304,21 @@ do
   ok(params:get("mod_focus") == 2, "...then LFO 1")
   enc(2, 1)
   ok(params:get("mod_focus") == 3, "...then LFO 2")
-  enc(2, 1); enc(2, 1)
-  ok(params:get("mod_focus") == 5, "...then LFO 3 and LFO 4")
+  for _ = 1, 6 do enc(2, 1) end
+  ok(params:get("mod_focus") == 9, "...then LFO 3 to LFO 8 (the 118th change: eight)")
   enc(2, 5)
-  ok(params:get("mod_focus") == 5, "...and stops there")
-  for _ = 1, 3 do enc(2, -1) end
+  ok(params:get("mod_focus") == 9, "...and stops there")
+  for _ = 1, 7 do enc(2, -1) end
   ok(params:get("mod_focus") == 2, "back down to LFO 1")
+  -- grouped by track: LFO 2 on track 3 comes after every modulator on track 1
+  params:set("lfo2_track", 3)
+  enc(2, 1)
+  ok(params:get("mod_focus") == 4, "LFO 2 on track 3 leaves the track 1 group: after LFO 1 comes LFO 3")
+  for _ = 1, 6 do enc(2, 1) end
+  ok(params:get("mod_focus") == 3, "...and LFO 2 stands last, in track 3's group")
+  params:set("lfo2_track", 1)
+  params:set("mod_focus", 2)
+  enc(2, -1)
   enc(2, -1)
   ok(params:get("mod_focus") == 1 and params:get("motion_lane") == n,
     "...and back onto the last lane")
@@ -6111,6 +6121,43 @@ do
   params:set("t2_mode", 1)
   CTX.wave_any = wa
   params:set("track_sel", 1)
+end
+
+-- ============================================================================
+-- MOTION: the SHAPE picker and an ENV's SOURCE (the 118th change)
+-- ============================================================================
+do
+  local function hold3() key(3, 1); CTX.frame = CTX.frame + CTX.TAP_FRAMES + 1; CTX.tick_keys() end
+  T.goto_page("MOTION")
+  params:set("mod_focus", 6)                    -- LFO 5, one of the new four
+  params:set("lfo5_shape", 1); params:set("lfo5_track", 1)
+  ok(CTX.key_def(3) == CTX.MOTION_K3 and CTX.key_def(3).hold_label == "SHAPE",
+    "MOTION with a modulator selected: K3 tap PLAY, held SHAPE")
+  hold3()
+  ok(CTX.pick and CTX.pick.kind == "SHAPE" and CTX.pick.n == 5, "K3 held opens the SHAPE picker on LFO 5")
+  ok(#CTX.pick_rows() == 1 and CTX.pick_row().word == "TRACK", "...a wave brings one row, its TRACK")
+  enc(2, 2)
+  ok(params:get("lfo5_track") == 3, "...E2 puts it on track 3")
+  enc(3, 5)
+  ok(params:get("lfo5_shape") == 1 and CTX.pick_rows()[1].word == "SOURCE",
+    "...the wheel on ENV moves nothing yet, and brings SOURCE first")
+  enc(2, 1)
+  ok(params:get("lfo5_src") == 2, "...E2 turns the SOURCE")
+  key(3, 0)
+  ok(not CTX.pick and params:get("lfo5_shape") == 6, "...the release lands ENV")
+  -- K1+E2 on an ENV is its SOURCE, on a wave its PERIOD
+  key(1, 1)
+  ok(CTX.enc_param(2) == "lfo5_src", "K1+E2 on an ENV is its SOURCE")
+  key(1, 0)
+  params:set("lfo5_shape", 1)
+  key(1, 1)
+  ok(CTX.enc_param(2) == "lfo5_period", "...and on a wave its PERIOD")
+  key(1, 0)
+  params:set("lfo5_src", 1); params:set("lfo5_track", 1)
+  -- lanes selected: K3 is PLAY as before
+  params:set("mod_focus", 1)
+  ok(CTX.key_def(3) ~= CTX.MOTION_K3, "on the lanes K3 is PLAY as before")
+  T.goto_page("TAKE")
 end
 
 T.report("control harness OK")

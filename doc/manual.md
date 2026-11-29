@@ -102,7 +102,7 @@ the code.
 | REVERB | A room for the tracks that send to it | wash | bloom |
 | MASTER | Engine, tape and output levels. K1 held: the input's two ways out | throw the engine | throw the tape |
 | PADS | The take as eight slices to play | play the slice | route notes |
-| MOTION | Record knob moves, and set the four modulators | record | play |
+| MOTION | Record knob moves, and set the eight modulators | record | play (held on a modulator: its shape) |
 | SCENE | Keep a sound, call it back, fade from A to B | recall, hold: peek | capture |
 
 TAKE, VOICE, FILTER and EFFECT edit the focused track. The header shows the focus as
@@ -341,10 +341,13 @@ and `step gate` shortens them. Map `sequencer run` to a footswitch.
 A motion loop of about a musical length snaps to that length, so it stays on the clock.
 
 The box at the top left is the loop's state: PLAY, REC, or a dim STOP. The word after it is
-the pass length, and the right end says the loop's length. Three rows show at a time, the
-lanes first and the four modulators after them, and a thin bar on the right says where
-the three are in the list. A row's number is the track its knob belongs to (`-` for the
-delay and the reverb, which all tracks share). One line, the loop's head, crosses the lanes.
+the pass length, and the right end says the loop's length. With nothing recorded the row
+says `K2 ARM - THEN MOVE A KNOB`. Three rows show at a time, the lanes first and the eight
+modulators after them, grouped by track, and a thin bar on the right says where the three
+are in the list. A row's number is the track its knob belongs to (none for the delay and
+the reverb, which all tracks share). One line, the loop's head, crosses the lanes. A
+modulator's row reads like `1 LFO3 ~ CUT`: its track, its name, a small picture of its
+shape, the knob it moves, then its wave.
 
 Record a motion loop without coming back to this page:
 
@@ -359,16 +362,19 @@ An overdub stays armed loop after loop: each loop, a knob you move replaces its 
 Double-tap K1 to stop it.
 
 A modulator moves what the engine hears, never the knob. The knob stays where you, a scene
-or a motion lane put it, and the sound swings around it. Each of the four modulators has a
+or a motion lane put it, and the sound swings around it. Each of the eight modulators has a
 target, a shape, a period and a depth. The shapes are sine, triangle, square, ramp,
 random, ENV and PRESS. ENV is the envelope of the input. PRESS is the pressure of a MIDI
 keyboard with aftertouch, for example an Exquis in KEYS. A negative depth inverts the
 wave, so ENV with a negative depth ducks the sound while your gear plays. With a modulator selected on MOTION,
-E3 is its depth, K1+E2 its period and K1+E3 its target.
+E3 is its depth, K1+E2 its period (its SOURCE on an ENV) and K1+E3 its target. A tap of
+K3 is still PLAY; hold K3 for the SHAPE picker: E3 turns the shape and the release lands
+it, and the rows at the right are its TRACK and, on ENV, its SOURCE, RISE and FALL (K2
+steps the row, E2 turns it).
 
-FOLLOW: an ENV modulator can follow a track instead of the input. In PARAMS >
-modulators, `LFO n follows` is IN or T1 to T4, and `LFO n rise` and `LFO n fall` are how
-fast its envelope rises and falls (0.07 s and 0.41 s at first, the old law). So a kick on
+FOLLOW: an ENV modulator can follow a track instead of the input. In the SHAPE picker or
+in PARAMS > modulators, `LFO n follows` is IN or T1 to T4, and `LFO n rise` and
+`LFO n fall` are how fast its envelope rises and falls (0.07 s and 0.41 s at first, the old law). So a kick on
 track 1 can duck track 2: target track 2's level, follows T1, a negative depth. The row
 names its source before the bar (`T1`). Three limits: a modulator moves 15 times a second,
 so a duck is soft and about 70 ms late. The track's meter falls 25 dB a second, so a fall

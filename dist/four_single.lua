@@ -3085,6 +3085,12 @@ local MOTION_EXCLUDE = {
   "lfo1_src", "lfo1_rise", "lfo1_fall", "lfo2_src", "lfo2_rise", "lfo2_fall",
   "lfo3_src", "lfo3_rise", "lfo3_fall", "lfo4_src", "lfo4_rise", "lfo4_fall",
 }
+-- modulators 5 to 8 (the 118th change), the same nine knobs each
+for i = 5, 8 do
+  for _, w in ipairs({ "target", "shape", "period", "rate", "depth", "track", "src", "rise", "fall" }) do
+    MOTION_EXCLUDE[#MOTION_EXCLUDE + 1] = "lfo" .. i .. "_" .. w
+  end
+end
 
 local M = {
   loop_len = 0,     -- frames; 0 = empty (no take yet). the PLAYBACK length —
@@ -3777,7 +3783,7 @@ return M
 
 end)()
 local Mlfo = (function()  -- inlined lib/mlfo.lua
--- mlfo: four modulators that each move the SOUND of one knob, on any track.
+-- mlfo: eight modulators (four until the 118th change) that each move the SOUND of one knob, on any track.
 --
 -- A modulator never writes its target param. The param stays where the hand,
 -- MIDI, a scene, the morph or a motion lane left it: that is the knob, the
@@ -3859,7 +3865,7 @@ local ENV_SHAPE, PRESS_SHAPE = 6, 7
 -- beats per cycle, matching the lfoN_period option names (false = FREE)
 local PERIODS = { false, 1, 2, 4, 8, 16, 32 }
 local PERIOD_NAMES = { "FREE", "1 BEAT", "2 BEAT", "1 BAR", "2 BAR", "4 BAR", "8 BAR" }
-local N = 4
+local N = 8   -- (the 118th change: eight, grouped by track on MOTION)
 -- what an ENV modulator follows (APPEND-ONLY: a PSET stores the index)
 local SRC = { "IN", "T1", "T2", "T3", "T4" }
 
@@ -4059,6 +4065,27 @@ function M.swung(id, v)
   return w
 end
 
+
+-- MOTION's order (the 118th change): the modulators grouped by their track,
+-- each group in its own order. M.ORD[k] is the modulator at place k and
+-- M.POS[i] the place of modulator i. Two tables reused, no allocation.
+M.ORD, M.POS = {}, {}
+function M.order()
+  local ORD = M.ORD
+  for i = 1, N do ORD[i] = i end
+  for i = 2, N do
+    local v = ORD[i]
+    local tv = track_of(v)
+    local j = i - 1
+    while j >= 1 and track_of(ORD[j]) > tv do
+      ORD[j + 1] = ORD[j]
+      j = j - 1
+    end
+    ORD[j + 1] = v
+  end
+  for k = 1, N do M.POS[ORD[k]] = k end
+  return ORD
+end
 
 -- does a modulator move one of track n's own knobs (the TRACKS hub asks)
 function M.moves_track(n)
@@ -4932,6 +4959,12 @@ local SCENE_EXCLUDE = {
   -- copy a track (the 107th change): a gesture, not a sound
   "copy_from", "copy_track",
 }
+-- modulators 5 to 8 (the 118th change), machines like the first four
+for i = 5, 8 do
+  for _, w in ipairs({ "target", "shape", "period", "rate", "depth", "track", "src", "rise", "fall" }) do
+    SCENE_EXCLUDE[#SCENE_EXCLUDE + 1] = "lfo" .. i .. "_" .. w
+  end
+end
 
 -- ===========================================================================
 -- module state
@@ -7144,12 +7177,18 @@ local RATE_IDS = { scan = true, tape_rate = true,
                    t4_scan = true, t4_pitch = true }
 -- the modulators' params, for their footer values: LFO_OF[id] = { i, word }
 local LFO_OF, LFO_NAME = {}, {}
-for i = 1, 4 do
+for i = 1, 8 do
   LFO_NAME[i + 1] = "LFO" .. i
   for _, w in ipairs({ "target", "depth" }) do
     LFO_OF["lfo" .. i .. "_" .. w] = { i, w }
   end
+  -- (the 118th change: eight modulators, and an ENV's SOURCE on K1+E2)
+  local p = "lfo" .. i .. "_"
+  SHORT[p .. "depth"], SHORT[p .. "period"], SHORT[p .. "target"] = "DPT", "PER", "TGT"
+  FULL[p .. "depth"], FULL[p .. "period"], FULL[p .. "target"] = "DEPTH", "PERIOD", "TARGET"
+  SHORT[p .. "src"], FULL[p .. "src"] = "SRC", "SOURCE"
 end
+SHORT["@pick_shape"] = "SHAPE"
 local T2_KEY = {}
 for k in pairs(SHORT) do
   local b = k:match("^t%d_(.+)$")
@@ -9283,27 +9322,57 @@ end
 -- 10 · MOTION — the gesture loop (doc/ui-design.md 3.8, the hundred and
 --     second change). The title row: the loop's state as a chip (PLAY, REC,
 --     or a dim STOP), the pass length as a quiet word, the loop's length.
---     Then three rows on THE ROW LAW, the lanes first and the four
---     modulators after them, with a bar at x 126 that shows where the three
---     are in the stack. A lane: the cell is the track its knob belongs to
---     (- for a shared knob), the word its knob, the strip its curve over the
---     loop. One needle, the loop's head, crosses every lane. A modulator: the
---     cell is its track, the word `1>CUT`, the strip its wave as high as its
---     depth with a dot that rides it. (Fields of M.MO: this file is at Lua's
---     limit of 200 locals.)
+--     Then three rows on THE ROW LAW, the lanes first and the eight
+--     modulators after them, grouped by track (the 118th change), with a bar
+--     at x 126 that shows where the three are in the stack. A lane: the cell
+--     is the track its knob belongs to (empty for a shared knob), the word
+--     its knob, the strip its curve over the loop. One needle, the loop's
+--     head, crosses every lane. A modulator reads `LFO1 ~ CUT`: the cell is
+--     its track, then its name, a glyph of its shape, the knob it moves, and
+--     its wave as high as its depth with a dot that rides it. With nothing
+--     recorded the title row asks `K2 ARM - THEN MOVE A KNOB`. (Fields of
+--     M.MO: this file is at Lua's limit of 200 locals.)
 -- ============================================================================
-local LFO_N = 4
 M.MO = { TRK = { "T1", "T2", "T3", "T4" }, Y = { 24, 34, 44 }, GX0 = 50, GX1 = 120, CELL = {}, LOOP = {},
-  TAG = { "1>", "2>", "3>", "4>" }, OFF = { "1 OFF", "2 OFF", "3 OFF", "4 OFF" },
-  NONE = "--", SHARED = "-", ARM = "MOVE A KNOB", EMPTY = "EMPTY - K2 ARM",
-  PID = {} }
-for k = 1, LFO_N do
+  NAME = {}, OFF = "OFF", NONE = "--", SHARED = "", ARM = "MOVE A KNOB",
+  EMPTY = "K2 ARM - THEN MOVE A KNOB", PID = {}, GLYPH = {} }
+for k = 1, 8 do
+  M.MO.NAME[k] = "LFO" .. k
   M.MO.PID[k] = { target = "lfo" .. k .. "_target", depth = "lfo" .. k .. "_depth",
     shape = "lfo" .. k .. "_shape", track = "lfo" .. k .. "_track",
     src = "lfo" .. k .. "_src" }
 end
--- the cell of a lane: the track its knob belongs to, or - for a shared one
--- (worked out once for each id)
+-- THE SHAPE GLYPHS: 7 x 5, one for each shape, as the pixels to light (built
+-- once): SINE TRI SQUARE RAMP RANDOM ENV PRESS
+do
+  local G = {
+    { ".#.....", "#.#....", "...#...", "....#.#", ".....#." },
+    { "...#...", "..#.#..", ".#...#.", "#.....#", "......." },
+    { "####...", "...#...", "...#...", "...#...", "...####" },
+    { "....#..", "...##..", "..#.#..", ".#..#..", "#...#.." },
+    { "..###..", "..#.#..", "###.#..", "....###", "......." },
+    { ".#.....", "#.##...", "#...##.", "#.....#", "......." },
+    { "...#...", "...#...", ".#####.", "..###..", "...#..." },
+  }
+  for s = 1, #G do
+    local pts = {}
+    for y = 1, 5 do
+      for x = 1, 7 do
+        if G[s][y]:sub(x, x) == "#" then pts[#pts + 1] = x - 1; pts[#pts + 1] = y - 1 end
+      end
+    end
+    M.MO.GLYPH[s] = pts
+  end
+end
+function M.MO.glyph(s, x, y, l)
+  local pts = M.MO.GLYPH[s]
+  if not pts then return end
+  screen.level(l)
+  for i = 1, #pts, 2 do screen.rect(x + pts[i], y + pts[i + 1], 1, 1) end
+  screen.fill()
+end
+-- the cell of a lane: the track its knob belongs to, or nothing for a shared
+-- one (worked out once for each id)
 function M.MO.cell(id)
   local c = M.MO.CELL[id]
   if c then return c end
@@ -9319,23 +9388,19 @@ local function lfo_row(k, y, selected)
   local O = M.MO
   local P = O.PID[k]
   local picked = L.TARGETS[floor(pget(P.target, 1) + 0.5) - 1]
-  -- the knob it moves on its own track ("T2 CUT"): nil when that track has
-  -- no such knob
+  -- the knob it moves on its own track: nil when that track has no such knob
   local tid = picked and L.target_of(k)
   local depth = pget(P.depth, 0)
   local live = tid ~= nil and abs(depth) >= 0.001
   U.row_cell(U.TRACK[clamp(floor(pget(P.track, 1) + 0.5), 1, 4)], y, selected, live)
-  local lvl = selected and U.VAL or (live and U.LAB + 1 or U.RAIL)
-  local gx0 = O.GX0
-  if picked then
-    local word = tid and (SHORT[tid] or "?") or O.NONE
-    local x = 12 + text_w(O.TAG[k], 1) + 1
-    ptext(O.TAG[k], 12, y, 1, lvl)
-    ptext(word, x, y, 1, lvl)
-    gx0 = max(gx0, x + text_w(word, 1) + 3)
-  else
-    ptext(O.OFF[k], 12, y, 1, lvl)
-  end
+  local lvl = selected and U.VAL or (live and U.LAB + 1 or U.LAB)
+  local shape = floor(pget(P.shape, 1) + 0.5)
+  ptext(O.NAME[k], 12, y, 1, lvl)
+  O.glyph(shape, 33, y, selected and U.HAND or (live and U.VAL or U.LAB))
+  -- the knob, by its own word (the cell already says the track)
+  local word = picked and (tid and (SHORT[picked] or "?") or O.NONE) or O.OFF
+  ptext(word, 43, y, 1, picked and lvl or U.RAIL + 1)
+  local gx0 = max(O.GX0, 43 + text_w(word, 1) + 4)
   -- does it also go out? The tag sits after the wave, and a wide one (>OUT)
   -- pulls the wave's end back
   local tag
@@ -9345,7 +9410,6 @@ local function lfo_row(k, y, selected)
     if cc or cv then tag = cc and cv and ">OUT" or (cc and ">CC" or ">CV") end
   end
   local tx = tag and min(O.GX1 + 2, 124 - text_w(tag, 1)) or nil
-  local shape = floor(pget(P.shape, 1) + 0.5)
   local m = L.mods[k]
   -- FOLLOW: an ENV that follows a track names it where the wave starts
   if live and shape == 6 then
@@ -9394,9 +9458,12 @@ local function body_MOTION(frame)
   local playing = pget("motion_play", 0) == 1
   local gx0, gx1 = O.GX0, O.GX1
   -- the selection over every row: 0 none, 1..nlane the lanes, then the
-  -- four modulators
+  -- eight modulators in their places, grouped by track
+  local L = C.lfo
+  local nlfo = L and L.N or 0
+  if L then L.order() end
   local focus = floor(pget("mod_focus", 1) + 0.5)
-  local sel = focus > 1 and nlane + focus - 1
+  local sel = (focus > 1 and L) and nlane + L.POS[focus - 1]
     or clamp(floor(pget("motion_lane", 0) + 0.5), 0, nlane)
   -- the title row
   U.title()
@@ -9407,8 +9474,8 @@ local function body_MOTION(frame)
       U.t_word(O.ARM, U.VAL)
       U.t_state(bars, U.LAB)
     else
-      U.t_chip("STOP", false)
-      U.t_state(O.EMPTY, U.LAB)
+      -- nothing recorded: the row asks, and the modulators stand under it
+      ptext_c(O.EMPTY, 64, 13, 1, U.VAL)
     end
   else
     if armed then U.t_chip("REC", true)
@@ -9417,7 +9484,7 @@ local function body_MOTION(frame)
     U.t_word(bars)
     if ll > 0 then U.t_state(O.LOOP[min(600, floor(ll / FPS * 10 + 0.5))] or "", U.LAB) end
   end
-  local nrow = nlane + LFO_N
+  local nrow = nlane + nlfo
   local VIS = 3
   -- scroll: the window follows the selection so every row is reachable
   local off = 0
@@ -9446,7 +9513,7 @@ local function body_MOTION(frame)
     local y = O.Y[row]
     if li > nrow then break end
     if li > nlane then
-      lfo_row(li - nlane, y, li == sel)
+      lfo_row(L.ORD[li - nlane], y, li == sel)
     else
       local id = ids[li]
       local L = mo.lanes[id]
@@ -11685,6 +11752,10 @@ local function key_def(n)
   if page == "VOICE" and n == 2 and pget("mode", 5) == 5 then
     return VOICE_HEAL
   end
+  -- MOTION with a modulator selected: K3 tap PLAY, held the SHAPE picker
+  if page == "MOTION" and n == 3 and pget("mod_focus", 1) > 1.5 then
+    return ctx.MOTION_K3
+  end
   local defs = KEYS[page]
   if not defs then return nil end
   return n == 2 and defs.k2 or defs.k3
@@ -11757,15 +11828,51 @@ local GRAIN_ALT = { "pos_jitter", "grain_pitch_spread" }
 -- speed (scan, STRETCH) is in PARAMS and MIDI.
 ctx.LIVE_ALT = { "clouds_fb", "pitch" }
 
--- MOTION with a modulator row selected (mod_focus 2 to 5): E3 its depth,
+-- MOTION with a modulator row selected (mod_focus 2 to 9): E3 its depth,
 -- K1+E2 its period, K1+E3 its target. E2 stays the row selector. Picking a
 -- target puts the modulator on the focused track (K1+E1 picks the track).
 local MOTION_LFO, LFO_TRACK = {}, {}
 for i = 1, Mlfo.N do
   local p = "lfo" .. i .. "_"
-  MOTION_LFO[i] = { "@mo_sel", p .. "period", p .. "depth", p .. "target" }
+  MOTION_LFO[i] = { "@mo_sel", p .. "period", p .. "depth", p .. "target", p .. "shape", p .. "src" }
   LFO_TRACK[p .. "target"] = p .. "track"
 end
+-- THE SHAPE PICKER (the 118th change): K3 held on MOTION with a modulator
+-- selected. The wheel is the shape; its rows are the modulator's TRACK and,
+-- for ENV, what it follows (SOURCE), its RISE and its FALL. A tap of K3 is
+-- still PLAY.
+ctx.LFO_SRC = Mlfo.SRC
+ctx.LFO_ROW_ID = {}
+for i = 1, Mlfo.N do
+  ctx.LFO_ROW_ID[i] = {}
+  for _, w in ipairs({ "src", "rise", "fall", "track" }) do
+    ctx.LFO_ROW_ID[i][w] = "lfo" .. i .. "_" .. w
+  end
+end
+do
+  local R = ctx.PICK_ROW
+  R.SOURCE = { word = "SOURCE", id = "src", names = "LFO_SRC" }
+  R.RISE = { word = "RISE", id = "rise", ms = true }
+  R.FALL = { word = "FALL", id = "fall", ms = true }
+  R.TRACK = { word = "TRACK", id = "track", track = true }
+  ctx.PICK_ROWS.ENV = { R.SOURCE, R.RISE, R.FALL, R.TRACK }
+  ctx.PICK_ROWS.WAVE = { R.TRACK }
+end
+ctx.PICK.SHAPE = { words = Mlfo.SHAPES, vals = { 1, 2, 3, 4, 5, 6, 7 }, enc = "@pick_shape",
+  rows = function(p)
+    return ctx.PICK.SHAPE.vals[p.sel] == 6 and ctx.PICK_ROWS.ENV or ctx.PICK_ROWS.WAVE
+  end,
+  row_id = function(p, row) return ctx.LFO_ROW_ID[p.n][row.id] end,
+  commit = function(p, v)
+    if math.floor(pget(p.id, 1) + 0.5) ~= v then params:set(p.id, v) end
+  end }
+ctx.MOTION_K3 = { label = "PLAY", lit = function() return pget("motion_play", 0) == 1 end,
+  tap = function() ptoggle("motion_play") end,
+  hold = function()
+    local i = math.floor(pget("mod_focus", 1) + 0.5) - 1
+    if MOTION_LFO[i] then ctx.pick_open("SHAPE", MOTION_LFO[i][5], i) end
+  end, hold_at = TAP_FRAMES, hold_label = "SHAPE",
+  release = function() ctx.pick_close(true) end, pick = true }
 
 -- the param id addressed by encoder n (2 or 3), page + alt + mode aware
 local function enc_param(n)
@@ -11787,6 +11894,9 @@ local function enc_param(n)
     local f = math.floor(pget("mod_focus", 1) + 0.5)
     local m = MOTION_LFO[f - 1]
     if m then
+      -- an ENV follows: K1+E2 is its SOURCE where the others have a PERIOD
+      -- (the 118th change)
+      if n == 2 and ctx.alt and pget(m[5], 1) == 6 then return m[6] end
       if n == 2 then return ctx.alt and m[2] or m[1] end
       if n == 3 then return ctx.alt and m[4] or m[3] end
       return nil
@@ -14491,7 +14601,9 @@ local function init_params()
       return ids[v]
     end)
   -- which rows MOTION's encoders address: the lanes, or one modulator
-  params:add_option("mod_focus", "motion focus", { "LANES", "LFO 1", "LFO 2", "LFO 3", "LFO 4" }, 1)
+  -- (append-only: the 118th change added LFO 5 to LFO 8)
+  params:add_option("mod_focus", "motion focus",
+    { "LANES", "LFO 1", "LFO 2", "LFO 3", "LFO 4", "LFO 5", "LFO 6", "LFO 7", "LFO 8" }, 1)
   params:add_control("motion_depth", "motion depth", unit(1.0))
   -- settable loop length (K1+E2 on MOTION). 0 = AUTO (the recorded length);
   -- >0 retimes the loop's playback SPEED without touching the stored gesture.
@@ -15029,14 +15141,15 @@ function enc(n, d)
       else params:delta(real, fine_delta(real, d)) end
     elseif id == "@mo_sel" then
       -- one walk over the rows MOTION draws: no lane (0), the lanes, then
-      -- the four modulators
+      -- the eight modulators, grouped by track (Mlfo.order, the 118th change)
       local n = #ctx.motion.lane_ids
       local f = math.floor(pget("mod_focus", 1) + 0.5)
-      local cur = f > 1 and n + f - 1
+      Mlfo.order()
+      local cur = f > 1 and n + Mlfo.POS[f - 1]
         or clamp(math.floor(pget("motion_lane", 0) + 0.5), 0, n)
       local nxt = clamp(cur + d, 0, n + Mlfo.N)
       if nxt > n then
-        params:set("mod_focus", nxt - n + 1)
+        params:set("mod_focus", Mlfo.ORD[nxt - n] + 1)
       else
         params:set("mod_focus", 1)
         params:set("motion_lane", nxt)

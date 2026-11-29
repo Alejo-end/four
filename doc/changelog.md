@@ -6524,3 +6524,30 @@ Lua only. The 110th change's scrolling tape stays.
 - test_screen: a 4 s loop spans more than 40 px of TAPE's map, and TAKE's map is the
   whole 60 s again.
 - Not on the norns. Nothing to hear.
+
+## The 118th change: eight modulators, MOTION in words, the SHAPE picker (2026-11-29)
+
+Lua only. The S-4 work's modulator knobs (the shape, so FOLLOW and ENV; the modulator's
+track; what an ENV follows, its rise and fall) were in PARAMS only, and MOTION read like a
+spreadsheet (`1 1 OFF`, `- ECHO`, `1>CUT`).
+- EIGHT MODULATORS (lib/mlfo.lua `N = 8`). `lfo5_*` to `lfo8_*` are new ids, nine each,
+  in the group `modulators` (72 params); an old PSET loads and leaves them at their
+  defaults. They join `MOTION_EXCLUDE` and `SCENE_EXCLUDE` as the first four do (machines,
+  not sounds); `MOTION_IDS` is not touched. `mod_focus` has LFO 5 to LFO 8 appended. The
+  frame's tick runs eight; the modulation out and the visuals still read LFO 1 and 2.
+- GROUPED BY TRACK: MOTION lists the modulators by their track, each group in its own
+  order (`Mlfo.order`, `Mlfo.ORD`, `Mlfo.POS`, two tables reused), and E2 walks them in
+  that order.
+- THE ROWS IN WORDS: a modulator reads `1 LFO3 ~ CUT`: its track in the cell, its name, a
+  7 x 5 glyph of its shape (`M.MO.GLYPH`, built once), the knob it moves by its own word,
+  then its wave. A lane of a shared knob has an empty cell (it was `-`). With nothing
+  recorded the title row asks `K2 ARM - THEN MOVE A KNOB` (no comma in the font) over the
+  modulators.
+- THE SHAPE PICKER: with a modulator selected, K3 tapped is PLAY as before, and held is
+  the picker: the wheel is the shape, landing at the release, and its rows are the
+  modulator's TRACK and, on ENV, its SOURCE, RISE and FALL (`ctx.PICK.SHAPE`,
+  `ctx.MOTION_K3`; the picker's rows from the 114th change).
+- K1+E2 on an ENV is its SOURCE, where a wave has its PERIOD.
+- test_control: eight modulators, the walk to LFO 8 and the grouping, the SHAPE picker,
+  its rows, the release, ENV's SOURCE on K1+E2; test_screen: the empty cell.
+- Not on the norns. Not heard.

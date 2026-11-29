@@ -1,4 +1,4 @@
--- mlfo: four modulators that each move the SOUND of one knob, on any track.
+-- mlfo: eight modulators (four until the 118th change) that each move the SOUND of one knob, on any track.
 --
 -- A modulator never writes its target param. The param stays where the hand,
 -- MIDI, a scene, the morph or a motion lane left it: that is the knob, the
@@ -80,7 +80,7 @@ local ENV_SHAPE, PRESS_SHAPE = 6, 7
 -- beats per cycle, matching the lfoN_period option names (false = FREE)
 local PERIODS = { false, 1, 2, 4, 8, 16, 32 }
 local PERIOD_NAMES = { "FREE", "1 BEAT", "2 BEAT", "1 BAR", "2 BAR", "4 BAR", "8 BAR" }
-local N = 4
+local N = 8   -- (the 118th change: eight, grouped by track on MOTION)
 -- what an ENV modulator follows (APPEND-ONLY: a PSET stores the index)
 local SRC = { "IN", "T1", "T2", "T3", "T4" }
 
@@ -280,6 +280,27 @@ function M.swung(id, v)
   return w
 end
 
+
+-- MOTION's order (the 118th change): the modulators grouped by their track,
+-- each group in its own order. M.ORD[k] is the modulator at place k and
+-- M.POS[i] the place of modulator i. Two tables reused, no allocation.
+M.ORD, M.POS = {}, {}
+function M.order()
+  local ORD = M.ORD
+  for i = 1, N do ORD[i] = i end
+  for i = 2, N do
+    local v = ORD[i]
+    local tv = track_of(v)
+    local j = i - 1
+    while j >= 1 and track_of(ORD[j]) > tv do
+      ORD[j + 1] = ORD[j]
+      j = j - 1
+    end
+    ORD[j + 1] = v
+  end
+  for k = 1, N do M.POS[ORD[k]] = k end
+  return ORD
+end
 
 -- does a modulator move one of track n's own knobs (the TRACKS hub asks)
 function M.moves_track(n)
