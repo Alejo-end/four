@@ -278,7 +278,7 @@ is `FourBBD`, a model of a bucket brigade chip: a long time is dark.
 | | |
 |---|---|
 | ![MIX](ui/mix.png) | ![TAPE](ui/tape.png) |
-| MASTER: IN, the engine, the tape and OUT, one to a row. E2 moves the handle between the engine's and the tape's bars. | TAPE: a loop deck with its own speed and direction. |
+| MASTER: IN, the engine, the tape and OUT, one to a row, each with its level bar. E2 moves the upright fader between ENG and TAPE: up is the engine, down the tape. | TAPE: a loop deck with its own speed and direction. |
 
 ### Where the input goes
 
@@ -290,8 +290,10 @@ The line input reaches the output in two ways, and both are always open:
    what four plays. Only the output level and the limiter act on it.
 
 Neither path has a filter, an effect, the delay or the reverb on it. With both up you hear
-the input twice, 6 ms apart, which sounds hollow. Hold K1 on MASTER to see the two: K1+E2 is
-MONITOR and K1+E3 is DRY/WET. For the input alone through four, turn MONITOR down. For
+the input twice, 6 ms apart, which sounds hollow. Hold K1 on MASTER to see the two as a
+picture: IN branches into MON (NORNS) and DRY (FOUR), each path lit while it is up with
+its level as a bar on it, and they join at OUT, which reads `2X` while both are up. K1+E2
+is MONITOR and K1+E3 is DRY/WET. For the input alone through four, turn MONITOR down. For
 four alone, turn DRY/WET to 1 and MONITOR down. The input gain is `PARAMS > LEVELS > input`.
 
 A take records the input clean, whatever these two say.

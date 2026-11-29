@@ -9005,104 +9005,146 @@ local function vu_pair(amp, k, newframe)
   M.vu_l, M.vu_r = l, r
 end
 
--- MASTER with K1 held (the seventieth change): the input's two ways to the
--- output. The user heard the input pass through and could not tell how
--- (doc/ux-feedback.md, item 35). MON is the norns's own monitor: it runs with
--- or without a script. DRY is four's dry/wet: the input as it comes, mixed
--- with what four plays. Neither has a filter or an effect on it, and with
--- both up the input is heard twice, 6 ms apart (the limiter's delay).
-M.MI_ROWS = { { "MON", "NORNS" }, { "DRY", "FOUR" } }
+-- MASTER with K1 held (the seventieth change; a diagram since the 116th): the
+-- input's two ways to the output. The user heard the input pass through and
+-- could not tell how (doc/ux-feedback.md, item 35). MON is the norns's own
+-- monitor: it runs with or without a script. DRY is four's dry/wet: the input
+-- as it comes, mixed with what four plays. IN branches into the two paths and
+-- they join at OUT; a path is lit while it is up, and its level is a bar on
+-- it. With both up the input is heard twice, 6 ms apart (the limiter's
+-- delay): OUT says 2X. Neither path has a filter or an effect on it, and the
+-- diagram draws none.
+M.MI = { ROWS = { { "MON", "NORNS", 19 }, { "DRY", "FOUR", 37 } }, X0 = 16, X1 = 106,
+  BX = 54, BW = 46, TWICE = "2X" }
 function M.mix_input(frame)
-  local U = C.ui
+  local U, I = C.ui, M.MI
   local newframe = C.frame ~= vu_last_frame
   vu_pair(amp_in, 1, newframe)
   if newframe then vu_last_frame = C.frame end
-  ptext("IN", 3, 12, 1, U.VAL)
-  U.stereo(90, 12, 36, M.vu_l, M.vu_r, vu_peak[1], vu_peak[2])
+  local inl = M.vu_l > 0.01 or M.vu_r > 0.01
   local p = params.lookup["monitor_level"] and params:lookup_param("monitor_level")
   local cs = p and p.controlspec
   local mon = (cs and cs.unmap) and cs:unmap(params:get("monitor_level"))
     or pget("monitor_level", 0)
   mon = clamp(mon, 0, 1)
   local dry = sqrt(clamp(1 - pget("dry_wet", 0.5), 0, 1))
-  local turn = C.flash_id
+  local turn = C.frame <= (C.flash_until or -1) and C.flash_id
+  -- IN, and its stem into the branch
+  ptext("IN", 2, 26, 1, inl and U.HAND or U.VAL)
+  U.hl(11, I.X0, 28, U.LAB)
+  local any = false
   for i = 1, 2 do
-    local y = U.ROW_Y[i + 1]
+    local r = I.ROWS[i]
+    local y = r[3]
     local v = i == 1 and mon or dry
-    if turn == (i == 1 and "monitor_level" or "dry_wet") and C.frame <= C.flash_until then
-      U.R(0, y - 2, 128, 9, U.HAIR)
-    end
-    ptext(M.MI_ROWS[i][1], 3, y, 1, U.VAL)
-    ptext(M.MI_ROWS[i][2], 24, y, 1, U.LAB)
-    U.R(54, y + 1, 72, 3, U.HAIR)
-    if v > 0.001 then U.R(54, y + 1, floor(v * 72 + 0.5), 3, U.VAL) end
-    U.R(54 + min(71, floor(v * 72 + 0.5)), y - 1, 1, 7, U.HAND)
+    local up = v > 0.001
+    if up then any = true end
+    local hand = turn == (i == 1 and "monitor_level" or "dry_wet")
+    local l = up and U.LAB or U.RAIL
+    -- the branch, the path, the join
+    U.vl(I.X0, min(y, 28), max(y, 28), l)
+    U.hl(I.X0, I.X1, y, l)
+    U.vl(I.X1, min(y, 28), max(y, 28), l)
+    -- the path's name over it, and its level as a bar on it
+    ptext(r[1], I.X0 + 4, y - 7, 1, hand and U.HAND or (up and U.VAL or U.LAB))
+    ptext(r[2], I.X0 + 22, y - 7, 1, up and U.LAB or U.RAIL)
+    U.R(I.BX, y - 1, I.BW, 3, U.HAIR)
+    if up then U.R(I.BX, y - 1, max(1, floor(v * I.BW + 0.5)), 3, hand and U.HAND or U.VAL) end
   end
-  if mon > 0.001 and dry > 0.001 then
-    ptext("BOTH UP: HEARD TWICE", 3, 42, 1, U.VAL)
-  end
-  ptext("NO FILTER OR FX ON EITHER", 3, 49, 1, U.LAB)
+  -- OUT, where they join
+  U.hl(I.X1, 112, 28, any and U.LAB or U.RAIL)
+  ptext("OUT", 113, 26, 1, any and U.VAL or U.LAB)
+  if mon > 0.001 and dry > 0.001 then ptext(I.TWICE, 115, 34, 1, U.HAND) end
 end
 
+-- the take or the loop as one 1 px line, its loudness over the strip (MASTER)
+function M.MI.line(bins, x0, x1, ym, lo, span, l)
+  local n = #bins
+  local w = x1 - x0
+  local per = span * (n - 1) / w
+  local prev
+  screen.level(l)
+  for x = x0, x1 do
+    local i0 = floor((lo + (x - x0) / w * span) * (n - 1)) + 1
+    local a = bins[i0] or 0
+    if per > 1 then
+      for i = i0 + 1, min(n, floor(i0 + per)) do
+        local b = bins[i]
+        if b > a then a = b end
+      end
+    end
+    local h = floor(sqrt(min(a * 2, 1)) * 3 + 0.5)
+    local y = ym - h
+    local y0 = prev and min(prev, y) or y
+    local y1 = prev and max(prev, y) or y
+    screen.rect(x, y0, 1, y1 - y0 + 1)
+    prev = y
+  end
+  screen.fill()
+end
+
+-- MASTER at rest (the 116th change): four rows, one level bar style in the
+-- right column. IN: its two ways out as words, its meter. ENG and TAPE: what
+-- each holds as a 1 px line with its head, and its REAL gain (the ONE law,
+-- C.mix_gains). The crossfade is one fader between them, in the column the
+-- pan has on TRACKS: up is the engine, down the tape. OUT: its level and
+-- meter.
 local function body_MIX(frame)
   if C.alt then return M.mix_input(frame) end
   local U = C.ui
   local SX, BX, BW = U.COL.STRIP, U.COL.BAR, U.COL.BAR_W
-  -- each lane's energy is its deck's REAL gain: the ONE law itself
-  -- (C.mix_gains: trim x crossfade plateau x master x STOP), not a mirror
-  local mixv = pget("mix", 0.5)
+  local SW = U.COL.STRIP_W
+  local mixv = clamp(pget("mix", 0.5), 0, 1)
   local eng_g, tape_g = C.mix_gains()
   local eng_on = pget("mode", 5) ~= 1 and eng_g > 0.001 and C.wave_any
   local tape_on = C.twave_any and tape_g > 0.001
   local newframe = C.frame ~= vu_last_frame
-  -- IN: its two ways out as words, and its meter
+  -- IN
   vu_pair(amp_in, 1, newframe)
   local inl = M.vu_l > 0.01 or M.vu_r > 0.01
   ptext("IN", 3, 12, 1, inl and U.VAL or U.LAB)
   ptext("MON", SX, 12, 1, pget("monitor_level", 0) > 0.001 and U.VAL or U.RAIL)
   ptext("DRY", SX + 19, 12, 1, pget("dry_wet", 0.5) < 0.999 and U.VAL or U.RAIL)
-  U.stereo(BX, 12, BW, M.vu_l, M.vu_r, vu_peak[1], vu_peak[2])
-  -- ENG: the real take at the deck's real gain, and its head
+  U.level_bar(BX, 12, BW, nil, floor(max(M.vu_l, M.vu_r) * BW + 0.5))
+  -- ENG
   local y = 22
   ptext("ENG", 3, y, 1, eng_g > 0.001 and U.VAL or U.RAIL)
-  if eng_on then
-    screen.level(eng_g > 0.5 and U.VAL or U.LAB)
-    wave_lane(wave, SX, SX + 43, y + 2.5, clamp(eng_g, 0, 1) * 3, 0.5, 3)
-    U.R(SX + floor(clamp(C.play_phase, 0, 1) * 43), y - 1, 1, 7, U.HAND)
+  if C.wave_any then
+    M.MI.line(wave, SX, SX + SW - 1, y + 3, 0, max(M.TK.mat_hi(wave), 0.001),
+      eng_on and U.LAB or U.RAIL)
+    if eng_on then
+      U.R(SX + floor(clamp(C.play_phase / max(M.TK.mat_hi(wave), 0.001), 0, 1) * (SW - 1)),
+        y - 1, 1, 7, U.HAND)
+    end
   else
-    U.R(SX, y + 2, 44, 1, U.HAIR)
+    U.R(SX, y + 2, SW, 1, U.HAIR)
   end
-  U.R(BX, y + 1, BW, 3, U.HAIR)
-  if eng_g > 0.001 then U.R(BX, y + 1, floor(clamp(eng_g, 0, 1) * BW + 0.5), 3, U.VAL) end
-  -- TAPE: the loop, as the TAPE page shows it, at its real gain. The head
-  -- always runs on it.
+  U.level_bar(BX, y, BW, nil, floor(clamp(eng_g, 0, 1) * BW + 0.5))
+  -- TAPE: the loop, as the TAPE page shows it
   y = 32
   local ttd = C.tape_deck
   local tvlo, tvspan = deck_view(pget("loop_start", 0), pget("loop_end", 1),
     ttd and ttd.mat_lo, ttd and ttd.mat_hi, C.TAPE_LEN or 60)
   ptext("TAPE", 3, y, 1, tape_g > 0.001 and U.VAL or U.RAIL)
-  if tape_on then
-    screen.level(tape_g > 0.5 and U.VAL or U.LAB)
-    wave_lane(twave, SX, SX + 43, y + 2.5, clamp(tape_g, 0, 1) * 3, 0.5, 3, tvlo, tvspan)
-  else
-    U.R(SX, y + 2, 44, 1, U.HAIR)
-  end
   if C.twave_any then
-    local hx = view_x(clamp(C.tape_phase, 0, 1), SX, SX + 43, tvlo, tvspan)
+    M.MI.line(twave, SX, SX + SW - 1, y + 3, tvlo, tvspan, tape_on and U.LAB or U.RAIL)
+    local hx = view_x(clamp(C.tape_phase, 0, 1), SX, SX + SW - 1, tvlo, tvspan)
     if hx then U.R(floor(hx), y - 1, 1, 7, tape_on and U.HAND or U.LAB) end
+  else
+    U.R(SX, y + 2, SW, 1, U.HAIR)
   end
-  U.R(BX, y + 1, BW, 3, U.HAIR)
-  if tape_g > 0.001 then U.R(BX, y + 1, floor(clamp(tape_g, 0, 1) * BW + 0.5), 3, U.VAL) end
-  -- the crossfade, between the two bars it feeds (the handle stays put in
-  -- STOP: settings held)
-  U.R(BX, 29, BW, 1, U.RAIL)
-  U.R(BX + floor(clamp(mixv, 0, 1) * (BW - 3) + 0.5), 27, 3, 5, U.HAND)
-  -- OUT: its meter and its level
+  U.level_bar(BX, y, BW, nil, floor(clamp(tape_g, 0, 1) * BW + 0.5))
+  -- THE CROSSFADE: one fader between the two rows it feeds (the handle stays
+  -- put in STOP: settings held)
+  local fx = U.COL.PAN + 3
+  U.vl(fx, 21, 38, U.RAIL)
+  local hy = 21 + floor(mixv * 15 + 0.5)
+  U.R(fx - 2, hy, 5, 3, U.HAND)
+  -- OUT
   vu_pair(amp_out, 3, newframe)
   if newframe then vu_last_frame = C.frame end
   y = 42
   ptext("OUT", 3, y, 1, U.VAL)
-  U.stereo(SX, y, 44, M.vu_l, M.vu_r, vu_peak[3], vu_peak[4])
   local ol = pget("out_level", 1) / 1.5
   U.level_bar(BX, y, BW, floor(ol * BW + 0.5), floor(max(M.vu_l, M.vu_r) * BW + 0.5),
     floor(BW / 1.5 + 0.5), true)
@@ -9728,6 +9770,7 @@ local function hflag_w(f) return f.write and f.w + 5 or f.w end
 -- hid (fields of M: this file is at Lua's limit of 200 locals)
 M.TITLE_X, M.TITLE_W = 0, 0
 M.hf_hidden, M.hf_more_x = 0, nil
+M.K1_PAGE = { TRACKS = true, MIX = true }
 -- draw the lit flags from x, keeping clear of `lim` (the page dots)
 local function draw_hflags(x, lim, blink)
   local n = #HFLAGS
@@ -10052,7 +10095,10 @@ function M.redraw()
   draw_body()
   if C.pick and C.pick.page == C.page then M.draw_pick() end
   U.draw_say()
-  if C.alt and not C.mix_pop and not C.pick then M.draw_hflag_list() end
+  -- (not on TRACKS and MASTER: K1 there is a whole layer of its own)
+  if C.alt and not C.mix_pop and not C.pick and not M.K1_PAGE[PAGES[C.page]] then
+    M.draw_hflag_list()
+  end
   draw_footer()
   if C.mix_pop then M.draw_mix_pop() else draw_page_flash() end
   draw_notice()

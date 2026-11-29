@@ -6492,3 +6492,23 @@ Lua only.
   moving ones move on material that varies, slot 2 off stays dim, slot 2's type stands
   above its half.
 - Not on the norns. Nothing to hear.
+
+## The 116th change: MASTER finished (2026-11-29)
+
+MASTER (base_09_MIX) was the least finished page: lumpy grey blobs for ENG and TAPE, three
+bar styles in the right column, and a K1 layer in prose (`BOTH UP: HEARD TWICE`). Lua only.
+- ONE BAR STYLE: every row's right column is THE LEVEL BAR (IN its meter, ENG and TAPE
+  their real gain, OUT its level knob, meter and 0 dB dots).
+- THE CROSSFADE ONCE: one upright fader in the pan's column (x 83), from the ENG row to
+  the TAPE row, its handle up for the engine and down for the tape. The gains it gives are
+  the two bars to its right.
+- THE STRIPS: the take and the tape's loop as one 1 px line of their loudness
+  (`M.MI.line`), LAB while that deck is heard, RAIL while not, with the head as a white
+  tick. OUT's strip is empty.
+- K1: a diagram (`M.MI`). IN branches into MON (NORNS) and DRY (FOUR); each path is lit
+  while it is up and carries its level as a bar; they join at OUT, which reads `2X` while
+  both are up. No prose.
+- K1's flag list (the 111th change) is not drawn on TRACKS and MASTER: K1 there is a whole
+  layer of its own (`M.K1_PAGE`).
+- test_screen and test_control read the fader and the diagram.
+- Not on the norns. Nothing to hear.

@@ -5235,11 +5235,20 @@ do
   local mon = params:get("monitor_level")
   key(1, 1); enc(2, 5); _h.run_ticks(1)
   ok(params:get("monitor_level") > mon, "MIX K1+E2 is the norns's MONITOR")
+  -- (the 116th change: a diagram, IN branching into the two paths)
+  local MI
+  for i = 1, 255 do
+    local n, v = debug.getupvalue(redraw, i)
+    if n == nil then break end
+    if n == "Mpages" then MI = v.MI end
+  end
   local lit = 0
-  for x = 2, 28 do if _h.pixel(x, 23) > 1 then lit = lit + 1 end end
-  local bar = _h.pixel(115, 24) > 0 and _h.pixel(115, 34) > 0
+  for x = MI.X0, MI.X1 do if _h.pixel(x, MI.ROWS[1][3]) > 1 then lit = lit + 1 end end
+  local p1, p2 = _h.pixel(MI.BX, MI.ROWS[1][3]), _h.pixel(MI.X0 + 2, MI.ROWS[2][3])
   key(1, 0)
-  ok(lit > 10 and bar, "...and K1 held shows the input's two ways, MON and DRY, each a row with a bar")
+  ok(lit > 40 and p1 > 0 and p2 > 0,
+    "...and K1 held shows the input's two ways, MON and DRY, each a path with a bar ("
+    .. lit .. ", " .. p1 .. ", " .. p2 .. ")")
   params:set("monitor_level", mon)
 
   CTX.wave_any = false

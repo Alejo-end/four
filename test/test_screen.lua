@@ -119,7 +119,9 @@ do
   ok(last <= dx0 - 2, "the last word ends before the page dots (" .. last .. " <= " .. (dx0 - 2) .. ")")
   ok(HF.CPU.on and (HF.CPU.full or px(Mp.TRACKS_W + 3, 7) > 0),
     "CPU is a word, or a line under the title")
-  -- K1 held lists them all in words, in the title row
+  -- K1 held lists them all in words, in the title row (on a page whose K1
+  -- is not a layer of its own: not TRACKS, not MASTER)
+  T.goto_page("TAKE"); redraw()
   key(1, 1); redraw()
   local band = 0
   for x = 0, 127 do if px(x, 11) == CTX.ui.RAIL then band = band + 1 end end
@@ -966,17 +968,21 @@ do
   params:set("mute_1", 0); redraw()
   -- MASTER: four rows, the crossfade handle between the two gain bars
   T.goto_page("MIX"); CTX.page_flash = nil
+  -- (the 116th change) the crossfade is one upright fader in the pan's
+  -- column between ENG and TAPE: up is the engine, down the tape
+  local fx = U.COL.PAN + 3
   params:set("mix", 0); redraw()
-  local h0 = px(90, 28) == 15 and px(92, 31) == 15
+  local h0 = px(fx, 22) == 15 and px(fx, 37) ~= 15
   params:set("mix", 1); redraw()
-  local h1 = px(123, 28) == 15 and px(90, 28) ~= 15
-  ok(h0 and h1, "MASTER: E2 moves the crossfade handle between the two bars")
+  local h1 = px(fx, 37) == 15 and px(fx, 22) ~= 15
+  ok(h0 and h1, "MASTER: E2 moves the crossfade fader from ENG to TAPE")
   ok(px(124, 34) == U.VAL and px(124, 24) ~= U.VAL, "...thrown to the tape, the tape's bar is full and the engine's is not")
   params:set("mix", 0.5); redraw()
   ok(px(124, 34) == U.VAL and px(124, 24) == U.VAL, "...in the middle both decks are full")
   key(1, 1); _h.run_ticks(1); redraw()
-  ok(px(54, U.ROW_Y[2] + 2) > 0 and px(54, U.ROW_Y[3] + 2) > 0,
-    "K1 held on MASTER shows MON and DRY as two wide bars")
+  ok(px(Mp.MI.X0, 28) > 0 and px(Mp.MI.X1, 28) > 0 and px(Mp.MI.BX, Mp.MI.ROWS[1][3]) > 0
+      and px(Mp.MI.BX, Mp.MI.ROWS[2][3]) > 0,
+    "K1 held on MASTER: IN branches into MON and DRY and they join at OUT, a bar on each")
   key(1, 0); _h.run_ticks(1)
 end
 

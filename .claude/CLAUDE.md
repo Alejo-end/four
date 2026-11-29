@@ -258,6 +258,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 113th: TAKE while it records: the source as the chip, the count in the title row, the map kept, the input as two 1 px lines; K3 on an empty TAKE is LOAD (norns's file browser into the focus) (Lua, test tools) | no | nothing to hear |
 | 114th: VOICE: the picker's rows (GRAIN: SRC SCALE REV AMP, SYNC on LIVE; K2 NEXT, E2 turns), OFF as the take's outline, an empty VOICE asks `EMPTY - K2 REC` and K2 records, LIVE's K2 is LOCK on every track (Lua, test tools) | no | no |
 | 115th: EFFECT in two halves: each slot named above its half, the track's recent sound as bars with the type acting on it (added bright, taken away a ghost), an off slot dim (Lua, test tools) | no | nothing to hear |
+| 116th: MASTER finished: one level bar style, the crossfade as one upright fader, 1 px lines for ENG and TAPE, K1 as a diagram of the input's two paths (Lua, test tools) | no | nothing to hear |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody
