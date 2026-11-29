@@ -161,6 +161,9 @@ local function script_ctx()
     if n == "ctx" then return v end
   end
 end
+-- the shots show settled states: THE FADE (the 121st change) stands at its
+-- end here, unless FOUR_FADE is set (then a shot can catch a fade halfway)
+if not os.getenv("FOUR_FADE") then script_ctx().ui.still = true end
 local function pfx(name, suffix)
   return string.format("%s_%02d_%s%s", PREFIX, PAGE_IDX[name], name, suffix or "")
 end

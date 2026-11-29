@@ -113,6 +113,11 @@ refusal), one sentence fills the row under the header for about a second. A knob
 turns shows its value big at the bottom right while it turns. E1 shows the page's name
 with a row of twelve dots, this page as a block.
 
+Nothing pops on or off. A thing that starts or stops sounding climbs or falls through the
+greys in about a quarter of a second: the white box of a page's state, a track's number
+in the header, the picture on VOICE (STOP lets it sink into its outline), a send's bar.
+What is drawn is right at once; only its light follows.
+
 ### VOICE
 
 The voice's name is the box at the top left (dim when the track is silent). The picture is
@@ -266,9 +271,12 @@ On EFFECT, E2 picks the slot and E3 its type, so the second slot's type has a ke
 of K3 and the row under the header says `SLOT 2 RESON - K1 SHAPES` (its knobs are under
 K1). Picking OFF turns a slot off.
 
-The letters `F 1 2 . D R` at the top right of FILTER, EFFECT, DELAY and REVERB are the
-track's path: the filter, the two slots, the delay and the reverb. The one this page edits
-is underlined, a stage that works is bright, one that does nothing is dim. On FILTER, `DRIVE`
+The letters `F 1 2` and, a step lower, `D R`, at the top right of FILTER, DELAY and REVERB
+are the track's path: the filter, the two slots, and the descent into the delay and the
+reverb. The one this page edits is underlined, a stage that works is bright, one that does
+nothing is dim. While the track is heard, a light runs the path once a beat, left to right
+and then down into D and R together: a stage that works flashes white, one that lets the
+sound through as it is flashes grey, and a send that is shut stays dark. On FILTER, `DRIVE`
 and `CRUSH` show while they are up, and OPEN (K2) keeps the carved curve as a dotted ghost
 to come back to.
 
@@ -284,7 +292,8 @@ to come back to.
 The box at the top left of DELAY is its time (`300MS`, or the division on the clock), and
 of REVERB its decay. Both are dim while the effect's WET is 0. The bottom row of both pages
 is the sends: each track's number and a bar as long as its send, bright while that track
-sounds and feeds the effect. To send the track in the focus, hold K1, turn E1 one click and
+sounds and feeds the effect; light runs along the bar of a track that feeds, toward the
+effect. To send the track in the focus, hold K1, turn E1 one click and
 turn E2: there E2 is the send into the page's effect. On a fresh set no track sends, so
 the first turn of WET up from 0 also sends the track in the focus at half, and the page
 says `T1 SENDS 50%`. With nothing sent and WET up, the page says
@@ -423,7 +432,8 @@ while a modulator follows a track.
 - With A on LIVE, the fade starts from the sound you have when it leaves 0. Back at 0 you
   hear that sound again.
 - The top left reads the tempo (`120 BPM`, or `120 MIDI` when MIDI clock leads), and
-  K1+E2 sets it. See [The clock](#the-clock).
+  K1+E2 sets it. The line under it is the bar in four parts: each beat flashes as it
+  falls. See [The clock](#the-clock).
 - With A on a slot, the fade at 0 is A and at 1 is B, both ways. A new A changes nothing
   while the fade rests at 0. The first turn of the fade brings A in at once.
 - If you pick another A during a fade, the fade keeps its A until it is back at 0, so the
@@ -468,7 +478,8 @@ The header shows what runs, from every page. It starts with the four track cells
 
 - A white box is the track that the page edits. On a shared page such as DELAY, a line
   under the number marks the focused track.
-- A bright number is a track that sounds. A dim one is silent.
+- A bright number is a track that sounds. A dim one is silent. It brightens and dims over
+  a quarter of a second as the track starts and stops.
 - The track that records blinks as a box.
 
 After the title come the flags, in words. TAPE or MOTION with a blinking dot means that

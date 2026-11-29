@@ -616,11 +616,15 @@ local function fkey_draw(n, x)
     if C.held[n] and not def.dryerase then on = true end
   end
   local w = text_w(lab, 1)
-  if on then
-    screen.level(15)
+  -- the pill is white at once on a press or a latch (the result of a hand)
+  -- and goes out over three frames (THE FADE, the 121st change)
+  local k = U.fade(U.SLOT.KEY + C.page * 4 + n, on, 4, 1)
+  if k > 0 then
+    local l = U.tween(0, 15, k)
+    screen.level(l)
     screen.rect(x - 2, 56, w + 5, 8)
     screen.fill()
-    ptext(lab, x, FY, 1, 0)
+    ptext(lab, x, FY, 1, l >= 8 and 0 or 6)
   else
     ptext(lab, x, FY, 1, 6)
   end
@@ -691,9 +695,11 @@ local function draw_big_value()
   local v = fmt_value(fid)
   local w = text_w(v, 2) + 9
   local bx = 125 - w       -- the frame's right edge is x 126
+  -- it leaves over three frames, down the greys (THE FADE, the 121st change)
+  local k = left >= 3 and 4 or left + 1
   U.R(bx, 40, w + 2, 15, 0)
-  U.frame(bx, 40, w + 2, 15, left > 0 and U.VAL or U.LAB)
-  ptext(v, bx + 5, 43, 2, left > 0 and 15 or U.LAB)
+  U.frame(bx, 40, w + 2, 15, U.tween(U.HAIR, U.VAL, k))
+  ptext(v, bx + 5, 43, 2, U.tween(U.RAIL, 15, k))
 end
 
 -- footer: K2 K3 | E2· E3· — four quiet words that never lie about the keys.
@@ -1132,7 +1138,7 @@ local function grain_cloud(frame, scan, pairs, cx, reach0, blobs, dim)
     local y = GR_MID + floor(clamp(pan + side + (hash(k, e, 2) * 2 - 1) * spread, -1, 1)
       * GR_HALF + 0.5)
     local sw = sin(PI * (age + 0.5) / life)
-    local l = dim and (U.RAIL + 1) or (4 + floor(sw * 11 + 0.5))
+    local l = dim or (4 + floor(sw * 11 + 0.5))
     if blobs then
       local sz = max(1, floor((1 + hash(k, e, 3) * 3) * sw + 0.5))
       U.R(floor(x - sz / 2), y - floor(sz / 2), sz, sz, l)
@@ -1212,7 +1218,7 @@ end
 -- speed, on the side the head came from. With erosion the take loses pieces.
 function M.VO.play(frame, hx, scan, dim)
   local A = M.VO.A
-  M.VO.ground(dim and (U.RAIL + 1) or U.VAL)
+  M.VO.ground(dim or U.VAL)
   if dim then return end
   local n = floor(4 + min(abs(scan), 2) * 6)
   local dir = scan < 0 and -1 or 1
@@ -1251,7 +1257,7 @@ function M.VO.warp(frame, hx, dim)
   for k = -2, 1 do
     local cx = floor(base + k * hop + hop / 2 + (hash(k + base, 9, 1) - 0.5) * rnd * 14)
     if not dim and k == 0 then M.VO.ground(U.VAL, cx - w + 2, cx + w - 2, 7) end
-    M.VO.lens(cx, w, dim and (U.RAIL + 1) or (k == 0 and U.HAND or U.LAB))
+    M.VO.lens(cx, w, dim or (k == 0 and U.HAND or U.LAB))
   end
 end
 -- PV: the take as columns 4 px apart. The columns at the head are bright
@@ -1262,10 +1268,11 @@ function M.VO.pv(frame, hx, dim)
     local d = abs(x - hx)
     local wob = (d < 6 and not dim) and floor(hash(x, frame, 3) * 4) or 0
     local a = max(2, min(20, A[x] * 2 + wob))
-    U.R(x, 44 - a, 2, a, dim and (U.RAIL + 1) or (d < 3 and U.HAND or (d < 10 and U.VAL or U.LAB)))
+    U.R(x, 44 - a, 2, a, dim or (d < 3 and U.HAND or (d < 10 and U.VAL or U.LAB)))
   end
 end
--- one voice's picture; `dim` draws it under a voice change
+-- one voice's picture; `dim` (a level, or nil) draws it flat at that level:
+-- the old voice under a voice change, a voice that starts or stops
 function M.VO.tex(mode, frame, hx, scan, dim)
   if mode == 5 then M.VO.play(frame, hx, scan, dim)
   elseif mode == 3 then M.VO.warp(frame, hx, dim)
@@ -1354,18 +1361,32 @@ local function body_VOICE(frame)
   V.fill(lo, hi)
   local ph = clamp(track_phase(), 0, 1)
   local hx = 2 + floor(clamp((ph - lo) / max(hi - lo, 0.0001), 0, 1) * 123 + 0.5)
-  if mode == 1 or silent then
+  -- THE FADE (the 121st change): a voice that starts rises out of the take's
+  -- outline over four frames, and one that stops (STOP, a mute, OFF) sinks
+  -- back into it; the needle fades with it. A voice change: the old picture
+  -- falls under the new one over the greys (VAL, LAB, RAIL), as the sound
+  -- crosses over.
+  local k = U.fade(U.SLOT.VOICE + cur_track(), mode ~= 1 and not silent)
+  local ca = frame - V.at
+  local old = V.from and ca >= 0 and ca < 3 and V.from ~= 1 and V.from ~= 7
+  if mode == 7 and k > 0 then
+    V.ring(frame, hx, scan, held_pv)
+  elseif k == 0 and not old then
     -- OFF, or nothing heard: the take's outline at RAIL, nothing white (the
     -- 114th change: a filled ground read as a grey slab)
     V.outline(U.RAIL)
-  elseif mode == 7 then
-    V.ring(frame, hx, scan, held_pv)
   else
-    if V.from and frame - V.at < 5 and V.from ~= 1 and V.from ~= 7 then
-      V.tex(V.from, frame, hx, scan, true)
-    end
-    V.tex(mode, frame, hx, scan, false)
-    U.needle(hx)
+    if k < 4 then V.outline(U.RAIL) end
+    local draw_new = mode ~= 1 and mode ~= 7 and k > 0
+    -- the new picture's level while it rises (nil: whole)
+    local nl = k < 4 and U.tween(0, U.VAL, k) or nil
+    if old then nl = min(nl or U.VAL, U.tween(0, U.VAL, ca + 1)) end
+    local ol = old and U.tween(0, U.VAL, 3 - ca) or 0
+    -- the dimmer of the two first, so the one that sounds more lies on top
+    if draw_new and nl and nl < ol then V.tex(mode, frame, hx, scan, nl) end
+    if old then V.tex(V.from, frame, hx, scan, ol) end
+    if draw_new and not (nl and nl < ol) then V.tex(mode, frame, hx, scan, nl) end
+    if draw_new then U.needle(hx, U.tween(0, U.HAND, k)) end
   end
   U.map(M.TK.mat_hi(wave), lo, hi, (mode ~= 1 and not silent) and ph or nil, mode == 1 or silent)
 end
@@ -1451,7 +1472,7 @@ end
 -- throw silences the engine. (Fields of M and M.TR: this file is at Lua's
 -- limit of 200 locals.)
 -- ============================================================================
-M.TR = {
+M.TR = { k = { 0, 0, 0, 0 },
   MODE = { "OFF", "GRAIN", "WARP", "PV", "PLAY", "CLOUD", "LIVE" },
   PAN = { "pan", "t2_pan", "t3_pan", "t4_pan" },
   COL = { "1", "2", "3", "4", "D", "R" },
@@ -1479,6 +1500,11 @@ local function track_sounds(n)
   return track_live(n)
 end
 M.track_sounds = track_sounds
+-- the focused track is heard now: it sounds, and STOP and the MASTER throw
+-- leave the engine heard (THE SIGNAL runs the chain only then)
+function M.flows()
+  return track_sounds(cur_track()) and pget("stop_all", 0) ~= 1 and (C.mix_gains()) > 0.001
+end
 -- where a level sits on the bar, 0 to 1, in dB
 function M.level_bar(v)
   local lo, hi = C.LEVEL_FLOOR, C.level_db(C.LEVEL_TOP)
@@ -1491,8 +1517,11 @@ function M.TR.head(n, focus, audible)
   local y = U.ROW_Y[n]
   local mode = clamp(floor(pget(C.MODE_ID[n], 1) + 0.5), 1, #M.TR.MODE)
   local sounds = audible and track_sounds(n)
+  -- a row whose track starts or stops sounding fades (THE FADE): M.TR.k[n]
+  local k = U.fade(U.SLOT.ROW + n, sounds)
+  M.TR.k[n] = k
   U.row_cell(U.TRACK[n], y, n == focus, sounds)
-  ptext(M.TR.MODE[mode], 12, y, 1, mode == 1 and U.RAIL or (sounds and U.VAL or U.LAB))
+  ptext(M.TR.MODE[mode], 12, y, 1, mode == 1 and U.RAIL or U.tween(U.LAB, U.VAL, k))
   return y, sounds, mode
 end
 -- the mark, the pan and the level bar of a row (or MUTE in the bar's place)
@@ -1578,9 +1607,9 @@ local function body_TRACKS(frame)
       U.R(SX, y + 2, SW, 1, U.RAIL)
       U.R(SX + floor(lo * (SW - 1)), y + 1, max(1, floor((hi - lo) * (SW - 1) + 0.5)), 3,
         mode == 1 and U.RAIL or (n == focus and U.VAL or U.LAB))
-      if sounds then
+      if M.TR.k[n] > 0 then
         local ph = n == 1 and C.play_phase or (C.play_phases[n] or 0)
-        U.R(SX + floor(clamp(ph, 0, 1) * (SW - 1)), y - 1, 1, 7, U.HAND)
+        U.R(SX + floor(clamp(ph, 0, 1) * (SW - 1)), y - 1, 1, 7, U.tween(0, U.HAND, M.TR.k[n]))
       end
     end
     M.TR.tail(n, y, focus, sounds, audible)
@@ -1879,7 +1908,7 @@ local function body_FILTER(frame)
   if drv > 0.005 then U.t_word("DRIVE") end
   if crush > 0.005 then U.t_word("CRUSH") end
   if mem then U.t_word("OPEN", U.HAND) end
-  U.chain("F")
+  U.chain("F", M.flows())
   -- the rails and their names on the floor
   screen.level(U.HAIR)
   for i = 1, 3 do
@@ -2175,7 +2204,7 @@ local function body_DELAY(frame)
   if mem.INF then U.t_word("INF", U.HAND) end
   if mem.KILL then U.t_word("KILL", U.HAND) end
   if pget("dly_rev", 0) > 0.005 then U.t_word(">REV") end
-  U.chain("D")
+  U.chain("D", M.flows())
   -- the base line, a tick at each second
   local nosend = live and S.no_send(S.DLY)
   U.hl(S.X0, 124, S.BASE, (live and not nosend) and U.RAIL or U.HAIR)
@@ -2193,10 +2222,12 @@ local function body_DELAY(frame)
     return
   end
   local fed = S.fed(S.DLY)
+  -- the echoes brighten as a feed starts and dim as it stops (THE FADE)
+  local kf = U.fade(U.SLOT.FED, fed)
   -- the onset and the echo taps: spaced by the time, falling by the ACTUAL
   -- feedback coefficient (the knob is curved through ctx.delay_fb_curve, so
   -- the taps match what you hear)
-  U.R(S.X0, S.BASE - 20, 2, 20, fed and U.HAND or U.LAB)
+  U.R(S.X0, S.BASE - 20, 2, 20, U.tween(U.LAB, U.HAND, kf))
   local sp = max(time * S.PPS, 6)
   local fbk = pget("delay_fb", 0.3)
   local fb = max(C.delay_fb_curve and C.delay_fb_curve(fbk) or fbk, 0.05)
@@ -2205,7 +2236,7 @@ local function body_DELAY(frame)
   local lit = fed and (floor(frame / max(1, time * FPS)) % 8) + 1 or 0
   local x, k = S.X0 + sp, 1
   while x <= 124 and h >= 1.5 do
-    local l = not fed and U.LAB or (k == lit and U.HAND or U.VAL)
+    local l = k == lit and U.HAND or U.tween(U.LAB, U.VAL, kf)
     local hh = floor(h + 0.5)
     U.R(floor(x), S.BASE - hh, 2, hh, l)
     h = h * fb
@@ -2236,7 +2267,7 @@ local function body_REVERB(frame)
   if mem.WASH then U.t_word("WASH", U.HAND) end
   if mem.BLOOM then U.t_word("BLOOM", U.HAND)
   elseif shim > 0.01 then U.t_word("SHIM") end
-  U.chain("R")
+  U.chain("R", M.flows())
   U.sends_row(S.REV, cur_track(), track_sounds, live)
   local size = clamp((pget("rev_size", 1) - 0.5) / 4.5, 0, 1)
   local hw4, hh4 = 34 + floor(size * 28 + 0.5), 6 + floor(size * 5 + 0.5)
@@ -2878,7 +2909,9 @@ local function body_SCENE(frame)
   if orbit then
     U.t_chip("ORBIT", true)
   elseif C.clock_word then
-    U.t_word(C.clock_word(), U.VAL)
+    local cw, cx = C.clock_word(), U.tx
+    U.t_word(cw, U.VAL)
+    U.t_beat(cx, text_w(cw, 1))
   end
   if not orbit and amt <= 0.001 and sel >= 1 and sc.slots[sel] then
     U.t_word(S.FADES)                  -- at rest with B filled (DECISION 2)
@@ -3218,6 +3251,8 @@ local function draw_tracks(blink, own)
   for n = 1, 4 do
     local x = (n - 1) * CELL_W
     local sounds = audible and track_sounds(n)
+    -- a track that starts or stops sounding fades (THE FADE, the 121st change)
+    local k = U.fade(U.SLOT.CELL + n, sounds)
     if recording and n == focus then
       -- REC: the box blinks, and between blinks its frame stays. The lit phase
       -- is a solid block with no number: with the number it was the white
@@ -3241,13 +3276,13 @@ local function draw_tracks(blink, own)
       ptext(BADGE[n], x + 1, 1, 1, 0)
       M.CELL[n] = "box"
     elseif n == focus then
-      ptext(BADGE[n], x + 1, 1, 1, sounds and 15 or 5)
+      ptext(BADGE[n], x + 1, 1, 1, U.tween(5, 15, k))
       screen.level(15)
       screen.rect(x + 1, 7, CELL_W - 2, 1)
       screen.fill()
       M.CELL[n] = "line"
     else
-      ptext(BADGE[n], x + 1, 1, 1, sounds and U.VAL or U.RAIL + 1)
+      ptext(BADGE[n], x + 1, 1, 1, U.tween(U.RAIL + 1, U.VAL, k))
       M.CELL[n] = sounds and "lit" or "dim"
     end
   end
@@ -3298,9 +3333,16 @@ local function draw_header()
   HF.SQ.on = pget("step_run", 0) == 1
   HF.LF.on = C.lfo and C.lfo.active() or false
   draw_hflags(x, dx0 - 2, blink)
+  -- the dot of the page just left keeps an afterglow for three frames, so
+  -- a turn of E1 shows which way it went (THE FADE, the 121st change)
+  if M.dot_page ~= page then M.dot_from, M.dot_page, M.dot_at = M.dot_page, page, frame end
+  local ga = frame - (M.dot_at or -99)
   for i = 1, #PAGES do
     local dx = dx0 + DOT_OFF[i]
-    screen.level(i == page and 15 or 2)
+    local l = 2
+    if i == page then l = 15
+    elseif i == M.dot_from and ga >= 0 and ga < 4 then l = U.tween(2, 15, 3 - ga) end
+    screen.level(l)
     screen.rect(dx, 4, 2, 2)
     screen.fill()
   end
@@ -3334,12 +3376,14 @@ local function draw_page_flash()
   local w = max(text_w(name, 2) + 12, 60)
   local x = floor(64 - w / 2)
   U.R(x, 20, w, 26, 0)
-  U.frame(x, 20, w, 26, left > 0 and U.VAL or U.LAB)
-  ptext_c(name, 64, 24, 2, left > 0 and 15 or U.LAB)
+  -- it leaves over three frames, down the greys (THE FADE)
+  local k = left >= 3 and 4 or left + 1
+  U.frame(x, 20, w, 26, U.tween(U.HAIR, U.VAL, k))
+  ptext_c(name, 64, 24, 2, U.tween(U.RAIL, 15, k))
   local dx = 64 - floor((#PAGES * 4 - 2) / 2)
   for i = 1, #PAGES do
-    if i == C.page then U.R(dx + (i - 1) * 4 - 1, 38, 4, 4, left > 0 and 15 or U.LAB)
-    else U.R(dx + (i - 1) * 4, 39, 2, 2, left > 0 and U.LAB or U.RAIL) end
+    if i == C.page then U.R(dx + (i - 1) * 4 - 1, 38, 4, 4, U.tween(U.RAIL, 15, k))
+    else U.R(dx + (i - 1) * 4, 39, 2, 2, U.tween(U.HAIR, U.LAB, k)) end
   end
 end
 

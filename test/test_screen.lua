@@ -37,6 +37,9 @@ for i = 1, 255 do
   if n == "Mpages" then Mp = v end
 end
 assert(CTX and Mp, "could not reach the script's ctx and the pages module")
+-- the promises below read settled states: THE FADE stands at its end until
+-- its own section (F) lets it run
+CTX.ui.still = true
 
 -- ---- material: a take, so the erase arc and the voice have something -----
 SCENARIO = function(t)
@@ -1077,18 +1080,27 @@ do
   for x = 26, 60 do if px(x, 3) > 0 then ink = ink + 1 end end
   ok(ink > 10, "...and the header draws the longer name")
   -- THE SAY: a RAIL band across the title row with the sentence at HAND,
-  -- for 1.2 s, its last frame at LAB, then gone. One place on every page.
+  -- for 1.2 s, then gone. One place on every page. On THE FADE (the 121st
+  -- change) it comes in at VAL and leaves over three frames: VAL, LAB, and
+  -- RAIL on a HAIR band.
   T.goto_page("FILTER"); CTX.page_flash = nil
   CTX.say("SAID HERE", false)
   redraw()
   ok(px(0, 10) == U.RAIL and px(127, 20) == U.RAIL, "the say is a RAIL band across the title row")
-  local hand = false
-  for x = 30, 100 do for y = 13, 17 do if px(x, y) == 15 then hand = true end end end
-  ok(hand, "...with its sentence at HAND")
-  _h.run_ticks(U.SAY_FRAMES - 1); redraw()
-  local lab = false
-  for x = 30, 100 do for y = 13, 17 do if px(x, y) == U.LAB then lab = true end end end
-  ok(px(0, 10) == U.RAIL and lab, "...its last frame is at LAB")
+  local function say_lv()
+    local m = 0
+    for x = 30, 100 do for y = 13, 17 do m = math.max(m, px(x, y)) end end
+    return m
+  end
+  ok(say_lv() == U.VAL, "...its sentence comes in at VAL")
+  _h.run_ticks(1); redraw()
+  ok(say_lv() == 15, "...with its sentence at HAND")
+  _h.run_ticks(U.SAY_FRAMES - 5); redraw()
+  ok(say_lv() == 15, "...for its whole life")
+  local lv = {}
+  for i = 1, 3 do _h.run_ticks(1); redraw(); lv[i] = say_lv() end
+  ok(lv[1] == U.VAL and lv[2] == U.LAB and lv[3] == U.RAIL and px(0, 10) == U.HAIR,
+    "...and leaves over three frames, down the greys (" .. table.concat(lv, " ") .. ")")
   _h.run_ticks(1); redraw()
   ok(px(0, 10) ~= U.RAIL or px(127, 20) ~= U.RAIL, "...and then it is gone")
   CTX.say("ON FILTER", false)
@@ -1099,11 +1111,13 @@ do
   enc(2, 1); redraw()
   local function pop_frame() return px(126, 47) end
   ok(pop_frame() == U.VAL, "the value pop is there on the first detent, framed at VAL")
-  while CTX.frame < CTX.flash_until do _h.run_ticks(1) end
+  while CTX.frame < CTX.flash_until - 2 do _h.run_ticks(1) end
+  local pl = {}
+  for i = 1, 3 do redraw(); pl[i] = pop_frame(); _h.run_ticks(1) end
+  ok(pl[1] < U.VAL and pl[1] > pl[2] and pl[2] > pl[3] and pl[3] > 0,
+    "...leaves over three frames, down the greys (" .. table.concat(pl, " ") .. ")")
   redraw()
-  ok(pop_frame() == U.LAB, "...dims on its last frame")
-  _h.run_ticks(1); redraw()
-  ok(pop_frame() ~= U.LAB and pop_frame() ~= U.VAL, "...and is gone on the next")
+  ok(pop_frame() == 0, "...and is gone on the next")
   -- THE PAGE POP: the name with its track, and the twelve dots, this page a block
   enc(1, 1); redraw()
   local dx = 64 - math.floor((#CTX.PAGES * 4 - 2) / 2)
@@ -1510,6 +1524,111 @@ do
   params:set("loop_start", a); params:set("loop_end", b)
   T.goto_page("TAKE"); redraw()
   ok(U.map_x(1) == 125, "TAKE's map is the whole 60 s again")
+end
+
+-- ============================================================================
+-- F · THE FADE and THE SIGNAL (the 121st change): a thing that starts,
+-- stops, appears or leaves climbs or falls over the greys in four frames; a
+-- light runs the chain on the beat; the sends flow; the bar under the tempo
+-- ============================================================================
+do
+  local U = CTX.ui
+  U.still = false
+  U.fade_reset()
+  local function lmax(x0, y0, x1, y1)
+    local m = 0
+    for y = y0, y1 do for x = x0, x1 do m = math.max(m, px(x, y)) end end
+    return m
+  end
+  params:set("track_sel", 1); params:set("mode", 5); params:set("stop_all", 0)
+  params:set("fx_dly", 0.6); params:set("delay_mix", 0.35)
+  T.goto_page("DELAY"); CTX.page_flash = nil; CTX.say_text = nil
+  _h.run_ticks(12)
+  ok(px(3, 12) == 15, "THE FADE: DELAY's chip is white while it sounds")
+  -- the chip goes out over the greys, and comes back the same way
+  params:set("delay_mix", 0)
+  local lv = {}
+  for i = 1, 4 do _h.run_ticks(1); lv[i] = px(3, 12) end
+  ok(lv[1] == 11 and lv[2] == 7 and lv[3] == 3 and lv[4] == 0,
+    "...WET to 0: the chip goes out over four frames (" .. table.concat(lv, " ") .. ")")
+  ok(px(2, 11) == U.LAB, "...and is the dim tag at the end")
+  params:set("delay_mix", 0.35)
+  for i = 1, 4 do _h.run_ticks(1); lv[i] = px(3, 12) end
+  ok(lv[1] == 3 and lv[2] == 7 and lv[3] == 11 and lv[4] == 15,
+    "...WET up: it lights over four frames (" .. table.concat(lv, " ") .. ")")
+  -- a key's pill: white at once on the latch, out over three frames
+  key(2, 1); key(2, 0); _h.run_ticks(1)
+  ok(px(0, 57) == 15, "a latched key's pill is white at once")
+  key(2, 1); key(2, 0)
+  for i = 1, 4 do _h.run_ticks(1); lv[i] = px(0, 57) end
+  ok(lv[1] == 11 and lv[2] == 7 and lv[3] == 3 and lv[4] == 0,
+    "...and goes out over three frames when it lets go (" .. table.concat(lv, " ") .. ")")
+  -- THE SIGNAL: once a beat a light runs F 1 2, then D and R together
+  -- (read on FILTER, where D is not the page's own stage)
+  T.goto_page("FILTER"); CTX.page_flash = nil
+  params:set("effect", 2); _h.run_ticks(6)
+  local fl, dl = {}, {}
+  local fpk, dpk
+  for i = 1, 16 do
+    _h.run_ticks(1)
+    fl[i] = lmax(U.CH_X[2], 13, U.CH_X[2] + 3, 17)
+    dl[i] = lmax(U.CH_X[4], 15, U.CH_X[4] + 3, 19)
+    if fl[i] == 15 and not fpk then fpk = i end
+    if fpk and not dpk and dl[i] == 15 and i > fpk then dpk = i end
+  end
+  ok(fpk and fl[fpk] == 15, "THE SIGNAL: the light reaches slot 1 (" .. table.concat(fl, " ") .. ")")
+  local fmin = 15
+  for i = 1, 16 do fmin = math.min(fmin, fl[i]) end
+  ok(fmin == U.VAL, "...and it falls back to VAL between beats (" .. fmin .. ")")
+  ok(dpk and dpk - fpk == 3, "...and D, which the track sends into, three frames after it ("
+    .. tostring(dpk) .. ")")
+  -- a shut send is not reached: R stays dark
+  local rl = 0
+  for i = 1, 8 do _h.run_ticks(1); rl = math.max(rl, lmax(U.CH_X[5], 15, U.CH_X[5] + 3, 19)) end
+  ok(rl == U.LAB, "...R, which it does not send into, is never lit (" .. rl .. ")")
+  T.goto_page("DELAY"); CTX.page_flash = nil
+  -- THE FLOW: light runs along the bar of a track that sends and sounds
+  local x0 = U.SEND_X[1]
+  local function bar() local t = {} for x = x0, x0 + 11 do t[#t + 1] = px(x, 50) end return table.concat(t, ",") end
+  _h.run_ticks(1); local b1 = bar()
+  _h.run_ticks(1); local b2 = bar()
+  ok(b1 ~= b2 and lmax(x0, 49, x0 + 11, 51) == 15, "THE FLOW: light runs along the send's bar")
+  params:set("fx_dly", 0); params:set("delay_mix", 0)
+  -- VOICE: STOP sinks the picture into its outline over four frames
+  T.goto_page("VOICE"); CTX.page_flash = nil
+  _h.run_ticks(12)
+  local function needle() return lmax(2, 30, 125, 30) end
+  ok(needle() == 15, "VOICE plays: the needle is white")
+  params:set("stop_all", 1)
+  for i = 1, 4 do _h.run_ticks(1); lv[i] = needle() end
+  ok(lv[1] > lv[2] and lv[2] > lv[3] and lv[3] >= lv[4] and lv[1] < 15,
+    "...STOP: the picture and the needle sink over the greys (" .. table.concat(lv, " ") .. ")")
+  params:set("stop_all", 0)
+  -- THE INVITATION comes up over the greys
+  local T1 = CTX.wave_any
+  params:set("track_sel", 2); params:set("t2_mode", 5)
+  T.goto_page("VOICE"); CTX.page_flash = nil
+  local il = {}
+  if not CTX.track_has(2) then
+    for i = 1, 4 do _h.run_ticks(1); il[i] = lmax(20, 30, 108, 36) end
+    ok(il[1] < il[2] and il[2] < il[3] and il[3] < il[4] and il[4] == U.VAL,
+      "THE INVITATION comes up over four frames (" .. table.concat(il, " ") .. ")")
+  end
+  params:set("track_sel", 1)
+  -- THE BAR: a line under the tempo, its beat white and fading
+  T.goto_page("SCENE"); CTX.page_flash = nil
+  params:set("orbit_on", 0)
+  local w = CTX.font.text_w(CTX.clock_word(), 1)
+  local seen = {}
+  for i = 1, 32 do
+    _h.run_ticks(1)
+    for q = 0, 3 do
+      local x = 2 + q * math.floor((w + 1) / 4)
+      if px(x, 19) == 15 then seen[q + 1] = true end
+    end
+  end
+  ok(seen[1] and seen[2] and seen[3] and seen[4], "THE BAR: each beat of the bar flashes in turn under the tempo")
+  U.still = true
 end
 
 T.report("screen harness OK")

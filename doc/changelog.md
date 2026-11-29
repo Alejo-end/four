@@ -6633,3 +6633,43 @@ the types ride `effect` and `effect2`, and maiden still reads `count: 211`.
   The render suite has `EFFECT_PITCH`, `EFFECT_SHIFT` and `EFFECT_VOWEL`. gate.py's
   `EFFECTS` names them.
 - Not on the norns. Not heard. The ritual, then probe6 and probe7 with the norns's scsynth.
+
+## The 121st change: THE FADE and THE SIGNAL (2026-11-29)
+
+The user played the 110th change on the norns ("pretty nice, I like it a lot", doc/ux-feedback.md
+item 37) and asked for the grey to white range on every page (b), for animations that tell
+what the device does without reading (c), and for the chain to read better (d). Lua only.
+- THE FADE, one law in the kit (lib/mui.lua: `U.fade`, `U.appear`, `U.tween`, `U.LIT`,
+  `U.SLOT`): a thing that starts, stops, appears or leaves climbs or falls over the greys in
+  four steps, one a frame, instead of popping. What is drawn is true on the first frame. A
+  key's pill is white at once on a press (the result of a hand) and fades only as it goes
+  out. A slot not drawn for more than 8 frames takes its state at once, so a page you come
+  back to shows no stale fade. Where: the header's track cells, the page dot just left (an
+  afterglow), every page's chip (the box fills with light inside the tag's frame), THE
+  CHAIN's stages, THE SAY (in at VAL, out over VAL, LAB, RAIL), VOICE (a voice that starts
+  rises out of the take's outline, STOP sinks it back; a voice change is a crossfade, the
+  dimmer picture drawn first), TRACKS's rows, DELAY's echoes, THE INVITATION, THE SENDS
+  ROW's bars, the value pop and the page pop (they leave over three frames).
+- THE SIGNAL: once a beat a light runs THE CHAIN of the focused track, F, 1, 2, the step,
+  then D and R in the same frame. A stage that works flashes white, one that lets the sound
+  through as it is flashes to VAL, a shut send is not reached. Only while the focused track
+  is heard (`Mp.flows`).
+- THE DESCENT: D and R stand 2 px lower than F 1 2 after a 3 px step; the letters moved
+  (`U.CH_X` 96 102 108 117 123), and D's and R's line is at y 21.
+- THE FLOW: on THE SENDS ROW a pip every 5 px runs along the bar of a track that sends and
+  sounds, toward the effect.
+- THE BAR: on SCENE the tempo is underlined in four parts, and the beat that falls flashes
+  white and fades (`U.t_beat`, `U.beat`, `U.flash`).
+- `U.still` holds every fade at its end and the signal off: test_screen sets it for the
+  promises that read settled states, and the render suite for its shots (`FOUR_FADE=1`
+  lets them run).
+- test_screen, section F: the chip's levels over four frames each way (11 7 3 0, 3 7 11
+  15), the pill (15, then 11 7 3 0), the signal's order (slot 1, then D three frames later,
+  a shut R never lit), the flow moving, VOICE sinking under STOP, the invitation rising,
+  each beat of THE BAR. The say and the value pop are read on their new law.
+- The cost, the offscreen renderer with Lua 5.3, the pages' Lua alone (the screen of
+  no-ops), the least of three runs of 3000 redraws: the mean of the twelve pages 145.2 us a
+  frame (142.7 before), FILTER +5.8 us, DELAY +8.3, REVERB +7.8, SCENE +2.7, the others
+  within 2 us. Primitive calls: FILTER 985 (983), DELAY 466 (462), REVERB 738 (735), SCENE
+  550 (546). The garbage of 30 redraws is unchanged on every page.
+- Not on the norns. Nothing to hear.

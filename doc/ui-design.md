@@ -110,8 +110,8 @@ One idiom for one thing, on every page.
 | THE NEEDLE | a 1 px line at HAND, y 23 to 43: a head that READS | TAKE, VOICE, TAPE, PADS, MASTER |
 | THE FLAG | a 5 x 5 block on a line: a head that WRITES. A pass that runs: solid. The place of the next pass: hollow. A locked ring: hollow and dim | TAKE, VOICE on the input, TAPE |
 | THE MAP | the floor of a page that holds material. The 60 s are a HAIR rail. The recorded part is at LAB. The window or loop is 3 px high at VAL. The head is a HAND tick | TAKE, VOICE, TAPE |
-| THE CHAIN | `F 1 2 . D R` at x 97 to 125 of the title row: the focused track's path. The stage this page edits is at HAND with a line under it (VAL while it does not sound). A stage that sounds is at VAL, one that does not is at LAB (the 111th change: RAIL did not read on the OLED) | FILTER, EFFECT, DELAY, REVERB |
-| THE SENDS ROW | the floor of the two shared effects: for each track its number and a 20 px bar of its send. Bright while that track sounds. A line under the focused track's number | DELAY, REVERB |
+| THE CHAIN | `F 1 2` and, after a step down, `D R` 2 px lower, at x 96 to 126 of the title row: the focused track's path, and its descent into the shared effects (the 121st change). The stage this page edits is at HAND with a line under it (VAL while it does not sound). A stage that sounds is at VAL, one that does not is at LAB (the 111th change: RAIL did not read on the OLED). THE SIGNAL runs it on the beat (2.9) | FILTER, DELAY, REVERB (EFFECT's two halves are its two middle stages since the 115th change) |
+| THE SENDS ROW | the floor of the two shared effects: for each track its number and a 20 px bar of its send. Bright while that track sounds. A line under the focused track's number. THE FLOW runs along a bar that feeds (2.9) | DELAY, REVERB |
 | THE LEVEL BAR | travel at RAIL, meter at VAL, knob as a tick, two dots at 0 dB | TRACKS, the mix pop, MASTER |
 | THE STEREO METER | two 2 px bars with peak pips | TAKE (while it records), MASTER |
 | THE FOCUS BAND | a HAIR band 9 px high behind the row in the hand, with a white cell | TRACKS, the sends, the mix pop, MASTER, MOTION |
@@ -179,7 +179,8 @@ stand at 0.4, 0.7, 0.9 and 1. A pop leaves in 2 frames.
 
 **What an animation must never do.**
 
-- Delay the truth. The state is drawn right on frame 1. A landing is drawn over a state
+- Delay the truth. The state is drawn right on frame 1 (THE FADE changes how bright it
+  is for four frames, never what is drawn). A landing is drawn over a state
   that is already true, and a key or knob during it is obeyed at once.
 - Move in silence. A silent track's spectrum, cloud, echoes and room stand still
   and dim. STOP holds every head.
@@ -192,6 +193,39 @@ stand at 0.4, 0.7, 0.9 and 1. A pop leaves in 2 frames.
   `move` with its `line`. The limit for every body is the calls of the heaviest body
   today (FILTER). test_screen counts them (section 8).
 - Run on a second clock. Everything is a function of `ctx.frame`.
+
+**THE FADE (the 121st change).** The user, after playing the 110th change: the fade of a
+drawing in and out over the grey levels "is really good", and should be on every page.
+One law in the kit (`U.fade`, `U.appear`, `U.tween`, `U.LIT`): a thing that starts,
+stops, appears or leaves climbs or falls over the greys in four steps (0.2, 0.45, 0.75 and
+1 of the way, one a frame: 267 ms) instead of popping. What is drawn is true on the first
+frame; only its light lags. The result of a hand is still right at once: a key's pill is
+white on the press and only its going out fades. A slot that was not drawn for more than
+8 frames (a page away) takes its state at once, so a fade is seen only where it happens.
+
+| Where | What fades |
+|---|---|
+| the header | a track's cell as it starts or stops sounding; the dot of the page just left (an afterglow of three frames: which way E1 went) |
+| the title row | the chip: as its state starts to sound the box fills with light inside the tag's frame, and as it stops it goes out the same way. THE CHAIN's stages as they turn on or off. THE SAY comes in at VAL and leaves over three frames (VAL, LAB, RAIL on a HAIR band) |
+| the stage | VOICE: a voice that starts rises out of the take's outline and one that stops (STOP, a mute, OFF) sinks back into it, the needle with it; a voice change is a crossfade, the old picture falling (VAL, LAB, RAIL) as the new one rises, the dimmer drawn first. TRACKS: a row's voice word and head. DELAY: the echoes as a feed starts or stops. THE INVITATION comes up over four frames |
+| the floor | THE SENDS ROW: a send that opens or shuts |
+| the footer | a key's pill goes out over three frames; the value pop and the page pop leave over three |
+
+**THE SIGNAL (the 121st change).** The user: animations "that tell you what is going on in
+the device without you having to read much", inspired by the OP-XY and not copied. The
+OP-XY lent one idea: a small light that moves at the instrument's own pulse and shows a
+path. four's version is in its greys and on its own grid, and each one is data:
+
+| Name | What moves | What it means |
+|---|---|---|
+| THE SIGNAL | once a beat a light runs THE CHAIN: F, 1, 2, the step, then D and R in the same frame. A stage that works flashes white, one that lets the sound through as it is (an open filter, an empty slot) flashes to VAL, a send that is shut is not reached | the direction of the sound through the focused track, which stages act on it, and that the two sends are two taps of one sound. Only while the focused track is heard |
+| THE DESCENT | D and R stand 2 px lower than F 1 2, after a step | the sends leave the track's path for the shared effects |
+| THE FLOW | on THE SENDS ROW, a pip every 5 px runs along the bar of a track that sends and sounds, 1 px a frame, toward the effect | sound going down into the effect, as much as the bar is long. A silent track's bar stands still |
+| THE BAR | a line under SCENE's tempo in four parts; the beat that falls flashes white and fades over the greys | the clock: the beat and its place in the bar, which the recall quantize, the chains and a take on the clock wait for |
+
+Every one of them is a function of `ctx.frame` or the clock's beats, allocates nothing and
+costs a few rects (section 6.4 lists the cost). `U.still` (the tests and the gallery) holds
+every fade at its end and the signal off, so a shot shows the settled state.
 
 **The 23 animations**, each with its key frames on the sheet and its GIF:
 
@@ -616,6 +650,8 @@ lib/mpages.lua and four.lua are at Lua's limit of 200 locals in the main chunk.
 | test_control | K3 tap still cycles (three pages). K3 held with E3 commits once at the release: count the engine's mode calls. K1 aborts. E2 and E3 under a held K3 move no param of the page. The hold no longer changes the focus. On EFFECT, E2 in the picker reaches `effect2`. The fold's cases. The mix pop's cases of doc/s4-build-plan.md, with E2 on the pan, and on `fx_dly` on DELAY and `fx_rev` on REVERB |
 | test_control, the lists | `grain_src` and twins classified. Group counts. The single file fresh. doc/controls.md fresh |
 | The three Exquis runs | Every step. PADS and TAKE change pixels only |
+| test_screen F (the 121st change) | THE FADE read over frames: a chip goes out 11 7 3 0 and lights 3 7 11 15, a pill is white at once and goes out 11 7 3 0, STOP sinks VOICE, the invitation rises. THE SIGNAL reaches slot 1, then D three frames later, never a shut R; THE FLOW moves; every beat of THE BAR flashes |
+| The cost of a motion (the 121st change on) | The offscreen renderer with Lua 5.3, the screen of no-ops, the least of three runs of 3000 redraws a page (a bench outside the repo). The 121st change: the twelve pages' mean 145.2 us a frame against 142.7, DELAY +8.3, REVERB +7.8, FILTER +5.8, SCENE +2.7 |
 
 For every step: `LUA53=~/lua53/lua-5.3.6/src/lua lua test/check.lua`, then look at every
 changed shot. A redraw error on the device is a black screen.

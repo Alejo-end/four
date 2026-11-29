@@ -8,7 +8,7 @@ block current, and add a change-log entry for every change.
 
 ---
 
-## STATUS (2026-11-29, after the 120th change; the 110th is deployed, the 111th to the 120th are not)
+## STATUS (2026-11-29, after the 121st change; the 110th is deployed, the 111th to the 121st are not)
 
 This block is the one record of the device, the fingerprint and what nobody has heard.
 doc/plan.md points here. Keep it current. When you change it, date it.
@@ -76,6 +76,11 @@ its day. The device runs 199 since 2026-11-21; 211 is not on it yet.
   first send (WET up from 0 with no send sends the focus at half), LOAD on an empty TAKE's
   K3 (norns's file browser), EFFECT in two halves, MASTER's fader and diagram, TAPE's map
   on the loop.
+- THE MOTION PASS (the 121st change on, Lua only, doc/ui-design.md 2.9): THE FADE, one
+  law in the kit for every page (a thing that starts, stops, appears or leaves climbs or
+  falls over the greys in four frames), and THE SIGNAL (a light runs the focused track's
+  chain on the beat, D and R a step lower, light flows along a send's bar, SCENE's bar
+  under the tempo).
 - THE S-4 WORK (the 104th to the 109th change, doc/s4-build-plan.md): every throw is a
   param (`throw_*`), FOLLOW, scenes that chain and Program Change (`scene_rule`,
   `scene_pc`), copy a track (K1+K3 twice on TRACKS), three grain randoms (`grain_rev`,
@@ -273,6 +278,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 119th: SCENE: K3 held is the CHAIN picker (the rule on the wheel, CHANCE and BARS as rows), CAP on the release (Lua, test tools) | no | no |
 | 120th: the polish's documents: doc/ui rendered again, STATUS and Next work | documents only | |
 | the new effects: PITCH, SHIFT and VOWEL, three effect types after ECHO (PitchShift, FreqShift, BPF; no command, `count: 211`) (engine, Lua, test tools) | no. Needs the engine ritual | no. The user asked for it: "the effects are a bit boring" |
+| 121st: THE FADE (a thing that starts, stops, appears or leaves climbs or falls over the greys in four frames, on every page) and THE SIGNAL (a light runs the chain on the beat, D and R a step lower, the sends flow, SCENE's bar) (Lua, test tools) | no | nothing to hear |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody
@@ -362,12 +368,13 @@ the number 114 until 2026-11-27). `full-review` was
 merged into `main` on 2026-10-23. mangler2 then forked from mangler and became four.
 doc/changelog.md holds that history.
 
-**Next work:** deploy the 111th to the 120th change: they are Lua only, so rsync (the
+**Next work:** deploy the 111th to the 121st change: they are Lua only, so rsync (the
 deploy line below) and reload the script, no RESTART; the count stays 211. Then walk them
 on the OLED: the flags' words and K1's list, the pickers' rows (VOICE on GRAIN, MOTION's
 SHAPE, SCENE's CHAIN), LOAD from an empty TAKE (norns's `fileselect` opened from a key has
 not run on the device), EFFECT's halves on real material, MASTER's fader, HAIR and RAIL on
-the dim screen. Still open from the review: erosion on tracks 2 to 4 is engine work, so
+the dim screen, the fades' four steps and the chain's signal on the OLED (does a step of
+grey read, is the signal calm or busy at the user's tempo). Still open from the review: erosion on tracks 2 to 4 is engine work, so
 VOICE in PLAY keeps FRZ and SPEED/PITCH there.
 The 89th to the 110th change are on the norns (2026-11-29). The user tests them:
 the listening list of doc/s4-build-plan.md section 9, HAIR against RAIL and every page on the
@@ -871,4 +878,7 @@ Lua 5.3 and 5.5, so the orbit's shot differs across them by design.
   SLOT) read their value at rest. E1 pops the page name big for a moment.
 - VOICE draws the active mode's own texture (one unbroken wave, grains, warp windows,
   spectral columns).
+- Nothing pops: a thing that starts, stops, appears or leaves fades over the greys in four
+  frames through the kit's one law (`U.fade`, `U.appear`), and a moving light is data (the
+  chain's signal on the beat, the sends' flow, the bar). doc/ui-design.md 2.9.
 - The redraw path allocates nothing per frame.
