@@ -86,7 +86,7 @@ day. The device runs 199 since 2026-11-21.
   quieter than before the tenth change, so drive and RESON bite later on the knob.
 - The tape is the one softcut deck, on the deck law in lib/mdeck.lua. A pass records
   what four plays: `cut_source` starts at 1 (WET, the engine's output), and K1+E3 on
-  TAPE turns it to DRY, the line input alone. TAPE names the source and says when a pass
+  TAPE turns it to DRY, the line input alone. TAPE names the source (a tag in every state) and says when a pass
   hears nothing. A new take (a REPLACE pass) starts at the tape's start, and its loop is
   the first seconds of the tape. The layer decks are gone. `MOTION_IDS` keeps their fourteen ids in
   place as tombstones (`MOTION_TOMBSTONES`). `data/layers/` and doc/layers.md stay,
@@ -230,6 +230,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 97th: THE FOLD: LIVE is GRAIN with the source LIVE (`grain_src` and twins, the picker's E2, K2 LOCK, E2 SIZE E3 POS) (Lua, test tools) | no | nothing to hear |
 | 98th: FILTER and EFFECT: the chain, OPEN's ghost, the still spectrum, the wire through two slots, the picker on both (E2 the slot) (Lua, test tools) | no | nothing to hear |
 | 99th: DELAY and REVERB: the time and decay chips, the walking light, four wide rooms, the sends row (Lua, test tools) | no | nothing to hear. The user to look at `reverb.png` (the rooms) |
+| 100th: TAPE: the reels at the ends, the pack, the map, the source as a tag in every state, the say held while silent (Lua, test tools) | no | nothing to hear |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody

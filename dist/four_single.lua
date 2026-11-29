@@ -6749,18 +6749,6 @@ local function deck_view(ls, le, mat_lo, mat_hi, len)
   return 0, 1
 end
 
--- where the strip sits in the whole deck: a rail one pixel high with the
--- shown stretch lit. Drawn only when the strip is a part of the deck.
-local function view_map(x0, x1, y, lo, span, lvl)
-  if span > 0.98 then return end
-  local w = x1 - x0
-  screen.level(1)
-  screen.rect(x0, y, w + 1, 1)
-  screen.fill()
-  screen.level(lvl)
-  screen.rect(x0 + floor(lo * w), y, max(2, floor(span * w + 0.5)), 1)
-  screen.fill()
-end
 
 -- the head on a zoomed strip, or nil when it is outside the strip
 local function view_x(ph, x0, x1, lo, span)
@@ -6769,19 +6757,6 @@ local function view_x(ph, x0, x1, lo, span)
   return x0 + floor(t * (x1 - x0))
 end
 
--- the record-SOURCE flag: what a pass records is never a hidden mode. WET
--- (the default: what four plays) reads dim. A blend and DRY (the line input
--- alone) read bright. Reads the EFFECTIVE source.
-local function src_flag(x, y)
-  local src = C.eff_cut_source()
-  if src > 0.98 then
-    ptext("SRC WET", x, y, 1, 5)
-  elseif src < 0.02 then
-    ptext("SRC DRY", x, y, 1, 9)
-  else
-    ptext("SRC WET " .. floor(src * 100 + 0.5) .. "%", x, y, 1, 9)
-  end
-end
 
 -- footer words per param id: the owning page's own vocabulary — these are
 -- also the MOTION lane names, so a lane says what its page says
@@ -8043,97 +8018,112 @@ function M.draw_mix_pop()
 end
 
 -- ============================================================================
--- 3 · TAPE — the second deck: the REELS (two reels spin at the effective
---     rate — reverse spins backward, stopped stands still — above the loop
---     track + head, with the loop readout on the right)
+-- 3 · TAPE — the second deck (doc/ui-design.md 3.4, the hundredth change).
+--     The stage is the tape between its two reels: the reels turn at the
+--     effective rate (reverse backward, STOP still) and the pack moves from
+--     the left reel to the right one as the loop goes round. The loop is the
+--     strip between them, zoomed onto the loop. THE NEEDLE is the head, THE
+--     FLAG while a pass records, with the fresh sound bright behind it. The
+--     floor is THE MAP. The title row: PLAY or REC, the source as a tag
+--     (always), REV DUB FRZ, the loop's length. (Fields of M.TP: this file
+--     is at Lua's limit of 200 locals.)
 -- ============================================================================
-local REEL_X = { 46, 86 }   -- the two reel centers
-local reel_angle = 0        -- persistent spin accumulator, driven by tape rate
--- a line of text over the reels, in a black pocket so that the spokes do not
--- cross it. The SOURCE knob (K1+E3) picks what a pass records.
-local TAPE_NO_SOUND = "NO SOUND - K1+E3 SOURCE"
-local function tape_say(msg, lvl)
-  local w = text_w(msg, 1)
-  screen.level(0)
-  screen.rect(64 - floor(w / 2) - 3, 25, w + 6, 8)   -- under the SRC flag's rows
+M.TP = { ang = 0, X0 = 25, X1 = 102, RX = { 11, 116 }, BLEND = {},
+  NO_SOUND = "NO SOUND - K1+E3 SOURCE" }
+for i = 0, 100 do M.TP.BLEND[i] = "WET " .. i .. "%" end
+-- the source of a pass in words: WET (the default: what four plays), DRY
+-- (the line input alone) or the blend. Reads the EFFECTIVE source.
+function M.TP.src()
+  local src = C.eff_cut_source()
+  if src > 0.98 then return "WET", false end
+  if src < 0.02 then return "DRY", true end
+  return M.TP.BLEND[floor(src * 100 + 0.5)], true
+end
+-- a reel: the pack of tape (a disc of radius `pack`), the flange, three spokes
+function M.TP.reel(cx, pack, ang, l)
+  screen.level(U.RAIL)
+  screen.circle(cx, 33, pack)
   screen.fill()
-  ptext_c(msg, 64, 26, 1, lvl)
+  screen.level(l)
+  screen.circle(cx, 33, 9)
+  screen.stroke()
+  for k = 0, 2 do
+    local a = ang + k * 2.094
+    screen.move(cx + cos(a) * 2.5, 33 + sin(a) * 2.5)
+    screen.line(cx + cos(a) * (pack - 0.5), 33 + sin(a) * (pack - 0.5))
+  end
+  screen.stroke()
+  U.R(cx - 1, 32, 3, 3, l)
 end
 local function body_TAPE(frame)
+  local P = M.TP
   local a2, b2 = pget("loop_start", 0), pget("loop_end", 1)
   local lo, hi = min(a2, b2), max(a2, b2)
   local lspan = max(hi - lo, 0.001)
-  -- the reels spin at the effective rate: reverse -> backward, stopped -> still.
-  -- STOP halts the tape head (the rate law folds it), so it halts the reels
-  local r = pget("tape_rate", 1) * (pget("tape_reverse", 0) == 1 and -1 or 1)
-    * (1 - pget("stop_all", 0))
-  reel_angle = reel_angle + r * 0.35
-  for _, cx in ipairs(REEL_X) do
-    screen.level(4)
-    screen.circle(cx, 24, 8)
-    screen.stroke()
-    screen.level(6)                      -- hub
-    screen.rect(cx - 1, 23, 3, 3)
-    screen.fill()
-    screen.level(10)                     -- three spokes, inner r2.5 -> r6.5
-    for k = 0, 2 do
-      local a = reel_angle + k * 2.094
-      local ca, sa = cos(a), sin(a)
-      screen.move(cx + ca * 2.5, 24 + sa * 2.5)
-      screen.line(cx + ca * 6.5, 24 + sa * 6.5)
-    end
-    screen.stroke()
-  end
-  screen.level(4)                        -- straight tape guides between the reels
-  screen.move(46, 16) screen.line(86, 16)
-  screen.move(46, 32) screen.line(86, 32)
-  screen.stroke()
-  -- the loop below, as what is ON it: the strip is the loop (or the pass
-  -- that is still open), with the head, and under it where that sits in the
-  -- 60s of tape
+  local len = C.TAPE_LEN or 60
   local _, tape_g = C.mix_gains()
   local heard = tape_g > 0.001
-  local td = C.tape_deck
-  local vlo, vspan = deck_view(a2, b2, td and td.mat_lo, td and td.mat_hi, C.TAPE_LEN or 60)
-  local x0, x1 = 2, 125
   local recording = pget("tape_rec", 0) == 1 and pget("tape_freeze", 0) == 0
-  if C.twave_any or recording then
-    screen.level(heard and 10 or 5)
-    wave_lane(twave, x0, x1, 42, 5, 1, 5, vlo, vspan)
-    if lspan < 0.999 then               -- the loop's two ends
-      screen.level(6)
-      screen.rect(x0 - 1, 36, 1, 13)
-      screen.rect(x1 + 1, 36, 1, 13)
-      screen.fill()
-    end
-    local hx = view_x(clamp(C.tape_phase, 0, 1), x0, x1, vlo, vspan)
-    if hx then
-      screen.level(heard and 15 or 7)
-      screen.rect(hx, 36, 1, 13)
-      screen.fill()
-    end
-    view_map(x0, x1, 51, vlo, vspan, heard and 8 or 4)
-  else
-    screen.level(2)
-    screen.rect(x0, 42, x1 - x0 + 1, 1)
-    screen.fill()
+  local empty = not C.twave_any and not recording
+  -- the title row
+  U.title()
+  if recording then U.t_chip("REC", true)
+  elseif empty then U.t_chip("STOP", false)
+  else U.t_chip("PLAY", heard) end
+  local sw, odd = P.src()
+  U.t_tag(sw, odd and U.VAL or U.LAB)
+  if pget("tape_reverse", 0) == 1 then U.t_word("REV") end
+  if pget("tape_pre", 0) > 0.001 then U.t_word("DUB") end
+  if pget("tape_freeze", 0) == 1 then U.t_word("FRZ") end
+  if not empty and not heard and not recording then U.t_state("SEE MASTER")
+  elseif not empty then U.t_state(U.secs(lspan * len), U.VAL) end
+  -- the reels turn at the effective rate: reverse -> backward, stopped ->
+  -- still. STOP halts the tape head (the rate law folds it), so it halts the
+  -- reels. The pack winds from left to right once a loop.
+  local r = pget("tape_rate", 1) * (pget("tape_reverse", 0) == 1 and -1 or 1)
+    * (1 - pget("stop_all", 0))
+  P.ang = P.ang + r * 0.35
+  local ph = clamp((C.tape_phase - lo) / lspan, 0, 1)
+  if empty then ph = 0 end
+  local rl = (heard or recording) and U.VAL or U.LAB
+  P.reel(P.RX[1], 4 + floor((1 - ph) * 4 + 0.5), P.ang, rl)
+  P.reel(P.RX[2], 4 + floor(ph * 4 + 0.5), P.ang, rl)
+  U.hl(21, 106, 23, U.RAIL)
+  U.hl(21, 106, 43, U.RAIL)
+  local x0, x1 = P.X0, P.X1
+  if empty then
+    U.hl(x0, x1, 33, U.HAIR)
+    U.invite("EMPTY - K2 REC")
+    U.map(nil, nil, nil, nil)
+    return
   end
-  ptext_r(string.format("%.1fS", lspan * (C.TAPE_LEN or 60)), 126, 12, 1, 5)
-  src_flag(2, 20)
+  -- the loop, as what is ON it: the strip is the loop (or the pass that is
+  -- still open), with the head
+  local td = C.tape_deck
+  local vlo, vspan = deck_view(a2, b2, td and td.mat_lo, td and td.mat_hi, len)
+  screen.level(heard and U.VAL or U.LAB)
+  wave_lane(twave, x0, x1, 33, 8, 1, 8, vlo, vspan)
+  local hx = view_x(clamp(C.tape_phase, 0, 1), x0, x1, vlo, vspan)
+  if hx then
+    if recording then
+      -- the fresh sound behind the flag, bright (when the pass hears one)
+      for d = 1, C.tape_heard and 9 or 0 do
+        local x = hx - d * (r < 0 and -1 or 1)
+        if x >= x0 and x <= x1 then U.R(x, 30, 1, 7, U.HAND - floor(d / 2) * 2) end
+      end
+      U.flag(hx, true)
+    else
+      U.needle(hx, heard and U.HAND or U.VAL)
+    end
+  end
+  U.map(td and td.mat_hi or 1, lo, hi, clamp(C.tape_phase, 0, 1), not heard)
+  -- a pass that hears nothing says so while it runs (a silent source looks
+  -- like a tape that does not record), as long as it is true; what the pass
+  -- that just closed did, for two seconds
   if recording then
-    chip("REC", 2, 12)                -- steady: the header T is the blink
-    -- a pass that hears nothing says so while it runs: a silent source
-    -- looks like a tape that does not record
-    if (C.tape_quiet or 0) > FPS then tape_say(TAPE_NO_SOUND, 10) end
+    if (C.tape_quiet or 0) > FPS then U.say_band(P.NO_SOUND) end
   elseif C.tape_msg and (frame - (C.tape_msg_at or -1e9)) < FPS * 2 then
-    tape_say(C.tape_msg, 12)          -- what the pass that just closed did
-  elseif not C.twave_any then
-    ptext_c("EMPTY - K2 REC", 64, 26, 1, 10)
-  elseif not heard then
-    -- a loop that plays unheard is the tape's commonest puzzle: say where
-    -- the sound went
-    ptext_r("SILENT", 126, 20, 1, 9)
-    ptext_r("SEE MIX", 126, 28, 1, 5)
+    U.say_band(C.tape_msg)
   end
 end
 

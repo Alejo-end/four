@@ -261,9 +261,12 @@ four alone, turn DRY/WET to 1 and MONITOR down. The input gain is `PARAMS > LEVE
 A take records the input clean, whatever these two say.
 
 A tape pass records what four plays: the tracks and their effects, and the input as far
-as DRY/WET on MASTER lets it through. The page says `SRC WET`. Hold K1 and turn E3 down to
-`SRC DRY`, and a pass records the line input alone. If the source is silent while the
-tape records, the page says `NO SOUND - K1+E3 SOURCE`. A new take starts at the start of
+as DRY/WET on MASTER lets it through. The box beside PLAY or REC says `WET`. Hold K1 and
+turn E3 down to `DRY`, and a pass records the line input alone. If the source is silent
+while the tape records, the row under the header says `NO SOUND - K1+E3 SOURCE` for as
+long as it is true. TAPE draws the loop between two reels: they turn at the tape's speed,
+and the tape winds from the left reel onto the right one as the loop goes round. A tape
+that plays unheard (MASTER thrown to the engine) is dim and says `SEE MASTER`. A new take starts at the start of
 the tape. A take longer than the tape's 60 seconds fills it, and the page says
 `TAPE FULL - 60 S`.
 
@@ -543,8 +546,8 @@ is off, an effect at zero and a reverb at zero do not run.
 5. Some reverb parameters do nothing. The room reads only decay, damp and size.
 6. A loop plays that is not the take. It is the tape. MASTER shows which deck you hear. Erase
    the tape on TAPE with K1 plus K3.
-7. The tape records nothing, and TAPE says `NO SOUND`. Its source is silent. At `SRC WET`
-   it records what four plays, and at `SRC DRY` the line input alone. On TAPE, hold K1
+7. The tape records nothing, and TAPE says `NO SOUND`. Its source is silent. At `WET`
+   it records what four plays, and at `DRY` the line input alone. On TAPE, hold K1
    and turn E3.
 8. The screen is black or frozen after the load. A Lua error is inside the redraw. Scroll
    maiden below the ok line for the traceback.

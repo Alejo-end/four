@@ -6068,3 +6068,23 @@ came with the ninety-fourth change.
   at LAB and at HAND, a send bar's width, the walking light and its rest, every time chip
   fits, REVERB's chip and the rooms' size.
 - Not on the norns. Nothing to hear. The user has not seen the wide rooms (`reverb.png`).
+
+four, hundredth change: **TAPE (Lua, test tools, documents)**. 2026-11-29. The tenth step
+of doc/ui-design.md (3.4).
+- The stage is the tape between its two reels: the reels stand at the two ends (x 11 and
+  116) and the loop is the strip between them, zoomed onto the loop as before. The reels
+  turn at the rate, backward in reverse, and stand under STOP. New: the pack of tape moves
+  from the left reel to the right one as the loop goes round.
+- THE NEEDLE is the head. While a pass records it is THE FLAG, with the fresh sound bright
+  behind it (when the pass hears one). The floor is THE MAP: the loop in the 60 s.
+- The title row: the chip PLAY or REC (STOP, a dim tag, on an empty tape). The source is
+  a tag in every state: `WET` at LAB, `DRY` or the blend (`WET 60%`, from a table) at VAL.
+  Quiet words: REV, DUB, FRZ. The state word is the loop's length, or `SEE MASTER` for a
+  tape that plays unheard (its chip is then a dim tag and the strip at LAB).
+- `NO SOUND - K1+E3 SOURCE` is THE SAY's band for as long as it is true, and the closing
+  messages (`NO SOUND RECORDED`, `TAPE FULL - 60 S`) are the band for two seconds. The
+  pocket over the reels, `src_flag` and `view_map` are gone.
+- test_screen's section 14 is rewritten: the tag's level at WET and DRY and its place in
+  every state, the band after a second of silence and as long as it lasts, its leave, the
+  closing message, and the pack that winds from the left reel to the right.
+- Not on the norns. Nothing to hear.

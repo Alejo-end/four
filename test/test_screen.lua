@@ -761,49 +761,70 @@ end
 
 -- ============================================================================
 -- 14 · TAPE says what a pass records, and says when a pass hears nothing
+--      (the hundredth change: the source is a tag in every state, and the
+--      message is THE SAY's band, held as long as its cause)
 -- ============================================================================
 do
-  local function lit(x0, y0, x1, y1, lvl)
-    local n = 0
-    for y = y0, y1 do for x = x0, x1 do if px(x, y) == lvl then n = n + 1 end end end
-    return n
-  end
+  local U = CTX.ui
   local function amps(i, o)
     _h.push("amp_in_l", i); _h.push("amp_in_r", i)
     _h.push("amp_out_l", o); _h.push("amp_out_r", o)
   end
-  T.goto_page("TAPE"); _h.run_ticks(2)
-  -- the flag sits left of the reels, on rows 20 to 24
+  -- the tag: the second box of the title row; its frame's level
+  local function tag_level()
+    local word = (params:get("tape_rec") == 1) and "REC" or (CTX.twave_any and "PLAY" or "STOP")
+    local x = 2 + CTX.font.text_w(word, 1) + 5 + 2       -- the tag's left edge
+    return px(x, 15), x
+  end
+  local function band() return px(0, 10) == U.RAIL and px(127, 20) == U.RAIL end
+  T.goto_page("TAPE"); CTX.page_flash = nil; _h.run_ticks(2)
   params:set("cut_source", 1); _h.run_ticks(1); redraw()
-  ok(lit(2, 20, 34, 24, 5) > 20 and lit(2, 20, 34, 24, 9) == 0,
-    "at WET, the default, TAPE draws SRC WET dim")
+  local l = tag_level()
+  ok(l == U.LAB, "at WET, the default, TAPE's source tag is dim (level " .. l .. ")")
   params:set("cut_source", 0); _h.run_ticks(1); redraw()
-  ok(lit(2, 20, 34, 24, 9) > 20, "at DRY it draws SRC DRY bright: the tape records the input alone")
+  l = tag_level()
+  ok(l == U.VAL, "at DRY it is bright: the tape records the input alone (level " .. l .. ")")
   params:set("cut_source", 1)
-  -- the message's row, rows 26 to 30. Read it between the reels (x 56 to
-  -- 76), where nothing else draws: the spokes are as bright as the hint
   local w = CTX.font.text_w("NO SOUND - K1+E3 SOURCE", 1)
   ok(w <= 124, "the hint fits the screen (" .. w .. " px)")
   amps(0, 0); _h.run_ticks(1)
   params:set("tape_rec", 1)
   _h.run_ticks(4); redraw()
-  ok(lit(56, 26, 76, 30, 10) == 0, "a pass that just opened says nothing yet")
+  ok(not band() and tag_level() > 0, "a pass that just opened says nothing yet, and still names its source")
   _h.run_ticks(30); redraw()
-  ok(lit(56, 26, 76, 30, 10) > 15, "after a second of silence at the source it says NO SOUND - K1+E3 SOURCE")
+  ok(band(), "after a second of silence at the source it says NO SOUND - K1+E3 SOURCE")
+  _h.run_ticks(60); redraw()
+  ok(band(), "...and holds it as long as the source is silent")
   amps(0, 0.5); _h.run_ticks(2); redraw()
-  ok(lit(56, 26, 76, 30, 10) == 0, "the hint leaves when the source sounds")
+  ok(not band(), "the hint leaves when the source sounds")
   params:set("tape_rec", 0); _h.run_ticks(1); redraw()
-  ok(lit(56, 26, 76, 30, 12) == 0, "a pass that heard a sound closes without a message")
+  ok(not band(), "a pass that heard a sound closes without a message")
   amps(0, 0); _h.run_ticks(1)
   params:set("tape_rec", 1); _h.run_ticks(6)
   params:set("tape_rec", 0); _h.run_ticks(1); redraw()
-  ok(lit(56, 26, 76, 30, 12) > 15, "a pass that heard nothing closes with NO SOUND RECORDED")
+  ok(band() and CTX.tape_msg == "NO SOUND RECORDED", "a pass that heard nothing closes with NO SOUND RECORDED")
   _h.run_ticks(40); redraw()
-  ok(lit(56, 26, 76, 30, 12) == 0, "...and the message leaves after two seconds")
+  ok(not band(), "...and the message leaves after two seconds")
+  -- the reels' pack winds from the left to the right as the loop goes round
+  local function pack(x0, x1)
+    local n = 0
+    for y = 24, 42 do for x = x0, x1 do if px(x, y) == U.RAIL then n = n + 1 end end end
+    return n
+  end
+  local keep_any, keep_ph = CTX.twave_any, CTX.tape_phase
+  CTX.twave_any = true
+  params:set("loop_start", 0.2); params:set("loop_end", 0.4)
+  CTX.tape_phase = 0.21; redraw()
+  local l0, r0 = pack(2, 20), pack(107, 125)
+  CTX.tape_phase = 0.39; redraw()
+  local l1, r1 = pack(2, 20), pack(107, 125)
+  ok(l0 > l1 and r1 > r0, "the tape winds from the left reel onto the right one as the loop goes round")
+  CTX.twave_any, CTX.tape_phase = keep_any, keep_ph
   -- leave the tape empty and whole
   params:set("loop_start", 0); params:set("loop_end", 1)
   CTX.clear_twave(); CTX.tape_msg = nil
-  _h.run_ticks(1)
+  _h.run_ticks(1); redraw()
+  ok(tag_level() > 0, "an empty tape still names its source")
 end
 
 -- ============================================================================
