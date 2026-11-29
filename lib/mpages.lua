@@ -405,7 +405,7 @@ for i = 1, 8 do
   FULL[p .. "depth"], FULL[p .. "period"], FULL[p .. "target"] = "DEPTH", "PERIOD", "TARGET"
   SHORT[p .. "src"], FULL[p .. "src"] = "SRC", "SOURCE"
 end
-SHORT["@pick_shape"] = "SHAPE"
+SHORT["@pick_shape"], SHORT["@pick_rule"] = "SHAPE", "RULE"
 local T2_KEY = {}
 for k in pairs(SHORT) do
   local b = k:match("^t%d_(.+)$")
@@ -594,6 +594,9 @@ end
 local function fkey_draw(n, x)
   local def = C.key_def(n)
   local lab = def and def.label or "--"
+  -- a picker that is open names itself on its key (SHAPE, CHAIN: the 119th
+  -- change; VOICE and TYPE read the same either way)
+  if def and def.pick and C.pick and C.held[n] then lab = def.hold_label or lab end
   if n == 3 then
     local f0, word = arc_start()
     if f0 and past_tap(f0) then
@@ -1421,7 +1424,7 @@ function M.pick_rows(rows, p, P)
       local id = C.pick_row_id(row)
       local v = pget(id, 0)
       if row.names then s = C[row.names][clamp(floor(v + 0.5), 1, #C[row.names])]
-      elseif row.pct then s = U.pct(v)
+      elseif row.pcti then s = U.PCT[clamp(floor(v + 0.5), 0, 100)] elseif row.pct then s = U.pct(v)
       elseif row.ms then s = v < 2 and U.ms(v) or U.secs(v)
       elseif row.track then s = M.MO.TRK[clamp(floor(v + 0.5), 1, 4)]
       else s = U.NUM[clamp(floor(v + 0.5), 0, 999)] end

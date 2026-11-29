@@ -6551,3 +6551,20 @@ spreadsheet (`1 1 OFF`, `- ECHO`, `1>CUT`).
 - test_control: eight modulators, the walk to LFO 8 and the grouping, the SHAPE picker,
   its rows, the release, ENV's SOURCE on K1+E2; test_screen: the empty cell.
 - Not on the norns. Not heard.
+
+## The 119th change: the CHAIN picker on SCENE (2026-11-29)
+
+Lua only. The 106th change's chain (`scene_rule`, `scene_chance`, `scene_hold`) was in
+PARAMS only.
+- K3 on SCENE: a tap captures (on the release now, where it was the press: a hold must
+  not capture first), and a hold is THE CHAIN PICKER (`ctx.PICK.CHAIN`). The wheel is the
+  rule, STAY NEXT RND SAME, landing at the release; its rows are CHANCE and BARS (K2 steps
+  the row, E2 turns it, K1 puts them back).
+- The brief asked for E2 the chance and E3 the bars. On every picker E3 turns the wheel,
+  so here E3 is the rule and the two numbers are its rows: one law for every K3 hold.
+- While any picker is open, its key's pill names the picker (`SHAPE`, `CHAIN`) instead of
+  the key's tap word.
+- test_control: CAP and CHAIN on K3, the wheel moves nothing while it turns, CHANCE and
+  BARS at once, the release lands the rule, K1 puts a row back. The render suite has
+  `00_PICK_SHAPE` and `00_PICK_CHAIN`.
+- Not on the norns. Not heard.

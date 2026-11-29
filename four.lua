@@ -1314,7 +1314,11 @@ local KEYS = {
           ctx.peek_back = true
         end
       end },
-    k3 = { label = "CAP", act = function() pulse("scene_capture") end },
+    -- K3: a tap captures (at the release since the 119th change), a hold is
+    -- the CHAIN picker: the rule on the wheel, CHANCE and BARS as its rows
+    k3 = { label = "CAP", tap = function() pulse("scene_capture") end,
+      hold = function() ctx.pick_open("CHAIN", "scene_rule", 1) end, hold_at = TAP_FRAMES,
+      hold_label = "CHAIN", release = function() ctx.pick_close(true) end, pick = true },
     -- the slot selected when K1+K3 went DOWN, not when the arc lands a second
     -- later: a running orbit re-aims the selector every leg, and clearing the
     -- slot it wandered to would destroy a scene you did not pick
@@ -1492,6 +1496,23 @@ ctx.PICK.SHAPE = { words = Mlfo.SHAPES, vals = { 1, 2, 3, 4, 5, 6, 7 }, enc = "@
     return ctx.PICK.SHAPE.vals[p.sel] == 6 and ctx.PICK_ROWS.ENV or ctx.PICK_ROWS.WAVE
   end,
   row_id = function(p, row) return ctx.LFO_ROW_ID[p.n][row.id] end,
+  commit = function(p, v)
+    if math.floor(pget(p.id, 1) + 0.5) ~= v then params:set(p.id, v) end
+  end }
+-- THE CHAIN PICKER (the 119th change): K3 held on SCENE. The wheel is the
+-- rule (STAY NEXT RND SAME, `scene_rule`), landing at the release; its rows
+-- are the CHANCE that a bar line moves on (`scene_chance`) and the BARS a
+-- scene holds (`scene_hold`).
+do
+  local R = ctx.PICK_ROW
+  R.CHANCE = { word = "CHANCE", id = "scene_chance", pcti = true }
+  R.BARS = { word = "BARS", id = "scene_hold" }
+  ctx.PICK_ROWS.CHAIN = { R.CHANCE, R.BARS }
+end
+ctx.PICK.CHAIN = { words = { "STAY", "NEXT", "RND", "SAME" }, vals = { 1, 2, 3, 4 },
+  enc = "@pick_rule",
+  rows = function() return ctx.PICK_ROWS.CHAIN end,
+  row_id = function(p, row) return row.id end,
   commit = function(p, v)
     if math.floor(pget(p.id, 1) + 0.5) ~= v then params:set(p.id, v) end
   end }

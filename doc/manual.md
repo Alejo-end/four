@@ -391,7 +391,7 @@ while a modulator follows a track.
 | ![SCENE, the peek](ui/scene-peek.png) | ![SCENE, the orbit](ui/scene-orbit.png) |
 | Hold K2 to borrow B. | The orbit wanders between the stored scenes. |
 
-- K3 captures the sound into the selected slot. K2 recalls it. Hold K2 to borrow the
+- K3 captures the sound into the selected slot (on its release; held, it is the CHAIN picker). K2 recalls it. Hold K2 to borrow the
   scene, and release to come back.
 - SCENE is a crossfader with two ends, and each end has its own encoder. E2 picks A, the
   left end: LIVE or a stored slot. E3 picks B, the right end, which is also the slot that
@@ -432,7 +432,9 @@ while a modulator follows a track.
 - `recall quantize` sets the moment of a recall: NOW, the next BEAT or BAR, or GLIDE, a
   morph over `glide beats`.
 - `capture scope` makes a scene of the effects only. It then lands on any material.
-- Scenes can chain. In PARAMS > scenes, `scene rule` is STAY (the default: a scene stays),
+- Scenes can chain. Hold K3 on SCENE for the CHAIN picker: E3 turns the rule and the
+  release lands it, and its rows are CHANCE and BARS (K2 steps the row, E2 turns it). The
+  same knobs are in PARAMS > scenes. `scene rule` is STAY (the default: a scene stays),
   NEXT (the next filled slot), RANDOM (another filled slot) or SAME (the scene that plays
   lands again, so the knobs a hand moved go back). After a scene lands, four counts
   `scene bars` bar lines, then draws `scene chance`: on a yes the next scene lands on the

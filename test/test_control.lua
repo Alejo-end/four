@@ -6157,6 +6157,25 @@ do
   -- lanes selected: K3 is PLAY as before
   params:set("mod_focus", 1)
   ok(CTX.key_def(3) ~= CTX.MOTION_K3, "on the lanes K3 is PLAY as before")
+  -- SCENE: K3 tapped captures, held is the CHAIN picker (the 119th change)
+  T.goto_page("SCENE")
+  local r0, c0, h0 = params:get("scene_rule"), params:get("scene_chance"), params:get("scene_hold")
+  params:set("scene_rule", 1)
+  ok(CTX.key_def(3).label == "CAP" and CTX.key_def(3).hold_label == "CHAIN",
+    "SCENE: K3 tap CAP, held CHAIN")
+  hold3()
+  ok(CTX.pick and CTX.pick.kind == "CHAIN" and #CTX.pick_rows() == 2, "K3 held opens the CHAIN picker with two rows")
+  enc(3, 2)
+  ok(params:get("scene_rule") == 1, "...the wheel moves nothing while it turns")
+  enc(2, -30)
+  ok(params:get("scene_chance") == 70, "...E2 turns the CHANCE at once")
+  key(2, 1); key(2, 0); enc(2, 4)
+  ok(CTX.pick_row().word == "BARS" and params:get("scene_hold") == h0 + 4, "...K2 then E2: the BARS")
+  key(3, 0)
+  ok(params:get("scene_rule") == 3, "...the release lands RANDOM")
+  hold3(); enc(2, 10); key(1, 1); key(1, 0); key(3, 0)
+  ok(params:get("scene_chance") == 70 and params:get("scene_rule") == 3, "...K1 puts the row back and keeps the rule")
+  params:set("scene_rule", r0); params:set("scene_chance", c0); params:set("scene_hold", h0)
   T.goto_page("TAKE")
 end
 

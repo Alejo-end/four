@@ -23,7 +23,8 @@ way back. A key with no mark acts on the press.
 SCENE is a crossfader with two ends: E2 picks A, LIVE (the sound you have
 when the fade leaves 0) or a stored slot. E3 picks B, the slot K2 recalls
 and K3 captures into. K1+E3 fades from A to B and back. The orbit's drift
-and reach are in PARAMS (orbit).
+and reach are in PARAMS (orbit). K3 held is the CHAIN picker: the rule
+(STAY NEXT RND SAME) on the wheel, CHANCE and BARS as its rows.
 
 Compound targets: `@win_move` slides the take window. `@trk_level` is the
 focused track's level. `@route_to` and `@route_amt` pick and set one of the
@@ -82,7 +83,7 @@ K3 is still UNDO). On an empty VOICE, and while a pass records, K2 is REC.
 | MOTION (LFO 6) | LANE `@mo_sel` | DEPTH `lfo6_depth` | PERIOD `lfo6_period` | TARGET `lfo6_target` | REC* | PLAY, hold SHAPE | yes |
 | MOTION (LFO 7) | LANE `@mo_sel` | DEPTH `lfo7_depth` | PERIOD `lfo7_period` | TARGET `lfo7_target` | REC* | PLAY, hold SHAPE | yes |
 | MOTION (LFO 8) | LANE `@mo_sel` | DEPTH `lfo8_depth` | PERIOD `lfo8_period` | TARGET `lfo8_target` | REC* | PLAY, hold SHAPE | yes |
-| SCENE | A `scene_slot_a` | B `scene_slot` | TEMPO `@tempo` | FADE `scene_morph_amt` | RCL, hold PEEK | CAP | yes |
+| SCENE | A `scene_slot_a` | B `scene_slot` | TEMPO `@tempo` | FADE `scene_morph_amt` | RCL, hold PEEK | CAP, hold CHAIN | yes |
 
 On tracks 2 to 4 (shown for track 2) these rows differ from track 1's.
 Track 1 alone has the erosion, so VOICE in PLAY keeps SPEED and PITCH
