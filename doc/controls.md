@@ -52,6 +52,7 @@ modes, and VOICE draws HELD dim.
 | VOICE (WARP) | WINDOW `warp_window` | RANDOM `warp_rand` | SPEED `scan` | PITCH `pitch` | FRZ* | MODE, hold TRK 2 | no |
 | VOICE (PV) | SPEED `scan` | PITCH `pitch` | SPEED `scan` | PITCH `pitch` | FRZ* | MODE, hold TRK 2 | no |
 | VOICE (CLOUD) | SIZE `size` | DENSITY `density` | SPEED `scan` | PITCH `pitch` | FRZ* | MODE, hold TRK 2 | no |
+| VOICE (LIVE) | POS `clouds_pos` | SIZE `size` | SPEED `scan` | PITCH `pitch` | FRZ* | MODE, hold TRK 2 | no |
 | VOICE (OFF) | SPEED `scan` | PITCH `pitch` | SPEED `scan` | PITCH `pitch` | FRZ* | MODE, hold TRK 2 | no |
 | TRACKS | TRACK `track_sel` | LEVEL `@trk_level` | TO `@route_to` | AMT `@route_amt` | MUTE, hold SOLO | MODE, hold OFF | no |
 | TAPE | RATE `tape_rate` | LOOP `loop_end` | PRE `tape_pre` | SOURCE `cut_source` | REC* | REV* | yes |

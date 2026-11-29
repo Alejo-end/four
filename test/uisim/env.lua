@@ -500,7 +500,9 @@ function M.install(opts)
   function params:lookup_param(id) return params.list[params.lookup[id]] end
   function params:set_action(id, fn) self:lookup_param(id).action = fn end
   function params:get(id) return self:lookup_param(id).value end
-  function params:set(id, v)
+  -- `silent` as norns has it (ParamSet:set(id, v, silent)): the value moves
+  -- and the action does not run
+  function params:set(id, v, silent)
     local p = self:lookup_param(id)
     if p.min then v = math.max(p.min, math.min(p.max, v)) end
     if p.count then v = math.max(1, math.min(p.count, math.floor(v + 0.5))) end
@@ -512,7 +514,7 @@ function M.install(opts)
     end
     if p.value ~= v then
       p.value = v
-      if p.action then p.action(v) end
+      if p.action and not silent then p.action(v) end
     end
   end
   -- norns' Control:delta moves the RAW (unmapped, 0..1 warped) value and maps

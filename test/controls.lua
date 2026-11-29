@@ -116,7 +116,7 @@ local out = {
 
 -- the VOICE rail's order, then OFF (TRACKS K3 held turns a track off)
 local MODES = { { 5, "PLAY" }, { 2, "GRAIN" }, { 3, "WARP" }, { 4, "PV" },
-  { 6, "CLOUD" }, { 1, "OFF" } }
+  { 6, "CLOUD" }, { 7, "LIVE" }, { 1, "OFF" } }
 local FOCUS = { { 1, "lanes" } }
 for i = 1, CTX.lfo.N do FOCUS[#FOCUS + 1] = { i + 1, "LFO " .. i } end
 

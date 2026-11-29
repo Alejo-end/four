@@ -19,7 +19,8 @@ through the track's own chain:
 
 - A voice. PLAY is the take as tape, with varispeed. GRAIN sprays it into a cloud of
   stereo grains. WARP and PV change the speed and keep the pitch. CLOUD is Mutable
-  Instruments Clouds.
+  Instruments Clouds. LIVE grains the line input as it comes in, with no take, and locks
+  what it heard into a take.
 - A diode ladder filter (low-pass, high-pass or band-pass), then drive and crush.
 - Two effect slots: chorus, flanger, wobble, resonator, ring modulator or echo.
 - Sends to the other tracks, to a shared bucket brigade delay and to a shared room reverb.

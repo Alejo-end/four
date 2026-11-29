@@ -59,7 +59,7 @@ def buffers():
 # (run_probe.sh and run_engine.sh write conf.yaml and their log into it).
 JOBS = [('p1', 'probe1.scd'), ('p2', 'probe2.scd'), ('p3', 'probe3.scd'), ('p4', 'probe4.scd'),
         ('p6', 'probe6.scd'), ('p7', 'probe7.scd'), ('p8', 'probe8.scd'), ('p9', 'probe9.scd'),
-        ('p10', 'probe10.scd'), ('eng', None)]
+        ('p10', 'probe10.scd'), ('p11', 'probe11.scd'), ('eng', None)]
 
 def render(build):
     env = dict(os.environ)
@@ -78,6 +78,9 @@ def render(build):
         cmd = ([os.path.join(REV, 'run_probe.sh'), d, job, os.path.join(REV, probe)] if probe
                else [os.path.join(DSP, 'run_engine.sh'), d, job])
         procs[job] = (d, subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True))
+        # (staggered: sclangs that start together can take the same UDP port,
+        # and one of them then fails with _GetLangPort)
+        time.sleep(1.0)
     out = {}
     for job, (d, p) in procs.items():
         o = p.communicate()[0]
@@ -284,6 +287,27 @@ def check(build):
            num(r'^UGENS four_sync (\d+)', runs['p10'][3].replace('\r', '')), 39, '', fmt='.0f')
     target(build, "the UGens of four_dub (one synth, only while an aligned pass runs)",
            num(r'^UGENS four_dub (\d+)', runs['p10'][3].replace('\r', '')), 49, '', fmt='.0f')
+
+    # LIVE (mode 6, doc/s4-plan.md, probe11). Grains read behind a live write
+    # head and never across the place where the newest sample meets the
+    # oldest: a tone of 437 Hz whose ring holds no whole number of cycles
+    # would print a step there. Pitch 2 reads -33 dB above 2.5 kHz anywhere in
+    # the ring (the grains' own, also far from the head), so its line is that.
+    a11 = analyse(os.path.join(REV, 'an_probe11.py'), runs['p11'][0], 'p11')
+    target(build, "LIVE at grain position 0 sounds at once (first sound)",
+           num(r'^LIVE first sound at grain position 0: ([-\d.]+)', a11), 150, 'ms')
+    for row, limit in (("pitch 1 at the head", -50), ("pitch 2 at the head", -30),
+                       ("STRETCH round the ring", -50), ("pitch 0.5, locked at 6 s", -70)):
+        target(build, f"LIVE reads no step across the seam, {row} (above 2.5 kHz)",
+               num(rf'^LIVE above 2.5 kHz, {re.escape(row)}: ([-\d.]+)', a11), limit, 'dB')
+    target(build, "an open LIVE ring empties when the input stops",
+           num(r'^LIVE level, open, after the input stops: ([-\d.]+)', a11), -100, 'dB')
+    target(build, "a locked LIVE ring holds its level when the input stops (change)",
+           abs(num(r'^LIVE locked holds its level: ([-\d.]+)', a11)), 1.0, 'dB')
+    target(build, "the UGens of four_live (one synth for each LIVE track)",
+           num(r'^UGENS four_live (\d+)', runs['p11'][3].replace('\r', '')), 119, '', fmt='.0f')
+    target(build, "the UGens of four_live_w (one synth for each open LIVE ring)",
+           num(r'^UGENS four_live_w (\d+)', runs['p11'][3].replace('\r', '')), 43, '', fmt='.0f')
 
     # A VOICE CHANGE KEEPS ITS SOUND AND ITS PLACE (C2 of the plan, the
     # fifty-first change, probe9). The old drone left in 20 ms at once, and a new

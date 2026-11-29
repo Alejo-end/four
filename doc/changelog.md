@@ -5753,3 +5753,30 @@ faders are the fader block (fader channel 1, first CC 0), which picks up. Read o
 source: a pmap on a binary param toggles it when the CC is above 0 and ignores the release,
 so the controller's momentary buttons toggle. doc/nanokontrol2-midi.md says how to set it up.
 test_control finds every id of it (a wrong id fails). Never run with the controller.
+
+four, eighty-ninth change: **LIVE, a granulator on the line input (engine, Lua, test tools,
+documents)**. 2026-11-29, item 2 of doc/s4-plan.md (the user: "go with the recommended").
+- A seventh voice, LIVE (engine mode 6, `\four_live`). The track writes the line input
+  round its own window (`\four_live_w`), and grains read behind the write head. `clouds_pos`
+  is the distance (its square times 4 s, 1 s at the default), `scan` the read's speed
+  against the write head: 1 follows (DELAY), 0 stands (POSITION), between them it stretches
+  and comes back a ring later (STRETCH). A grain never reads across the place where the
+  newest sample meets the oldest, now or while it plays, and it stays inside the window.
+  A cloud holds 24 pairs at most. No command is added: `count: 199`.
+- The lock is `pv_freeze` (VOICE K2). The writer lives only while the track is LIVE and
+  open, and frees itself 10 ms after its gate falls (`updateLive`). It starts where it
+  stopped. A track that holds a take enters LIVE locked (the lock is sent before the mode),
+  and leaves it unlocked again. Opening a locked ring on the focused track keeps an UNDO
+  copy first and waits until it is on the card (`LIVE - KEEPING UNDO`). A locked ring is a
+  take: PLAY, WARP and PV play it.
+- VOICE: LIVE is on the rail after CLOUD, E2 is POS and E3 SIZE, K1 keeps scan and pitch.
+  The page says LOCKED or WRITING. The cloud picture is GRAIN's.
+- probe11 and its rows in check_dsp: over a tone whose ring holds no whole number of
+  cycles, no step above 2.5 kHz at the head at pitch 1 (-57.8 dB), pitch 2 (-33.7 dB, the
+  grains' own, the same far from the head), STRETCH round the ring and a locked ring.
+  Without the guard pitch 2 reads -7.2 dB. A locked ring holds its level within 0.3 dB, an
+  open one empties. `\four_live` has 116 UGens with the plugin (119 without), the writer 43.
+  check_dsp now starts its sclangs a second apart: eleven at once lost a UDP port.
+- The offscreen norns honours `params:set`'s `silent`, as norns does.
+- Not on the norns yet: it left the network before the deploy. Not heard. The cost is not
+  measured (the plan's estimate: about 1 point for a track at the default knobs).

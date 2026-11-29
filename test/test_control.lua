@@ -927,15 +927,15 @@ do
     "VOICE K1+E2/E3 in GRAIN move SPRAY and the pitch spread")
   params:set("pos_jitter", j0); params:set("grain_pitch_spread", s0)
   key(1, 0)
-  -- the K3 cycle: PLAY > GRAIN > WARP > PV > CLOUD > PLAY, OFF skipped
+  -- the K3 cycle: PLAY > GRAIN > WARP > PV > CLOUD > LIVE > PLAY, OFF skipped
   params:set("mode", 5)
   local seen = {}
-  for _ = 1, 5 do
+  for _ = 1, 6 do
     key(3, 1); key(3, 0)
     seen[#seen + 1] = params:string("mode")
   end
-  ok(table.concat(seen, " ") == "GRAIN WARP PV CLOUD PLAY",
-    "VOICE K3 cycles GRAIN WARP PV CLOUD and back to PLAY (" .. table.concat(seen, " ") .. ")")
+  ok(table.concat(seen, " ") == "GRAIN WARP PV CLOUD LIVE PLAY",
+    "VOICE K3 cycles GRAIN WARP PV CLOUD LIVE and back to PLAY (" .. table.concat(seen, " ") .. ")")
   local sent_mode
   local real_mode = engine.mode
   engine.mode = function(v) sent_mode = v end
@@ -2036,8 +2036,9 @@ do
   -- (\four_dub, the aligned overdub of the sixty-seventh change, is the
   -- other: it too lives only while it writes)
   table.sort(writers)
-  ok(#writers == 2 and writers[1] == "dub" and writers[2] == "erode",
-    "only the erosion and the aligned overdub synths write the take with BufWr ("
+  ok(#writers == 3 and writers[1] == "dub" and writers[2] == "erode"
+    and writers[3] == "live_w",
+    "only the erosion, the aligned overdub and LIVE's writer write the take with BufWr ("
       .. table.concat(writers, ",") .. ")")
   local set_mode = sc:match("setMode { arg i;(.-)\n    }")
   ok(set_mode and set_mode:find("this.updateErode", 1, true),
@@ -4747,7 +4748,7 @@ do
   Mosc.osc_in("/four/set", { "t3_mode", 2.6 })
   ok(params:get("t3_mode") == 3, "an option from the network is rounded (2.6 is 3)")
   Mosc.osc_in("/four/set", { "t3_mode", 9 })
-  ok(params:get("t3_mode") == 6, "...and kept in range")
+  ok(params:get("t3_mode") == 7, "...and kept in range")
   Mosc.osc_in("/four/set", { "track_sel", 2.4 })
   ok(params:get("track_sel") == 2, "a number is rounded")
   params:set("t3_mode", 1); params:set("track_sel", 1)
@@ -5034,6 +5035,56 @@ do
   engine.rec_track, engine.rec, engine.head_sync, engine.commands, CTX.beats =
     saved[1], saved[2], saved[3], saved[4], saved[5]
   clock.get_tempo = nil
+end
+
+-- ============================================================================
+-- LIVE · the seventh voice (doc/s4-plan.md)
+-- ============================================================================
+-- A track that holds a take enters LIVE locked (pv_freeze, sent before the
+-- mode, so the engine never makes a writer over the take), a K2 opens it
+-- after the UNDO copy, and a MODE cycle through LIVE leaves no freeze behind.
+do
+  local saved = { engine.mode, engine.pv_freeze }
+  local sent = {}
+  engine.mode = function(v) sent[#sent + 1] = "mode " .. v end
+  engine.pv_freeze = function(v) sent[#sent + 1] = "fz " .. v end
+  params:set("track_sel", 1)
+  T.goto_page("VOICE")
+  params:set("pv_freeze", 0); params:set("mode", 5)
+  CTX.wave_any = true
+  sent = {}
+  params:set("mode", 7)
+  ok(params:get("pv_freeze") == 1 and table.concat(sent, ",") == "fz 1,mode 6",
+    "LIVE on a take locks first, then sends the mode (" .. table.concat(sent, ",") .. ")")
+  ok(CTX.enc_param(2) == "clouds_pos" and CTX.enc_param(3) == "size",
+    "LIVE's face is POS and SIZE")
+  sent = {}
+  params:set("mode", 5)
+  ok(params:get("pv_freeze") == 0 and table.concat(sent, ",") == "mode 4,fz 0",
+    "...and leaving it takes its own lock away (" .. table.concat(sent, ",") .. ")")
+  params:set("mode", 7)
+  sent = {}
+  params:set("pv_freeze", 0)
+  ok(params:get("pv_freeze") == 0 and CTX.wave_any and sent[#sent] == "fz 0",
+    "K2 opens the ring once the UNDO copy is kept (" .. table.concat(sent, ",") .. ")")
+  params:set("pv_freeze", 1)
+  sent = {}
+  params:set("mode", 5)
+  ok(params:get("pv_freeze") == 1 and table.concat(sent, ",") == "mode 4",
+    "...and a lock the player set stays when LIVE is left")
+  params:set("pv_freeze", 0)
+  -- an empty track enters LIVE open: the ring has nothing to keep
+  CTX.wave_any = false
+  sent = {}
+  params:set("mode", 7)
+  ok(params:get("pv_freeze") == 0 and table.concat(sent, ",") == "mode 6" and CTX.wave_any,
+    "LIVE on an empty track writes at once, and the track holds material")
+  params:set("mode", 5)
+  CTX.wave_any = false
+  local sc = io.open("lib/Engine_Four.sc"):read("a")
+  ok(sc:find("(i == 6).if({ ^\\four_live })", 1, true) ~= nil,
+    "the engine's mode 6 is \\four_live")
+  engine.mode, engine.pv_freeze = saved[1], saved[2]
 end
 
 T.report("control harness OK")

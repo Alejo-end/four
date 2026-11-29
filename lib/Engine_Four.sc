@@ -84,6 +84,10 @@ Engine_Four : CroneEngine {
     // amp_t4 while TRACKS shows the meters. A second with no read pauses it.
     var meterSeen = 0, meterOn = true;
     var <syncBus;   // four: what each track's drone reads as `sync` (head_sync)
+    // LIVE (mode 6, doc/s4-plan.md): each track's writer, alive while the
+    // track is LIVE and open (pv_freeze 0), and the two values it leaves for
+    // the drone on liveBus: where it writes, and whether it runs.
+    var liveW, <liveBus;
     var <playParams;
     var <ioKeys;
     // reverb+shimmer spawn/free synth: freed once rev_mix is 0 (spaceWait
@@ -205,6 +209,7 @@ Engine_Four : CroneEngine {
     // PLAY is the clean straight loop.
     droneDef { arg i;
         (i == 4).if({ ^\four_play });
+        (i == 6).if({ ^\four_live });
         (i == 5).if({ ^hasClouds.if({ \four_clouds }, { \four_grain }) });
         ^[\four_grain, \four_warp, \four_pv].at(i - 1);
     }
@@ -476,6 +481,33 @@ Engine_Four : CroneEngine {
         (dubSynth.notNil and: { i == recIdx }).if({ dubSynth.set(name, v) });
     }
 
+    // LIVE: track i's writer lives while the track is LIVE and open. It
+    // starts where it stopped (its bus), and the lock frees it 10 ms after
+    // its gate falls: a writer that stays parked still writes.
+    updateLive { arg i;
+        var mode = (i == 0).if({ modeV ? 0 }, { extra[i - 1][\mode] ? 0 });
+        var syn = (i == 0).if({ playSynth }, { extra[i - 1][\synth] });
+        var p = this.trackParams(i);
+        var want = (mode == 6) and: { syn.notNil } and: { (p[\pv_freeze] ? 0) < 0.5 };
+        want.if({
+            liveW[i].isNil.if({
+                liveW[i] = Synth.new(\four_live_w, [
+                    \buf_l, bufLs[i], \buf_r, bufRs[i],
+                    \in1, context.in_b[0].index, \in2, context.in_b[1].index,
+                    \w_bus, liveBus.index + (2 * i),
+                    \pos_start, p[\pos_start] ? 0, \pos_end, p[\pos_end] ? 1,
+                ], playGroup, \addToHead);
+            });
+        }, {
+            liveW[i].notNil.if({ liveW[i].set(\rec, 0); liveW[i] = nil });
+        });
+    }
+
+    // a window edge of track i moved: its LIVE writer follows it
+    liveWindow { arg i, name, v;
+        liveW[i].notNil.if({ liveW[i].set(name, v) });
+    }
+
     setModeN { arg tr, i;
         this.whenFree(tr[\n], tr[\synth].notNil and: { i > 0 }, {
             tr[\synth] = this.swapDrone(tr[\n], tr[\synth], tr[\mode] ? 0, i, [
@@ -485,9 +517,11 @@ Engine_Four : CroneEngine {
                 \grain_env1, grainEnv1, \grain_env2, grainEnv2,
                 \level, playParams[\level], \rec, playParams[\rec],
                 \freeze, playParams[\freeze],
+                \w_bus, liveBus.index + (2 * (tr[\n] - 1)),
             ] ++ tr[\params].getPairs, tr[\params], bufLs[tr[\n] - 1]);
             tr[\mode] = i;
             this.updateStrip(tr);
+            this.updateLive(tr[\n] - 1);
         });
     }
 
@@ -500,8 +534,10 @@ Engine_Four : CroneEngine {
                 \play_bus, playBus, \phase_out, phaseBus,
                 \sync, this.syncMap(0),
                 \grain_env1, grainEnv1, \grain_env2, grainEnv2,
+                \w_bus, liveBus.index,
             ] ++ playParams.getPairs, playParams, bufL);
             this.updateErode;
+            this.updateLive(0);
         });
     }
 
@@ -563,7 +599,7 @@ Engine_Four : CroneEngine {
     // comes later.
     modeFade { arg i, params;
         var grain = [0.005, ((params[\size] ? 0.1) * 0.5).clip(0.03, 0.4), 0];
-        (i == 1).if({ ^grain });
+        ((i == 1) or: { i == 6 }).if({ ^grain });
         (i == 5).if({ ^hasClouds.if({ [0.335, 0.02, 0] }, { grain }) });
         ^hasStretch.if({
             [[0, 0.02, -4], grain, [0.025, 0.14, 0], [0.012, 0.024, 0], [0, 0.02, 0]]
@@ -874,7 +910,7 @@ Engine_Four : CroneEngine {
         var allKeys;
         var winBounds, winRead, exactRd, drEnv, seam, colour, fxSlot, gl;
         var stretchOn, pvClass, warpClass, readClass, tanhClass, delayClass, grainClass, roomClass, bbdClass, th, dfmTrim;
-        var grainCap, plugNow, plugLoaded, cloudDef, cloudName;
+        var grainCap, liveCap, plugNow, plugLoaded, cloudDef, cloudName;
         // THE RECORD BUFFER LENGTH. The Lua side mirrors this as ctx.BUF_SECS
         // (it cannot read it off the server) and derives every window edge,
         // pad slice and waveform position from it — change it here and there
@@ -917,6 +953,8 @@ Engine_Four : CroneEngine {
         dlyRetBus = Bus.audio(s, 2);
         phaseBus = Bus.control(s, 1);
         syncBus = Bus.control(s, 4);
+        liveBus = Bus.control(s, 8);
+        liveW = Array.newClear(4);
         meterBus = Bus.control(s, 4);
         tRetBus = Bus.audio(s, 2);
         tDlyBus = Bus.audio(s, 2);
@@ -1285,6 +1323,81 @@ Engine_Four : CroneEngine {
             }, {
                 GrainBuf.ar(2, trig, dur, buf_l, pch, pos, 4, panL, envSel, 32)
                     + GrainBuf.ar(2, trig, dur, buf_r, pch, pos, 4, panR, envSel, 32)
+            }) * comp;
+            Out.ar(play_bus, sig * drEnv.(gate, hold, rel, crv, att, acrv));
+        }).add;
+
+        // LIVE (mode 6, doc/s4-plan.md): a granulator on a live ring. The
+        // track's writer (\four_live_w) writes the line input round and round
+        // the track's window, and this drone reads grains behind its head.
+        // The read head lies `delay + drift` behind the write head:
+        //   delay = clouds_pos squared times 4 s ("grain position": 1 s at
+        //     its default 0.5), at most the ring less a margin
+        //   drift grows at (write speed - scan) a sample, round the ring. So
+        //     scan 1 follows at the delay (DELAY), scan 0 stands on one place
+        //     until the ring comes round (POSITION), and in between the read
+        //     falls behind and comes back a ring later (STRETCH). While the
+        //     ring is locked the writer is gone, and the head moves at scan,
+        //     as GRAIN's does.
+        // THE SEAM: the newest and the oldest sample meet at the write head.
+        // A grain may not read across it, now or while it plays: its start
+        // lies at least (pitch - write speed) times its length behind the
+        // head, and no further than the ring less (write speed - pitch) times
+        // its length, plus a margin of two blocks each side. A grain also
+        // stays inside the window, as GRAIN's does, so it never reads past
+        // the ring's end into what lies outside it.
+        // A cloud holds 24 pairs at most: four LIVE tracks must fit the budget.
+        liveCap = grainCap.min(24);
+        SynthDef(\four_live, {
+            arg buf_l, buf_r, play_bus, phase_out, w_bus = 0, freeze = 0,
+                pos_start = 0, pos_end = 1, scan = 1, pos_jitter = 0,
+                size = 0.1, density = 20, pitch = 1, spread = 0.5, pan = 0,
+                grain_jitter = 0, grain_pitch_spread = 0, grain_shape = 0,
+                grain_env1 = -1, grain_env2 = -1, clouds_pos = 0.5,
+                level = 1, gate = 1, handover = 0,
+                hold = 0, rel = 0.02, crv = -4, att = 0.01, acrv = -4,
+                scan_t = 0.02, level_t = 0.02;
+            var lo, span, frames, bufDur, wb, w, wrun, run, marg, delay, drift;
+            var trig, dur, pch, durF, readLen, off, centre, start, behind, bmin, bmax;
+            var r, wid, panL, panR, envSel, comp, sig;
+            #lo, span = winBounds.(pos_start, pos_end);
+            frames = BufFrames.kr(buf_l);
+            bufDur = BufDur.kr(buf_l);
+            wb = In.kr(w_bus, 2);
+            w = K2A.ar(wb[0]);
+            wrun = K2A.ar(wb[1] > 0.5);
+            run = (gl.(level, level_t) > 0.001) * (1 - freeze);
+            marg = 128 / frames;
+            delay = (clouds_pos.clip(0, 1).squared * 4 / bufDur).min(span - (4 * marg)).max(marg);
+            drift = Phasor.ar(0, (wrun - gl.(scan, scan_t)) * run / frames, 0, span);
+            trig = CoinGate.ar(1 - grain_jitter.clip(0, 1), Impulse.ar(density))
+                + Dust.ar(density * grain_jitter.clip(0, 1)) + Impulse.ar(0);
+            dur = (size * (1 + TRand.ar(grain_jitter.neg, grain_jitter, trig))).max(0.005);
+            pch = pitch * TRand.ar(grain_pitch_spread.neg, grain_pitch_spread, trig).midiratio;
+            durF = dur / bufDur;
+            readLen = (durF * pch).min(span);
+            off = TRand.ar(-1, 1, trig) * ((pos_jitter * span) + (size * 0.25 / bufDur));
+            centre = w - delay - drift;
+            start = centre + off - (readLen * 0.5);
+            behind = (w - start).wrap(0, span);
+            bmin = ((pch - wrun).max(0) * durF) + marg;
+            bmax = span - ((wrun - pch).max(0) * durF) - marg;
+            start = w - behind.max(bmin).min(bmax);
+            start = lo + (start - lo).wrap(0, span).clip(0, (span - readLen).max(0));
+            Out.kr(phase_out, A2K.kr(lo + (centre - lo).wrap(0, span)) * (1 - handover));
+            r = TRand.ar(spread.neg, spread, trig);
+            wid = 1 - spread;
+            panL = (pan - wid + r).clip(-1, 1);
+            panR = (pan + wid + r).clip(-1, 1);
+            envSel = Select.kr(grain_shape.clip(0, 2), [-1, grain_env1, grain_env2]);
+            // GRAIN's level law, to LIVE's cap
+            comp = (density * size).clip(0.25, liveCap).sqrt.reciprocal
+                * (1 + spread.squared).sqrt.reciprocal * 0.8;
+            sig = stretchOn.if({
+                grainClass.ar(buf_l, buf_r, trig, dur, pch, start, panL, panR, envSel, liveCap)
+            }, {
+                GrainBuf.ar(2, trig, dur, buf_l, pch, start, 4, panL, envSel, liveCap)
+                    + GrainBuf.ar(2, trig, dur, buf_r, pch, start, 4, panR, envSel, liveCap)
             }) * comp;
             Out.ar(play_bus, sig * drEnv.(gate, hold, rel, crv, att, acrv));
         }).add;
@@ -2141,6 +2254,33 @@ Engine_Four : CroneEngine {
             ReplaceOut.kr(rec_phase_out, A2K.kr(idx / frames));
         }).add;
 
+        // ---- LIVE's WRITER (mode 6). It writes the line input round the
+        // track's window, at speed 1, from where it stopped the last time
+        // (its own bus holds the place). It lives while the track is LIVE and
+        // open, fades in and out over 10 ms, and frees itself when its `rec`
+        // falls: a writer that stays parked still writes. It leaves its place
+        // and its gate on w_bus for the drone.
+        SynthDef(\four_live_w, {
+            arg buf_l, buf_r, in1, in2, w_bus, pos_start = 0, pos_end = 1, rec = 1;
+            var lo, span, frames, loF, spanF, env, run, whole, idx, oldL, oldR, inL, inR;
+            #lo, span = winBounds.(pos_start, pos_end);
+            frames = BufFrames.kr(buf_l);
+            loF = (lo * frames).round;
+            spanF = (span * frames).round.max(64);
+            env = EnvGen.ar(Env([0, 1, 0], [0.01, 0.01], 0, 1), rec, doneAction: 2);
+            run = env > 0;
+            whole = Phasor.ar(0, run,
+                Trig.kr(((In.kr(w_bus) * frames).round - loF) % spanF, 0), spanF);
+            idx = loF + whole;
+            inL = LeakDC.ar(In.ar(in1, 1), 0.9995);
+            inR = LeakDC.ar(In.ar(in2, 1), 0.9995);
+            oldL = BufRd.ar(1, buf_l, idx, 1, 1);
+            oldR = BufRd.ar(1, buf_r, idx, 1, 1);
+            BufWr.ar((inL * env) + (oldL * (1 - env)), buf_l, idx, 1);
+            BufWr.ar((inR * env) + (oldR * (1 - env)), buf_r, idx, 1);
+            Out.kr(w_bus, [A2K.kr(idx / frames), A2K.kr(env)]);
+        }).add;
+
         // ---- THE TRACKS' METERS (the seventy-fourth change, doc/mix-plan.md):
         // how loud each track is after its lane and its level, the louder
         // side, as four polls. A paused strip writes no bus, and reads 0.
@@ -2484,7 +2624,9 @@ Engine_Four : CroneEngine {
                 (name == \rec).if({ this.updateDub(v) });
                 ((name == \pos_start) or: { name == \pos_end }).if({
                     this.dubWindow(0, name, v);
+                    this.liveWindow(0, name, v);
                 });
+                (name == \pv_freeze).if({ this.updateLive(0) });
                 (name == \erode).if({ this.updateErode });
                 ((name == \delay_mix) or: { name == \delay_fb }).if({
                     this.updateDelay;
@@ -2565,7 +2707,9 @@ Engine_Four : CroneEngine {
                     tr[\synth].notNil.if({ this.gset(tr[\synth], k, msg[1], t) });
                     ((k == \pos_start) or: { k == \pos_end }).if({
                         this.dubWindow(tr[\n] - 1, k, msg[1]);
+                        this.liveWindow(tr[\n] - 1, k, msg[1]);
                     });
+                    (k == \pv_freeze).if({ this.updateLive(tr[\n] - 1) });
                 });
             });
             stripKeys.do({ arg k;

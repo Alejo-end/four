@@ -7173,7 +7173,8 @@ end
 -- ============================================================================
 -- 2 · VOICE — how the take plays (mode rail + the mode's own texture)
 -- ============================================================================
-local VOICE_RAIL = { { "PLAY", 5 }, { "GRAIN", 2 }, { "WARP", 3 }, { "PV", 4 }, { "CLOUD", 6 } }
+local VOICE_RAIL = { { "PLAY", 5 }, { "GRAIN", 2 }, { "WARP", 3 }, { "PV", 4 }, { "CLOUD", 6 },
+  { "LIVE", 7 } }
 
 local function voice_wy(x, ph, rate)
   return 33 + sin((x + ph) * 0.35 * rate) * 8
@@ -7283,9 +7284,11 @@ local function body_VOICE(frame)
   mode_rail(mode)
   -- HELD: the PV freeze is heard in PV, in GRAIN (the head stops, the
   -- grains go on) and in CLOUD (the Clouds freeze). In PLAY and WARP it
-  -- waits, dim.
-  -- (under the rail's right end: the five words fill its row)
+  -- waits, dim. In LIVE it is the lock: LOCKED, the ring writes nothing.
+  -- (under the rail's right end: the words fill its row)
   if mode == 1 then ptext_r("OFF", 126, 22, 1, 8)
+  elseif mode == 7 then
+    ptext_r(held_pv and "LOCKED" or "WRITING", 126, 22, 1, held_pv and 12 or 6)
   elseif held_pv then
     ptext_r("HELD", 126, 22, 1, (mode == 4 or mode == 2 or mode == 6) and 12 or 4)
   end
@@ -7297,7 +7300,9 @@ local function body_VOICE(frame)
   -- silent = nothing recorded, OR the engine deck is choked (STOP, or MIX
   -- thrown fully to tape): the engine halts the read head then, so the
   -- texture lies flat and the playhead goes, as everywhere else
-  local silent = not C.wave_any or (C.mix_gains()) <= 0.001
+  -- (an open LIVE ring writes its own material: it is never empty)
+  local silent = (not C.wave_any and not (mode == 7 and not held_pv))
+    or (C.mix_gains()) <= 0.001
     or (on_t2() and pget(TK[cur_track()].level, 1) <= 0.001)
   if mode == 1 or silent then
     screen.level(1)
@@ -7305,8 +7310,8 @@ local function body_VOICE(frame)
     screen.stroke()
     -- nothing to play: the invitation, in TAKE's voice (K2 here is a freeze)
     if not C.wave_any then ptext_c("EMPTY - REC ON TAKE", 64, 24, 1, 10) end
-  elseif mode == 2 or mode == 6 then   -- GRAIN and CLOUD: the cloud (grain_cloud)
-    grain_cloud(frame, scan, mode == 2)
+  elseif mode == 2 or mode == 6 or mode == 7 then   -- GRAIN, CLOUD, LIVE: the cloud
+    grain_cloud(frame, scan, mode ~= 6)
   elseif mode == 3 then        -- WARP: an overlapped window ghosts behind
     local off = 9 + sin(frame * 0.9) * 6 * tp("warp_rand", 0)
     screen.level(2)
@@ -7489,7 +7494,7 @@ local function route_grid(frame)
   end
 end
 
-local TR_MODE = { "OFF", "GRAIN", "WARP", "PV", "PLAY", "CLOUD" }
+local TR_MODE = { "OFF", "GRAIN", "WARP", "PV", "PLAY", "CLOUD", "LIVE" }
 local TR_EMPTY = "EMPTY"
 local TR_Y0, TR_RH = 12, 10
 local TR_SX, TR_SW = 46, 49          -- the window strip
@@ -7506,7 +7511,7 @@ local function body_TRACKS(frame)
   local focus = cur_track()
   for n = 1, 4 do
     local y = TR_Y0 + (n - 1) * TR_RH
-    local mode = clamp(floor(pget(C.MODE_ID[n], 1) + 0.5), 1, 6)
+    local mode = clamp(floor(pget(C.MODE_ID[n], 1) + 0.5), 1, #TR_MODE)
     local sounds = audible and track_sounds(n)
     if n == focus then
       screen.level(2)
@@ -9943,7 +9948,7 @@ end
 -- dry/wet) stays the same param.
 local NTRACKS = 4
 -- the engine voice of a track. APPEND-ONLY: a PSET stores the index
-local MODE_NAMES = { "OFF", "GRAIN", "WARP", "PV", "PLAY", "CLOUD" }
+local MODE_NAMES = { "OFF", "GRAIN", "WARP", "PV", "PLAY", "CLOUD", "LIVE" }
 -- the effect slot of a track (fxSlot in the engine). APPEND-ONLY, like the modes
 local EFFECT_NAMES = { "OFF", "CHORUS", "FLANGE", "WOBBLE", "RESON", "RING", "ECHO" }
 local TRACK_PAGES = { TAKE = true, VOICE = true, FILTER = true, EFFECT = true }
@@ -10022,11 +10027,12 @@ local function switch_track()
   flash_page()
   print("four: the focus is track " .. tsel())
 end
--- MODE cycles PLAY->GRAIN->WARP->PV->CLOUD->PLAY, skipping OFF (a silence
--- pothole mid-set; stopping is STOP's job — OFF stays reachable in PARAMS).
--- Tracks 2 to 4 start OFF, so their first tap lands on PLAY. The options are
--- append-only (a PSET stores the index): CLOUD is the sixth.
-local MODE_NEXT = { 5, 3, 4, 6, 2, 5 }
+-- MODE cycles PLAY->GRAIN->WARP->PV->CLOUD->LIVE->PLAY, skipping OFF (a
+-- silence pothole mid-set; stopping is STOP's job — OFF stays reachable in
+-- PARAMS). Tracks 2 to 4 start OFF, so their first tap lands on PLAY. The
+-- options are append-only (a PSET stores the index): CLOUD is the sixth and
+-- LIVE the seventh.
+local MODE_NEXT = { 5, 3, 4, 6, 2, 7, 5 }
 local function cycle_mode(id)
   local m = math.floor(pget(id, 5) + 0.5)
   params:set(id, MODE_NEXT[m] or 5)
@@ -10424,7 +10430,10 @@ local ENC_MAP = {
 }
 
 -- VOICE face pair per engine mode (the S-4 move: the encoders always
--- control what you're hearing). mode options: OFF GRAIN WARP PV PLAY CLOUD.
+-- control what you're hearing). mode options: OFF GRAIN WARP PV PLAY CLOUD LIVE.
+-- LIVE's pair is how far behind the write head the grains read (POS) and
+-- their size. K1 keeps scan and pitch, and in LIVE scan is the read's speed
+-- against the write head: 1 follows it, 0 stands, between them it stretches.
 local VOICE_FACE = {
   { "scan", "pitch" },            -- OFF (the universal pair still)
   { "size", "density" },          -- GRAIN
@@ -10432,6 +10441,7 @@ local VOICE_FACE = {
   { "scan", "pitch" },            -- PV
   { "scan", "pitch" },            -- PLAY
   { "size", "density" },          -- CLOUD
+  { "clouds_pos", "size" },       -- LIVE
 }
 -- GRAIN's K1 pair: SPRAY (how far grains land from the head) and the pitch
 -- spread. scan and pitch stay on K1 in every other mode.
@@ -10460,7 +10470,7 @@ local function enc_param(n)
     end
   end
   if page == "VOICE" and not ctx.alt then
-    local f = VOICE_FACE[clamp(pget(tid("mode"), 5), 1, 6)]
+    local f = VOICE_FACE[clamp(pget(tid("mode"), 5), 1, #MODE_NAMES)]
     return tid(n == 2 and f[1] or f[2])
   end
   if page == "VOICE" and ctx.alt and pget(tid("mode"), 5) == 2 then
@@ -11422,6 +11432,86 @@ function ctx.focus_take(n)
   if recording then ctx.rec_set(1) end
 end
 function ctx.focus() return FOCUS end
+
+-- ============================================================================
+-- LIVE (the seventh voice, doc/s4-plan.md)
+-- ============================================================================
+-- A LIVE track writes the line input round its own window, and grains read
+-- behind the write head. The ring is the track's buffer, so a locked ring is
+-- a take that PLAY, PV and WARP can play. K2 on VOICE (pv_freeze) is the lock.
+-- A track that holds a take enters LIVE locked, so nothing is lost. Opening
+-- it writes over the take: the focused track keeps an UNDO copy first, and
+-- the ring opens once that copy is on the card (as REC waits for it).
+-- The engine's writer lives only while the track is LIVE and open.
+-- (one table: this chunk is at Lua's limit of 200 locals)
+-- wait: the track whose ring waits for the copy. auto[n]: LIVE locked track
+-- n itself on the way in, so it unlocks on the way out: a MODE cycle through
+-- LIVE must not leave GRAIN or PV frozen.
+local LV = { MODE = 7, wait = nil, auto = {} }
+function LV.freeze_id(n) return n == 1 and "pv_freeze" or ("t" .. n .. "_pv_freeze") end
+function LV.mode_id(n) return n == 1 and "mode" or ("t" .. n .. "_mode") end
+function LV.send(n, v)
+  local f = engine[LV.freeze_id(n)]
+  if f then f(v) end
+end
+-- the ring writes now: the track holds material, whatever the take was
+function LV.wrote(n)
+  if n == FOCUS then ctx.wave_any = true else TAKES[n].wave_any = true end
+end
+function ctx.live_mode(n, v)
+  local f = engine[n == 1 and "mode" or ("t" .. n .. "_mode")]
+  if v == LV.MODE and pget(LV.freeze_id(n), 0) == 0 and (take_of(n)) then
+    -- (set first, so the engine never makes a writer over the take)
+    params:set(LV.freeze_id(n), 1, true)
+    LV.send(n, 1)
+    LV.auto[n] = true
+    if n == FOCUS then take_say("LIVE LOCKED - K2 OPENS", "LIVE: the take is kept, K2 opens the ring") end
+  end
+  if f then f(v - 1) end
+  if v == LV.MODE and pget(LV.freeze_id(n), 0) == 0 then LV.wrote(n) end
+  if v ~= LV.MODE and LV.wait == n then LV.wait = nil end
+  if v ~= LV.MODE and LV.auto[n] then
+    LV.auto[n] = nil
+    if pget(LV.freeze_id(n), 0) == 1 then
+      params:set(LV.freeze_id(n), 0, true)
+      LV.send(n, 0)
+    end
+  end
+end
+function ctx.live_freeze(n, v)
+  LV.auto[n] = nil
+  if v == 0 and pget(LV.mode_id(n), 1) == LV.MODE and n == FOCUS and ctx.wave_any then
+    -- the take before the ring is what UNDO brings back
+    params:set(LV.freeze_id(n), 1, true)
+    if LV.wait == n then
+      -- a second press while it waits: the opening is called off
+      LV.wait = nil
+      take_say("LIVE CALLED OFF", "LIVE: the opening is called off")
+      return
+    end
+    ctx.undo_mark()
+    LV.wait = n
+    if not ctx.undo_settled() then
+      take_say("LIVE - KEEPING UNDO", "LIVE waits for the UNDO copy to be written")
+    end
+    ctx.live_tick()
+    return
+  end
+  LV.send(n, v)
+  if v == 0 and pget(LV.mode_id(n), 1) == LV.MODE then LV.wrote(n) end
+end
+function ctx.live_tick()
+  if not LV.wait then return end
+  local n = LV.wait
+  if n ~= FOCUS or pget(LV.mode_id(n), 1) ~= LV.MODE then LV.wait = nil; return end
+  if ctx.undo_settled() then
+    LV.wait = nil
+    params:set(LV.freeze_id(n), 0, true)
+    LV.send(n, 0)
+    LV.wrote(n)
+    take_say("LIVE OPEN", "LIVE: the ring writes")
+  end
+end
 
 -- LOAD A FILE INTO TRACK n (its `t<n>_file` param, and the presets): the
 -- focused track loads exactly as the take does; another track loads into its
@@ -12501,6 +12591,7 @@ local function init_params()
   -- DEFAULT so a fresh take plays back untouched; GRAIN/WARP/PV are switched
   -- on for mangling. appended (not reordered) so 1..4 keep their meaning.
   add_eng_option("mode", "mode", MODE_NAMES, 5)
+  params:set_action("mode", function(v) ctx.live_mode(1, v) end)
   add_eng_control("warp_window", "warp window",
     controlspec.new(0.05, 0.5, "exp", 0, 0.25, "s"))
   params:add_number("warp_overlaps", "warp overlaps", 1, 8, 4)
@@ -12509,6 +12600,7 @@ local function init_params()
   end)
   add_eng_control("warp_rand", "warp rand", unit(0.0))
   add_eng_binary("pv_freeze", "pv freeze")
+  params:set_action("pv_freeze", function(v) ctx.live_freeze(1, v) end)
 
   params:add_group("grp_tape", "tape", 9)
   params:add_binary("tape_rec", "tape record", "toggle", 0)
@@ -12654,6 +12746,7 @@ local function init_params()
     params:add_file(pre .. "file", lab .. "load file", _path.audio)
     params:set_action(pre .. "file", function(f) ctx.track_load(n, f) end)
     add_eng_option(pre .. "mode", lab .. "mode", MODE_NAMES, 1)
+    params:set_action(pre .. "mode", function(v) ctx.live_mode(n, v) end)
     add_eng_control(pre .. "level", lab .. "level", controlspec.new(0, 1.5, "lin", 0, 1.0, ""),
       function(v) return v * ctx.track_gain(n) end)
     add_eng_control(pre .. "pos_start", lab .. "win start", fine_unit(0.0))
@@ -12696,6 +12789,7 @@ local function init_params()
     end)
     add_eng_control(pre .. "warp_rand", lab .. "warp rand", unit(0.0))
     add_eng_binary(pre .. "pv_freeze", lab .. "pv freeze")
+    params:set_action(pre .. "pv_freeze", function(v) ctx.live_freeze(n, v) end)
     add_eng_option(pre .. "filt_type", lab .. "filter type", { "LP", "HP", "BP" }, 1)
     add_eng_control(pre .. "cutoff", lab .. "cutoff", controlspec.new(20, 20000, "exp", 0, 20000, "hz"))
     add_eng_control(pre .. "resonance", lab .. "resonance", unit(0.0))
@@ -13203,6 +13297,7 @@ function init()
       ctx.arm_waiting = false
       if pget("rec", 0) == 0 then params:set("rec", 1) end
     end
+    ctx.live_tick()        -- a LIVE ring that waited for the UNDO copy opens
     Msample.tick()         -- AUTOSAMPLE: the next note out, or the end of the pass
     Mpages.erosion_tick()  -- count loop passes while the take erodes
     tick_take_strip()      -- repaint the strip once regen and erosion stop

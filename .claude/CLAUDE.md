@@ -39,7 +39,7 @@ day. The device runs 199 since 2026-11-21.
   restarts on the clock (`loop_sync`, `head_sync`). A motion pass in bars counts from
   the bar line before its first move. K1 held on MIX shows the input's two ways out
   (MONITOR and DRY/WET).
-- Each track has a voice (OFF GRAIN WARP PV PLAY CLOUD), a window, a filter, COLOR
+- Each track has a voice (OFF GRAIN WARP PV PLAY CLOUD LIVE), a window, a filter, COLOR
   (drive, crush), two EFFECT slots in series and its sends to the delay and the reverb.
   The effect types are OFF CHORUS FLANGE WOBBLE RESON RING ECHO, each with an amount and
   a rate. The second slot's type has no key yet: it is in PARAMS. The amount knob rises
@@ -49,6 +49,10 @@ day. The device runs 199 since 2026-11-21.
   regular to Poisson. A cloud holds 48 pairs with the plugin and 32 without. CLOUD is
   Mutable Instruments Clouds: `FourCloud` from our plugin, else an installed MiClouds,
   else the GRAIN granulator. The log says which (`four: CLOUD is FourCloud`).
+- LIVE (the eighty-ninth change, doc/s4-plan.md) grains the line input with no take: the
+  track writes the input round its window (`\four_live_w`) and `\four_live` reads behind
+  the write head. `clouds_pos` is the distance, `scan` the read's speed against the head,
+  `pv_freeze` the lock. A locked ring is a take. No command was added.
 - Four modulators, each on any track.
 - AUTOSAMPLE (lib/msample.lua, PARAMS > take - autosample): every note of a range
   goes out of a MIDI port, comes back on the line input into one take, and is cut on
@@ -202,6 +206,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 85th: the review's fixes to the room's block path: any line length in a chunk, an input floor of 1e-20, more proof (plugin, test tools) | yes, 2026-11-28, `count: 199`, plugin built there: the budget as after the 84th | nothing to hear |
 | 86th: one pass for each diffusion step, the floor's and the chunk rule's tests (plugin, test tools) | yes, 2026-11-28, `count: 199`, plugin built there: the reverb adds 2.6 points, the dense set 56.0%, the supported set 48.5% | nothing to hear |
 | 87th: the room keeps no DC at short decays: a floor under the loss filter's pole (plugin, test tools; doc/room-dc-plan.md) | yes, 2026-11-28, `count: 199`, plugin built there: the budget unchanged (56.0%, 48.6%) | no. Changes the sound only under a decay of 0.83 s |
+| 89th: LIVE, a granulator on the line input: a seventh voice that writes the input round its window and reads grains behind the write head, `pv_freeze` locks it (engine, Lua, test tools; branch `live`, doc/s4-plan.md) | no: the norns left the network before the deploy | no |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody
@@ -288,7 +293,7 @@ the number 114 until 2026-11-27). `full-review` was
 merged into `main` on 2026-10-23. mangler2 then forked from mangler and became four.
 doc/changelog.md holds that history.
 
-**Next work:** doc/plan.md, and doc/clock-plan.md (the user's notes of 2026-11-21, deployed: stage 21 by ear is next).
+**Next work:** deploy the eighty-ninth change (LIVE, branch `live`) with the ritual, then doc/s4-plan.md, doc/plan.md, and doc/clock-plan.md (the user's notes of 2026-11-21, deployed: stage 21 by ear is next).
 
 **Engine deploy ritual (every time the .sc changes, no exceptions):**
 1. replace the file, and check it on disk with a REPL grep

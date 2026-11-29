@@ -201,6 +201,17 @@ elseif GRAINX then
     redraw()
     export(pfx("VOICE", "_" .. c[1]))
   end
+  -- LIVE: a track with a take enters locked, and K2 opens the ring
+  for id, v in pairs(BASE) do params:set(id, v) end
+  params:set("mode", 7)
+  run_ticks(60)
+  redraw()
+  export(pfx("VOICE", "_LIVE_LOCKED"))
+  params:set("pv_freeze", 0)
+  run_ticks(60)
+  redraw()
+  export(pfx("VOICE", "_LIVE_OPEN"))
+  params:set("mode", 2)
 elseif TRACK2 then
   -- four: the pages on track 2. Track 1 stays in PLAY, so any grain or
   -- spectral texture on VOICE 2 is track 2's own. The head reads play_phase2.

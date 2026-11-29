@@ -1036,7 +1036,8 @@ end
 -- ============================================================================
 -- 2 · VOICE — how the take plays (mode rail + the mode's own texture)
 -- ============================================================================
-local VOICE_RAIL = { { "PLAY", 5 }, { "GRAIN", 2 }, { "WARP", 3 }, { "PV", 4 }, { "CLOUD", 6 } }
+local VOICE_RAIL = { { "PLAY", 5 }, { "GRAIN", 2 }, { "WARP", 3 }, { "PV", 4 }, { "CLOUD", 6 },
+  { "LIVE", 7 } }
 
 local function voice_wy(x, ph, rate)
   return 33 + sin((x + ph) * 0.35 * rate) * 8
@@ -1146,9 +1147,11 @@ local function body_VOICE(frame)
   mode_rail(mode)
   -- HELD: the PV freeze is heard in PV, in GRAIN (the head stops, the
   -- grains go on) and in CLOUD (the Clouds freeze). In PLAY and WARP it
-  -- waits, dim.
-  -- (under the rail's right end: the five words fill its row)
+  -- waits, dim. In LIVE it is the lock: LOCKED, the ring writes nothing.
+  -- (under the rail's right end: the words fill its row)
   if mode == 1 then ptext_r("OFF", 126, 22, 1, 8)
+  elseif mode == 7 then
+    ptext_r(held_pv and "LOCKED" or "WRITING", 126, 22, 1, held_pv and 12 or 6)
   elseif held_pv then
     ptext_r("HELD", 126, 22, 1, (mode == 4 or mode == 2 or mode == 6) and 12 or 4)
   end
@@ -1160,7 +1163,9 @@ local function body_VOICE(frame)
   -- silent = nothing recorded, OR the engine deck is choked (STOP, or MIX
   -- thrown fully to tape): the engine halts the read head then, so the
   -- texture lies flat and the playhead goes, as everywhere else
-  local silent = not C.wave_any or (C.mix_gains()) <= 0.001
+  -- (an open LIVE ring writes its own material: it is never empty)
+  local silent = (not C.wave_any and not (mode == 7 and not held_pv))
+    or (C.mix_gains()) <= 0.001
     or (on_t2() and pget(TK[cur_track()].level, 1) <= 0.001)
   if mode == 1 or silent then
     screen.level(1)
@@ -1168,8 +1173,8 @@ local function body_VOICE(frame)
     screen.stroke()
     -- nothing to play: the invitation, in TAKE's voice (K2 here is a freeze)
     if not C.wave_any then ptext_c("EMPTY - REC ON TAKE", 64, 24, 1, 10) end
-  elseif mode == 2 or mode == 6 then   -- GRAIN and CLOUD: the cloud (grain_cloud)
-    grain_cloud(frame, scan, mode == 2)
+  elseif mode == 2 or mode == 6 or mode == 7 then   -- GRAIN, CLOUD, LIVE: the cloud
+    grain_cloud(frame, scan, mode ~= 6)
   elseif mode == 3 then        -- WARP: an overlapped window ghosts behind
     local off = 9 + sin(frame * 0.9) * 6 * tp("warp_rand", 0)
     screen.level(2)
@@ -1352,7 +1357,7 @@ local function route_grid(frame)
   end
 end
 
-local TR_MODE = { "OFF", "GRAIN", "WARP", "PV", "PLAY", "CLOUD" }
+local TR_MODE = { "OFF", "GRAIN", "WARP", "PV", "PLAY", "CLOUD", "LIVE" }
 local TR_EMPTY = "EMPTY"
 local TR_Y0, TR_RH = 12, 10
 local TR_SX, TR_SW = 46, 49          -- the window strip
@@ -1369,7 +1374,7 @@ local function body_TRACKS(frame)
   local focus = cur_track()
   for n = 1, 4 do
     local y = TR_Y0 + (n - 1) * TR_RH
-    local mode = clamp(floor(pget(C.MODE_ID[n], 1) + 0.5), 1, 6)
+    local mode = clamp(floor(pget(C.MODE_ID[n], 1) + 0.5), 1, #TR_MODE)
     local sounds = audible and track_sounds(n)
     if n == focus then
       screen.level(2)
