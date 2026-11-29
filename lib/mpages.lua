@@ -827,9 +827,12 @@ end
 local function take_top_row(frame, rec, armed)
   U.title()
   local n = C.tsel and C.tsel() or 1
-  if rec or armed then U.t_chip("REC", rec and not C.rec_waiting) end
+  -- (the 113th change) while a pass runs the SOURCE is the chip, white while
+  -- it writes: REC is the footer's word, the blinking cell and the flag, and
+  -- a second REC here said it twice
   local src = C.SRC_NAMES and C.SRC_NAMES[floor(pget("rec_source", 1) + 0.5)] or "IN"
-  U.t_tag(src, rec and U.VAL or U.LAB + 1)
+  if rec or armed then U.t_chip(src, rec and not C.rec_waiting)
+  else U.t_tag(src, U.LAB + 1) end
   if rec then
     if C.sync_stop then
       U.t_word(C.rec_sync_word() == "BEAT" and "STOP ON BEAT" or "STOP ON BAR", U.HAND)
@@ -851,16 +854,56 @@ local function take_top_row(frame, rec, armed)
   end
   local wb = floor(pget("win_beats", 1) + 0.5)
   if wb > 1 and not rec then U.t_word(C.WIN_BEAT_NAMES[wb]) end
-  -- the state word: the tempo while a take waits for the clock, else the
-  -- window's length
-  if (C.sync_arm or (rec and C.sync_stop)) and C.clock_word then
-    U.t_state(C.clock_word())
-  elseif C.wave_any and not rec then
+  -- the state word: the window's length at rest. While a pass runs or waits
+  -- the count stands there (body_TAKE draws it)
+  if not (rec or armed) and C.wave_any then
     local lo, hi = track_window()
     U.t_state(U.secs((hi - lo) * (C.BUF_SECS or 60)))
   end
 end
 
+M.TK.EMPTY, M.TK.LOAD, M.TK.WAIT = "EMPTY - K2 REC", "OR K3 LOAD", "WAIT"
+-- THE COUNT (the 113th change): where the window's length stands at rest,
+-- the seconds of the pass at 2x (1x when the title row's words leave no
+-- room), WAIT while it waits for sound, or four pips that fill to the bar
+-- line while it waits for the clock
+function M.TK.count(frame, rec, armed, wph)
+  if C.sync_arm then
+    local b = C.beats and (C.beats() % 4) or 0
+    for k = 0, 3 do
+      local x = 92 + k * 9
+      if k < b then U.R(x, 11, 7, 9, k == floor(b) and U.HAND or U.VAL)
+      else U.frame(x, 11, 7, 9, U.LAB) end
+    end
+    return
+  end
+  -- (an aligned pass loops in its window: its seconds count by the frame)
+  local el = C.rec_aligned and (frame - (C.rec_arm_frame or frame)) / FPS
+    or ((wph - (C.rec_arm_phase or 0)) % 1) * (C.BUF_SECS or 60)
+  local str = C.rec_waiting and M.TK.WAIT or U.secs(el)
+  local l = C.rec_waiting and U.VAL or U.HAND
+  local tw = text_w(str, 2)
+  if U.tx + tw + 2 <= 126 then ptext(str, 126 - tw, 11, 2, l)
+  else ptext_r(str, 126, 13, 1, l) end
+end
+-- THE INPUT on the floor while a pass runs: two 1 px lines under the map,
+-- left over right. The rails are HAIR, the clean zone on them (-12 to -3
+-- dB, wordless) RAIL, the level VAL. While it waits for sound the
+-- threshold is a white tick across both.
+M.TK.CLEAN0, M.TK.CLEAN1 = floor(sqrt(10 ^ (-12 / 20)) * 123 + 0.5), floor(sqrt(10 ^ (-3 / 20)) * 123 + 0.5)
+function M.TK.meter()
+  local T = M.TK
+  for k = 0, 1 do
+    local y = 52 + k * 2
+    local a = sqrt(clamp(amp_in[k + 1], 0, 1))
+    U.R(2, y, 124, 1, U.HAIR)
+    U.R(2 + T.CLEAN0, y, T.CLEAN1 - T.CLEAN0, 1, U.RAIL)
+    if a > 0.005 then U.R(2, y, max(1, floor(a * 123 + 0.5)), 1, U.VAL) end
+  end
+  if C.rec_waiting then
+    U.vl(2 + floor(sqrt(clamp(pget("rec_thresh", 0.02), 0, 1)) * 123 + 0.5), 52, 54, U.HAND)
+  end
+end
 -- a pass that closed lands (2.9): THE SAY reads its length, and the stage
 -- zooms onto the take in 3 frames. Called once a frame (M.update_wave).
 function M.TK.watch()
@@ -884,8 +927,9 @@ local function body_TAKE(frame)
   if not C.wave_any and not rec then
     take_top_row(frame, rec, armed)
     U.hl(2, 125, T.MID, U.HAIR)
-    U.invite("EMPTY - K2 REC", "OR PARAMS > LOAD")
+    U.invite(T.EMPTY, T.LOAD)
     U.map(nil, nil, nil, nil)
+    if armed then T.count(frame, rec, armed, 0) end
     return
   end
   -- the window of the FOCUSED track (four): TAKE 2 edits track 2's
@@ -984,34 +1028,13 @@ local function body_TAKE(frame)
     U.flag(clamp(M.take_x(clamp(at, 0, 1)), X0 + 2, X1 - 2), false)
   end
   take_top_row(frame, rec, armed)
+  -- the floor: THE MAP stays while a pass runs (its head is the write head
+  -- then), and under it the input as two 1 px lines. The count stands in
+  -- the title row (the 113th change)
   if rec or armed then
-    -- the floor: the stereo input meter, the clean zone over it (-12 to
-    -- -3 dB, wordless), and while it waits for sound the threshold's tick
-    ptext("IN", 2, 47, 1, U.LAB)
-    local l, r = sqrt(clamp(amp_in[1], 0, 1)), sqrt(clamp(amp_in[2], 0, 1))
-    U.stereo(12, 47, 60, l, r)
-    U.frame(48, 44, 16, 2, U.LAB)
-    if C.rec_waiting then
-      U.vl(12 + floor(sqrt(clamp(pget("rec_thresh", 0.02), 0, 1)) * 60 + 0.5), 45, 52, U.HAND)
-    end
-    -- the count's place, bottom right: the seconds, WAIT, or the four pips
-    -- that fill to the bar line
-    if C.sync_arm then
-      local b = (C.beats() % 4)
-      for k = 0, 3 do
-        local x = 90 + k * 9
-        if k < b then U.R(x, 44, 7, 7, k == floor(b) and U.HAND or U.VAL)
-        else U.frame(x, 44, 7, 7, U.LAB) end
-      end
-    else
-      -- (an aligned pass loops in its window: its seconds count by the frame)
-      local el = C.rec_aligned and (frame - (C.rec_arm_frame or frame)) / FPS
-        or ((wph - C.rec_arm_phase) % 1) * secs
-      local str = C.rec_waiting and "WAIT" or U.secs(el)
-      local tw = text_w(str, 2)
-      U.R(126 - tw - 2, 41, tw + 3, 13, 0)    -- a pocket: the flag can run under it
-      ptext(str, 126 - tw, 42, 2, C.rec_waiting and U.VAL or U.HAND)
-    end
+    T.count(frame, rec, armed, wph)
+    U.map(max(mat, wph), lo, hi, wph)
+    T.meter()
   else
     local fm = fmode ~= 1 and clamp(track_phase(), 0, 1) or nil
     U.map(mat, lo, hi, fm)

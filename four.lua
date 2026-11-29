@@ -924,6 +924,24 @@ function ctx.voice_k3(n)
 end
 local TAKE_REC = pk("REC", "rec")
 local TAKE_UNDO = function() ctx.take_undo() end
+-- LOAD (the 113th change): K3 on an empty TAKE opens norns's file browser,
+-- the one PARAMS > LOAD opens, and the file it picks goes to the focused
+-- track through its file param (`sample_file`, `t<n>_file`): the load path
+-- every file takes. Held, K3 is UNDO as on a full take.
+ctx.FILE_ID = { "sample_file", "t2_file", "t3_file", "t4_file" }
+function ctx.take_browse()
+  local ok, fs = pcall(require, "fileselect")
+  if not (ok and fs and fs.enter) then
+    take_say("LOAD: PARAMS > TAKE", "no file browser here")
+    return
+  end
+  local id = ctx.FILE_ID[tsel()]
+  fs.enter(_path.audio, function(path)
+    if path and path ~= "cancel" and path ~= "" then params:set(id, path) end
+  end)
+end
+ctx.TAKE_LOAD = { label = "LOAD", tap = function() ctx.take_browse() end,
+  hold = TAKE_UNDO, hold_label = "UNDO" }
 -- per track: TAKE, VOICE and FILTER keys on track n, and the TRACKS page's
 -- K2 (ON) and K3 (MODE) for the focus. ON: a tap latches, a hold plays the
 -- track only while held (the punch law of every key). Off remembers the
@@ -1252,6 +1270,10 @@ local function key_def(n)
     return n == 2 and ALT_STOP or ALT_DRY
   end
   local page = PAGES[ctx.page]
+  -- an empty TAKE: K3 loads a file into the focused track (the 113th change)
+  if page == "TAKE" and n == 3 and not ctx.wave_any and pget("rec", 0) ~= 1 then
+    return ctx.TAKE_LOAD
+  end
   if TRACK_PAGES[page] and track2() then
     local tk = T_KEYS[tsel()][page]
     return n == 2 and tk.k2 or tk.k3

@@ -255,6 +255,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 110th: TAPE: the sound runs past a head that stands still, reels with a pack and turning windows, the tape's edges leave the packs (Lua) | yes, 2026-11-29, loaded | nothing to hear |
 | 111th: the chrome in words: the header's flags as words (two, then `+N`, K1 lists them), the chain at LAB, the invitation's box, the mix pop's dB and `PAN R12`, COPY's FROM and TO (Lua, test tools) | no | nothing to hear |
 | 112th: the first send: E2 raising WET from 0 with no send sends the focus at half (`T1 SENDS 50%`); DELAY and REVERB without a send draw the invitation alone (Lua, test tools) | no | no |
+| 113th: TAKE while it records: the source as the chip, the count in the title row, the map kept, the input as two 1 px lines; K3 on an empty TAKE is LOAD (norns's file browser into the focus) (Lua, test tools) | no | nothing to hear |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody

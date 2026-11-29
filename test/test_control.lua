@@ -3637,6 +3637,9 @@ do
   -- SNAP on track 2: onto track 1's window, and back
   params:set("pos_start", 0.1); params:set("pos_end", 0.4)
   local s0, e0 = params:get("t2_pos_start"), params:get("t2_pos_end")
+  -- (the 113th change: K3 on an EMPTY take is LOAD; SNAP needs material)
+  local wa = CTX.wave_any
+  CTX.wave_any = true
   key(3, 1); _h.run_ticks(1); key(3, 0)
   ok(math.abs(params:get("t2_pos_start") - 0.1) < 1e-9 and math.abs(params:get("t2_pos_end") - 0.4) < 1e-9,
     "SNAP on TAKE 2 puts track 2's window on track 1's")
@@ -3644,6 +3647,7 @@ do
   ok(math.abs(params:get("t2_pos_start") - s0) < 1e-9 and math.abs(params:get("t2_pos_end") - e0) < 1e-9,
     "...and a second SNAP puts it back")
   ok(params:get("pos_start") == 0.1, "...track 1's window is untouched")
+  CTX.wave_any = wa
   redraw()
   T.goto_page("VOICE")
   ok(Mp.page_title() == "VOICE" and CTX.tsel() == 2, "VOICE follows the focus")
@@ -6005,6 +6009,40 @@ do
   params:set("delay_mix", dm); params:set("rev_mix", rm)
   params:set("track_sel", 1)
   T.goto_page("TAKE")
+end
+
+-- ============================================================================
+-- LOAD (the 113th change): K3 on an empty TAKE opens norns's file browser,
+-- and the file it picks goes to the focused track's file param
+-- ============================================================================
+do
+  local seen = {}
+  package.loaded.fileselect = { enter = function(dir, cb) seen.dir, seen.cb = dir, cb end }
+  params:set("track_sel", 3)
+  T.goto_page("TAKE")
+  local wa = CTX.wave_any     -- (the focus's: read after the focus moved)
+  CTX.wave_any = false
+  ok(CTX.key_def(3) == CTX.TAKE_LOAD and CTX.key_def(3).label == "LOAD",
+    "an empty TAKE: K3 is LOAD")
+  key(3, 1); _h.run_ticks(1); key(3, 0)
+  ok(seen.cb ~= nil and seen.dir == _path.audio, "a tap opens the file browser on dust/audio")
+  if not seen.cb then seen.cb = function() end end
+  local set_id
+  local real_set = params.set
+  params.set = function(self, id, v, ...)
+    if id == "t3_file" then set_id = v; return end
+    return real_set(self, id, v, ...)
+  end
+  seen.cb("cancel")
+  ok(set_id == nil, "...a cancel loads nothing")
+  seen.cb("/home/we/dust/audio/x.wav")
+  params.set = real_set
+  ok(set_id == "/home/we/dust/audio/x.wav", "...a file goes to the focused track's file param (t3_file)")
+  CTX.wave_any = true
+  ok(CTX.key_def(3) ~= CTX.TAKE_LOAD, "a TAKE with material keeps SNAP on K3")
+  CTX.wave_any = wa
+  package.loaded.fileselect = nil
+  params:set("track_sel", 1)
 end
 
 T.report("control harness OK")

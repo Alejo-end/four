@@ -112,9 +112,20 @@ local out = {
   "CLOUD. In WARP, and in PLAY on tracks 2 to 4, it waits for one of those",
   "modes, and VOICE draws HELD dim.",
   "",
+  "The rows show a track that holds a take. On an empty TAKE, K3 is LOAD:",
+  "norns's file browser opens, and the file goes to the focused track (held,",
+  "K3 is still UNDO).",
+  "",
   "| Page | E2 | E3 | K1+E2 | K1+E3 | K2 | K3 | Erase |",
   "|---|---|---|---|---|---|---|---|",
 }
+
+-- the focus, holding a take: the rows show a track with material (an empty
+-- one changes some keys: the prose above names them)
+local function focus(n)
+  params:set("track_sel", n)
+  CTX.wave_any = true
+end
 
 -- the VOICE rail's order, then OFF (TRACKS K3 held turns a track off)
 local MODES = { { 5, "PLAY" }, { 2, "GRAIN" }, { 3, "WARP" }, { 4, "PV" },
@@ -124,7 +135,7 @@ for i = 1, CTX.lfo.N do FOCUS[#FOCUS + 1] = { i + 1, "LFO " .. i } end
 
 for i, name in ipairs(T.pages()) do
   T.goto_page(i)
-  params:set("track_sel", 1)
+  focus(1)
   local variants = name == "VOICE" and MODES
     or (name == "MOTION" and FOCUS or { { nil, nil } })
   for _, m in ipairs(variants) do
@@ -148,10 +159,10 @@ for i, name in ipairs(T.pages()) do
     T.goto_page(i)
     local variants = name == "VOICE" and MODES or { { nil, nil } }
     for _, m in ipairs(variants) do
-      params:set("track_sel", 1)
+      focus(1)
       if m[1] then params:set("mode", m[1]) end
       local one = cells()
-      params:set("track_sel", 2)
+      focus(2)
       if m[1] then params:set("t2_mode", m[1]) end
       local two = cells()
       if not same(two, one) then
@@ -159,7 +170,7 @@ for i, name in ipairs(T.pages()) do
           .. " |" .. two
       end
     end
-    params:set("track_sel", 1)
+    focus(1)
     params:set("mode", 5); params:set("t2_mode", 1)
   end
 end

@@ -46,6 +46,10 @@ VOICE: the knobs follow the focused track's mode. FRZ holds GRAIN, PV and
 CLOUD. In WARP, and in PLAY on tracks 2 to 4, it waits for one of those
 modes, and VOICE draws HELD dim.
 
+The rows show a track that holds a take. On an empty TAKE, K3 is LOAD:
+norns's file browser opens, and the file goes to the focused track (held,
+K3 is still UNDO).
+
 | Page | E2 | E3 | K1+E2 | K1+E3 | K2 | K3 | Erase |
 |---|---|---|---|---|---|---|---|
 | TAKE | START `pos_start` | END `pos_end` | MOVE `@win_move` | SRC `@rec_src` | REC* | SNAP, hold UNDO | yes |

@@ -6419,3 +6419,28 @@ nothing. Lua only.
   alone; the page sweep puts track 1's sends back. The render suite has
   `DELAY_FIRST_SEND`.
 - Not on the norns. Not heard.
+
+## The 113th change: TAKE while it records, and LOAD (2026-11-29)
+
+Lua only.
+- WHILE A PASS RUNS (base_01_TAKE_REC and _WAIT in the review): REC showed twice (the
+  title's chip and the footer's word), the meter and the 2x count crowded the floor, the
+  map went away and a grey frame floated over the meter. Now the source is the title's
+  chip (white while it writes, a dim tag while it waits), and the count stands at 2x where
+  the window's length stands at rest (1x when the title's words leave no room). `WAIT` and
+  the four pips of a take on the clock stand there too (`M.TK.count`). The map stays on
+  the floor, its head the write head, and under it the input is two 1 px lines, left over
+  right, with the clean zone (-12 to -3 dB) a RAIL stretch of their rails and the
+  threshold a white tick across both (`M.TK.meter`). The floating frame is gone.
+- LOAD: on an empty TAKE, K3 is LOAD. A tap opens norns's file browser (`fileselect`, the
+  one PARAMS > LOAD opens) on `dust/audio`, and the file goes to the focused track through
+  its file param (`sample_file`, `t<n>_file`): the load path every file takes. Held, K3
+  is UNDO, as on a full take. The invitation reads `EMPTY - K2 REC` over `OR K3 LOAD`.
+  `ctx.TAKE_LOAD`, `ctx.take_browse`, `ctx.FILE_ID`.
+- doc/controls.md's rows show a track that holds a take (the generator sets the focus's
+  take), and its prose names LOAD.
+- test_control: LOAD on an empty take, the browser's folder, the file param of the focus,
+  a cancel; SNAP needs material.
+- Not on the norns. Nothing to hear. The file browser has not been opened from a script's
+  key on the device yet: norns's `fileselect.enter` takes the keys and the screen until it
+  calls back, as it does for PARAMS.

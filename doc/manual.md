@@ -68,7 +68,7 @@ the plugin yourself, see [ugen/README.md](../ugen/README.md).
 | | |
 |---|---|
 | ![TAKE, empty](ui/take-empty.png) | ![TAKE, recording](ui/take-rec.png) |
-| An empty track asks for a take. | K2 records. The flag writes, the count runs, and the two bars at the bottom are the input. |
+| An empty track asks for a take: K2 records, K3 loads a file. | K2 records. The flag writes, the count runs at the top right, and the two thin lines at the bottom are the input. |
 
 ## Controls
 
@@ -466,9 +466,12 @@ the header.
   window, so what you play lands where you hear it. At speed 1 in PLAY the two heads stay
   together. In another voice or at another speed the write goes on at speed 1. FREE is the
   old law: the overdub goes on from where the last pass stopped.
-- While a pass records, the count is big at the bottom right. Armed and waiting for sound
-  it says `WAIT`, and a tick on the input bars is the threshold. Waiting for the clock, four
-  squares fill to the bar line.
+- While a pass records, the source is a white box at the top left and the count is big at
+  the top right, where the window's length stands at rest. The map stays at the bottom, and
+  under it two thin lines are the input, left over right; the slightly brighter stretch of
+  their rails is the clean zone, -12 to -3 dB. Armed and waiting for sound the count says
+  `WAIT`, and a tick across the lines is the threshold. Waiting for the clock, four squares
+  fill to the bar line.
 
 ## The clock
 
@@ -510,8 +513,10 @@ These follow the clock:
 
 ## Samples
 
-- Load: PARAMS > take > load sample reads WAV files of 8, 16, 24 or 32 bits. A file at any
-  sample rate loads in tune.
+- Load: on an empty TAKE, K3 is LOAD: norns's file browser opens on `dust/audio`, and the
+  file goes to the track in focus. PARAMS > take > load sample (and `t2 load file` and so
+  on) does the same. It reads WAV files of 8, 16, 24 or 32 bits. A file at any sample rate
+  loads in tune.
 - Export: PARAMS > take > export take writes the take to `dust/audio` as a stereo WAV of
   24 bits.
 - Print: PARAMS > take > print mix records the output and loads that recording as the
