@@ -1,7 +1,8 @@
 # four against the S-4: what to build next (plan of 2026-11-29)
 
-> Status: a plan. Item 2 (LIVE, first version) is built as the eighty-ninth change, with
-> STRETCH from item 4, and not yet run on the norns. The rest is not built. It was checked
+> Status: a plan, built as the 89th to the 109th change (doc/s4-build-plan.md). All of it
+> runs on the norns since 2026-11-29, and probes 11 to 14 agree there with the Mac. Nobody
+> has heard it yet: the listening gate below still holds. The plan was checked
 > against the code of the eighty-eighth change (`count: 199`). The S-4 side comes from its changelog up to OS
 > v2.2.0 of 2026-06-03 (https://docs.torsoelectronics.com/s4/changelog/). doc/plan.md stays the
 > order of work. Its rule holds here: build no new sound until its steps 1 and 6 are heard.

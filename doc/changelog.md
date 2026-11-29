@@ -6368,3 +6368,11 @@ installed itself at the RESTART, the log read `count: 211` and `four: FourStretc
 The budget (doc/measurements/2026-11-29/): the dense set 56.4% of the thread, the
 supported set 49.4%, no xruns. Four GRAIN tracks at density 200 take 44.2%, and 45.3%
 with every grain random at 1.
+
+**The review of pull request 2 (2026-11-29, no number).** Two notes from the review. FourGrain's
+message when it has no real-time memory said `FourGrainAmp:`, the word that tells
+`Engine_Four.plugHas` that the binary reads each grain's gain. It says `FourGrain:` again,
+and the word is its own string in the binary (`four_grain_amp_mark`, kept with `used`). The
+shipped binaries still hold the old text until the next build on the norns, and they carry
+the word either way. doc/s4-plan.md's status said LIVE was not yet run on the norns. It now
+says what runs there and what nobody has heard yet.

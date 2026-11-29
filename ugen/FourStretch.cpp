@@ -210,13 +210,14 @@ static void FourGrain_next(FourGrain* unit, int inNumSamples) {
                             bl, br, win, winFrames, (int)IN0(9), SAMPLERATE, scale, amp);
     }
 }
+// The word that tells Engine_Four.plugHas that this binary reads each grain's
+// gain (the 108th change). `used` keeps it in the binary although no code reads it.
+extern "C" __attribute__((used)) const char four_grain_amp_mark[] = "FourGrainAmp";
 static void FourGrain_Ctor(FourGrain* unit) {
     unit->core = (four::Grains*)RTAlloc(unit->mWorld, sizeof(four::Grains));
     if (!unit->core) {
         SETCALC(ft->fClearUnitOutputs); ClearUnitOutputs(unit, 1);
-        // (FourGrainAmp: the word that tells Engine_Four.plugHas this binary
-        // reads each grain's gain, the 108th change)
-        Print("FourGrainAmp: no real-time memory for %lu bytes\n", (unsigned long)(sizeof(four::Grains)));
+        Print("FourGrain: no real-time memory for %lu bytes\n", (unsigned long)(sizeof(four::Grains)));
         return;
     }
     unit->core->init();
