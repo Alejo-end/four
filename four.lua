@@ -1724,7 +1724,7 @@ end
 -- time it happens. The knobs' actions also mark the strip (strip_wrote): a
 -- burst that starts and ends between two frames still wrote the buffer.
 local function take_writing()
-  return pget("regen", 0) > 0 or Mpages.eroding()
+  return pget("regen", 0) > 0 or Mpages.eroding() or ctx.live_open(ctx.focus())
 end
 local function strip_wrote()
   strip_stale, strip_quiet = true, 0
@@ -1755,6 +1755,8 @@ function ctx.clear_recording()
   -- recording into the freshly cleared buffer, and the rec-stop later built a
   -- window whose first seconds were the erased silence
   if pget("rec", 0) == 1 then ctx.rec_set(0) end
+  -- (FOCUS is declared further down: read here it would be a global)
+  ctx.live_lock(ctx.focus())   -- an open LIVE ring would write into the silence
   engine.clear()
   -- the engine's \clear released a held repeat with it. Through ctx: the
   -- local is declared further down, and read from here it would be a global
@@ -1782,6 +1784,7 @@ end
 -- put a file in the take buffer and make every page agree about it. The
 -- display is read from the FILE: lua cannot see the SC buffer (Mpages.load_wave).
 local function read_into_buffer(path, shown)
+  ctx.live_lock(ctx.focus())   -- an open LIVE ring would write over the file
   engine.read_file(path)
   ctx.wave_any = true    -- audio is in the buffer now, drawable or not — never
                          -- lie "EMPTY" over an audible sample, even for formats
@@ -1937,6 +1940,7 @@ function ctx.take_pset_read(number)
     -- /b_write is async, so an interrupted save can leave _L without _R, and
     -- reading that would zero both buffers then restore a left-only take.
     if util.file_exists(stem .. "_L.wav") and util.file_exists(stem .. "_R.wav") then
+      ctx.live_lock(n)
       buf_track(n)
       engine.read_take(stem)
       if n == FOCUS then
@@ -2055,6 +2059,9 @@ end
 -- is there a state to go back to (TAKE draws its "<" while there is)
 function ctx.undo_ready() return undo_prev ~= nil end
 function ctx.take_undo()
+  -- an open LIVE ring would write over what comes back: lock it, and what
+  -- it left is the state UNDO goes back from
+  if ctx.live_lock(FOCUS) then ctx.undo_mark() end
   if not (undo_prev and engine.read_take) then
     ctx.take_say("UNDO - NOTHING TO GO BACK TO", "UNDO — nothing to go back to")
     return
@@ -2135,25 +2142,72 @@ function ctx.focus() return FOCUS end
 -- a take that PLAY, PV and WARP can play. K2 on VOICE (pv_freeze) is the lock.
 -- A track that holds a take enters LIVE locked, so nothing is lost. Opening
 -- it writes over the take: the focused track keeps an UNDO copy first, and
--- the ring opens once that copy is on the card (as REC waits for it).
+-- the ring opens once that copy is on the card (as REC waits for it). A ring
+-- on another track that holds a take does not open: its UNDO is not here.
 -- The engine's writer lives only while the track is LIVE and open.
+-- AN OPEN RING IS A WRITER, like regen: the strip repaints a second after it
+-- locks, and that marks the state UNDO goes back from. Whatever else puts
+-- material in the buffer (UNDO, a file, a PSET take, REC, a clear) locks
+-- the ring first (`ctx.live_lock`), or the ring writes over it.
 -- (one table: this chunk is at Lua's limit of 200 locals)
 -- wait: the track whose ring waits for the copy. auto[n]: LIVE locked track
 -- n itself on the way in, so it unlocks on the way out: a MODE cycle through
--- LIVE must not leave GRAIN or PV frozen.
-local LV = { MODE = 7, wait = nil, auto = {} }
+-- LIVE must not leave GRAIN or PV frozen. since[n]: the frame track n's ring
+-- opened, nil while it is shut.
+local LV = { MODE = 7, wait = nil, auto = {}, since = {} }
 function LV.freeze_id(n) return n == 1 and "pv_freeze" or ("t" .. n .. "_pv_freeze") end
 function LV.mode_id(n) return n == 1 and "mode" or ("t" .. n .. "_mode") end
 function LV.send(n, v)
   local f = engine[LV.freeze_id(n)]
   if f then f(v) end
 end
--- the ring writes now: the track holds material, whatever the take was
-function LV.wrote(n)
-  if n == FOCUS then ctx.wave_any = true else TAKES[n].wave_any = true end
+-- a save writes at least the ring's window
+function LV.cover(n)
+  local hi = pget(tid_n(n, "pos_end"), 1)
+  if n == FOCUS then
+    ctx.take_len = math.max(ctx.take_len or 0, hi)
+  else
+    TAKES[n].take_len = math.max(TAKES[n].take_len or 0, hi)
+  end
+end
+-- keep the track's state in step with its ring: open while LIVE and unlocked
+function LV.sync(n)
+  local open = pget(LV.mode_id(n), 1) == LV.MODE and pget(LV.freeze_id(n), 0) == 0
+  if open and not LV.since[n] then
+    LV.since[n] = ctx.frame or 0
+    -- the ring replaces the material: a job in flight for the old take is
+    -- dropped, and the cuts, SNAP and the erosion's age go with it
+    if n == FOCUS then
+      local keep = ctx.take_len or 0
+      buffer_replaced()
+      ctx.take_len = keep
+    end
+    LV.cover(n)
+  elseif not open and LV.since[n] then
+    local ran = (ctx.frame or 0) - LV.since[n]
+    LV.since[n] = nil
+    -- a ring that ran a second is material. One that a K3 cycle passed
+    -- through on an empty track is not: the track stays EMPTY
+    if (take_of(n)) or ran >= FPS then
+      if n == FOCUS then ctx.wave_any = true else TAKES[n].wave_any = true end
+      LV.cover(n)
+    end
+    if n == FOCUS then strip_wrote() end
+  end
+end
+function ctx.live_open(n) return LV.since[n] ~= nil end
+-- lock track n's ring, and call off an opening that waits. True when a ring
+-- that was open is now locked
+function ctx.live_lock(n)
+  if LV.wait == n then LV.wait = nil end
+  if not LV.since[n] then return false end
+  params:set(LV.freeze_id(n), 1, true)
+  LV.send(n, 1)
+  LV.sync(n)
+  return true
 end
 function ctx.live_mode(n, v)
-  local f = engine[n == 1 and "mode" or ("t" .. n .. "_mode")]
+  local f = engine[LV.mode_id(n)]
   if v == LV.MODE and pget(LV.freeze_id(n), 0) == 0 and (take_of(n)) then
     -- (set first, so the engine never makes a writer over the take)
     params:set(LV.freeze_id(n), 1, true)
@@ -2161,8 +2215,11 @@ function ctx.live_mode(n, v)
     LV.auto[n] = true
     if n == FOCUS then take_say("LIVE LOCKED - K2 OPENS", "LIVE: the take is kept, K2 opens the ring") end
   end
+  -- an empty track opens at once: empty is the state UNDO goes back to
+  if v == LV.MODE and n == FOCUS and undo_cur == nil and pget(LV.freeze_id(n), 0) == 0 then
+    ctx.undo_mark()
+  end
   if f then f(v - 1) end
-  if v == LV.MODE and pget(LV.freeze_id(n), 0) == 0 then LV.wrote(n) end
   if v ~= LV.MODE and LV.wait == n then LV.wait = nil end
   if v ~= LV.MODE and LV.auto[n] then
     LV.auto[n] = nil
@@ -2171,12 +2228,20 @@ function ctx.live_mode(n, v)
       LV.send(n, 0)
     end
   end
+  LV.sync(n)
 end
 function ctx.live_freeze(n, v)
   LV.auto[n] = nil
-  if v == 0 and pget(LV.mode_id(n), 1) == LV.MODE and n == FOCUS and ctx.wave_any then
+  local live = pget(LV.mode_id(n), 1) == LV.MODE
+  if v == 0 and live and (take_of(n)) and not LV.since[n] then
     -- the take before the ring is what UNDO brings back
     params:set(LV.freeze_id(n), 1, true)
+    if n ~= FOCUS then
+      -- (a scene, MIDI or OSC): its UNDO is not on this track, so the take stays
+      take_say("LIVE T" .. n .. " KEPT - OPEN IT THERE",
+        "LIVE: track " .. n .. " holds a take, so its ring opens only in focus")
+      return
+    end
     if LV.wait == n then
       -- a second press while it waits: the opening is called off
       LV.wait = nil
@@ -2191,8 +2256,11 @@ function ctx.live_freeze(n, v)
     ctx.live_tick()
     return
   end
+  if v == 0 and live and n == FOCUS and undo_cur == nil and not LV.since[n] then
+    ctx.undo_mark()
+  end
   LV.send(n, v)
-  if v == 0 and pget(LV.mode_id(n), 1) == LV.MODE then LV.wrote(n) end
+  LV.sync(n)
 end
 function ctx.live_tick()
   if not LV.wait then return end
@@ -2202,7 +2270,7 @@ function ctx.live_tick()
     LV.wait = nil
     params:set(LV.freeze_id(n), 0, true)
     LV.send(n, 0)
-    LV.wrote(n)
+    LV.sync(n)
     take_say("LIVE OPEN", "LIVE: the ring writes")
   end
 end
@@ -2223,6 +2291,7 @@ function ctx.track_load(n, path)
     "track " .. n,
     function(file, shown)
       if n == FOCUS then read_into_buffer(file, shown); return end
+      ctx.live_lock(n)
       buf_track(n)
       engine.read_file(file)
       buf_track(FOCUS)
@@ -2947,8 +3016,13 @@ local function init_params()
         params:set("rec", 0)
         return
       end
-      -- the take before the pass is what UNDO brings back. A take that a
-      -- PSET restored on another track has no mark yet: mark it now
+      -- the take before the pass is what UNDO brings back. An open LIVE ring
+      -- stops first, and what it left is that take. A take that a PSET
+      -- restored on another track has no mark yet: mark it now
+      if ctx.live_lock(FOCUS) then
+        ctx.undo_mark()
+        strip_stale = false   -- (its repaint would mark again during the pass)
+      end
       if undo_cur == nil and ctx.wave_any then ctx.undo_mark() end
       -- ...and the pass waits until that copy is on the card (undo_settled)
       if not ctx.undo_settled() then

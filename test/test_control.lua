@@ -5077,9 +5077,77 @@ do
   CTX.wave_any = false
   sent = {}
   params:set("mode", 7)
-  ok(params:get("pv_freeze") == 0 and table.concat(sent, ",") == "mode 6" and CTX.wave_any,
-    "LIVE on an empty track writes at once, and the track holds material")
+  ok(params:get("pv_freeze") == 0 and table.concat(sent, ",") == "mode 6" and CTX.live_open(1),
+    "LIVE on an empty track opens at once")
   params:set("mode", 5)
+  ok(not CTX.wave_any and not CTX.live_open(1),
+    "...and a K3 cycle through it leaves the track EMPTY")
+  params:set("mode", 7)
+  _h.run_ticks(CTX.FPS + 1)
+  params:set("mode", 5)
+  ok(CTX.wave_any and CTX.take_len >= params:get("pos_end"),
+    "a ring that ran a second is material, and a save writes its window")
+
+  -- WHAT ELSE FILLS THE BUFFER LOCKS AN OPEN RING FIRST, or the ring writes
+  -- over it. And an open ring is a change UNDO can step back over.
+  local writes, reads = 0, 0
+  engine.write_take = function() writes = writes + 1; sent[#sent + 1] = "write" end
+  engine.read_take = function() reads = reads + 1; sent[#sent + 1] = "read" end
+  engine.clear = function() sent[#sent + 1] = "clear" end
+  local function open_on_take()
+    params:set("pv_freeze", 0); params:set("mode", 5)
+    CTX.wave_any = true
+    params:set("mode", 7)
+    params:set("pv_freeze", 0)
+    _h.run_ticks(CTX.FPS + 1)
+  end
+  CTX.undo_forget()
+  open_on_take()
+  ok(CTX.live_open(1) and writes == 1, "K2 keeps the take for UNDO, then opens the ring")
+  params:set("pv_freeze", 1)
+  ok(not CTX.undo_ready(), "a ring that just locked is not a state yet")
+  _h.run_ticks(CTX.FPS + 2)
+  ok(CTX.undo_ready(), "...a second later it is, and UNDO can go back to the take")
+  open_on_take()
+  sent = {}
+  CTX.take_undo()
+  ok(params:get("pv_freeze") == 1 and sent[1] == "fz 1" and reads == 1,
+    "UNDO with the ring open locks it before the take comes back (" .. table.concat(sent, ",") .. ")")
+  ok(CTX.undo_ready(), "...and what the ring left is the state UNDO goes forward to")
+  open_on_take()
+  sent = {}
+  CTX.clear_recording()
+  local fz, cl
+  for i, v in ipairs(sent) do
+    if v == "fz 1" and not fz then fz = i end
+    if v == "clear" and not cl then cl = i end
+  end
+  ok(fz and cl and fz < cl and not CTX.live_open(1),
+    "a clear locks an open ring first (" .. table.concat(sent, ",") .. ")")
+  open_on_take()
+  sent = {}
+  params:set("rec", 1)
+  ok(sent[1] == "fz 1" and not CTX.live_open(1), "REC locks an open ring first")
+  params:set("rec", 0)
+  params:set("pv_freeze", 0); params:set("mode", 5)
+  engine.write_take, engine.read_take, engine.clear = nil, nil, nil
+  CTX.undo_forget()
+
+  -- another track's ring that holds a take does not open: its UNDO is not here
+  local t2 = {}
+  local saved2 = { engine.t2_pv_freeze, params:get("t2_mode") }
+  engine.t2_pv_freeze = function(v) t2[#t2 + 1] = v end
+  params:set("track_sel", 2); CTX.wave_any = true; params:set("track_sel", 1)
+  params:set("t2_mode", 7)
+  ok(params:get("t2_pv_freeze") == 1, "track 2 with a take enters LIVE locked")
+  t2 = {}
+  params:set("t2_pv_freeze", 0)
+  ok(params:get("t2_pv_freeze") == 1 and #t2 == 0 and not CTX.live_open(2),
+    "...and a scene, MIDI or OSC cannot open it out of focus")
+  params:set("t2_mode", saved2[2])
+  params:set("t2_pv_freeze", 0)
+  params:set("track_sel", 2); CTX.wave_any = false; params:set("track_sel", 1)
+  engine.t2_pv_freeze = saved2[1]
   CTX.wave_any = false
   local sc = io.open("lib/Engine_Four.sc"):read("a")
   ok(sc:find("(i == 6).if({ ^\\four_live })", 1, true) ~= nil,

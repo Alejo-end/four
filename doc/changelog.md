@@ -5780,3 +5780,50 @@ documents)**. 2026-11-29, item 2 of doc/s4-plan.md (the user: "go with the recom
 - The offscreen norns honours `params:set`'s `silent`, as norns does.
 - Not on the norns yet: it left the network before the deploy. Not heard. The cost is not
   measured (the plan's estimate: about 1 point for a track at the default knobs).
+
+four, ninetieth change: **LIVE's review fixes (engine, Lua, test tools, documents)**.
+2026-11-29. A review of the eighty-ninth change found nine faults. All are fixed here, and
+each has a test.
+- A voice change that waits for its crossfade (`whenFree`) no longer gets a writer while
+  the old voice is still LIVE. The script sends the unlock right after the mode, and the
+  engine made a writer then: it wrote the input over the take for up to 0.4 s, with no
+  UNDO copy. The engine keeps the voice each track was asked for (`liveReq`). It makes a
+  writer only when the voice asked for and the voice playing are both LIVE, and a writer
+  stops as soon as another voice is asked for.
+- After a lock the read is at the grain position's delay again. The drift went on while
+  the ring was locked, and nothing set it back: at POS 1 s a lock of 1.3 s left the read
+  3.7 s behind for good. The drift starts at 0 each time the writer starts. The writer's
+  run flag reads over 0.2 of its envelope, not 0.5, so a start and a stop each cost 2 ms,
+  not 5.
+- A short ring with a dense cloud reads no grain from the wrong place where the ring
+  wraps. The write head came from a control bus, and any operator that mixes a control
+  value with an audio signal ramps it over the block (SuperCollider's `_ak` operators,
+  not only `K2A`). In the block where the ring wraps the ramp swept back through the
+  whole ring. The drone now carries the head on at the writer's speed from the bus's
+  place at each block's start. A grain that would run past the window's end moves back
+  to end there, or on to the window's start when moving back would cross the head. The
+  margin is three blocks.
+- `liveBus` is freed with the engine.
+- Script: an open ring is a writer, like regen. The strip repaints a second after it locks,
+  and that marks the state UNDO goes back from. UNDO, a file, a PSET take, REC and a clear
+  lock an open ring first (`ctx.live_lock`), and UNDO and REC mark what it left. An opening
+  ring drops a job in flight for the old take, and a save writes at least its window.
+  A track whose UNDO state is empty marks it before its ring opens.
+- A K3 cycle through LIVE on an empty track leaves it EMPTY: a ring is material once it
+  ran a second, or when the track held a take.
+- Another track's ring that holds a take does not open from a scene, MIDI or OSC
+  (`LIVE T2 KEPT - OPEN IT THERE`): its UNDO copy is kept only in focus.
+- A read in `clear_recording` and `read_into_buffer` of `FOCUS` would have read a global:
+  FOCUS is declared further down. They use `ctx.focus()`.
+- probe12 and its rows in check_dsp: the writer over six voice changes, the delay after a
+  lock (0.036 s off 1.0 s, a grain's half is 0.025; was 2.7 s) and after a first open at
+  1.5 s, and a ring of 0.5 s at densities 113.7 and 131.1 (-45.1 and -40.9 dB off the
+  sweep; -3.4 and -2.9 dB before the head fix). test_control has the cases of the script.
+  `\four_live` has 124 UGens with the plugin and 127 without (116 and 119 before).
+- Left as they are: two writers can share the bus for 10 ms when a lock and an unlock come
+  within 10 ms (only MIDI or a modulator is that fast). The writer keeps writing at STOP,
+  at level 0 and on a muted track. A window edge moved while the ring is open leaves steps
+  in the ring. `\four_live` reads `pitch`, `pan` and `density` without a glide. VOICE's
+  footer says FRZ in LIVE. An older engine reads mode 6 as nothing: the deploy ritual
+  covers that, the count does not.
+- Not on the norns yet. Not heard.

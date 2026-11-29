@@ -8,7 +8,7 @@ block current, and add a change-log entry for every change.
 
 ---
 
-## STATUS (2026-11-28)
+## STATUS (2026-11-29)
 
 This block is the one record of the device, the fingerprint and what nobody has heard.
 doc/plan.md points here. Keep it current. When you change it, date it.
@@ -207,6 +207,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 86th: one pass for each diffusion step, the floor's and the chunk rule's tests (plugin, test tools) | yes, 2026-11-28, `count: 199`, plugin built there: the reverb adds 2.6 points, the dense set 56.0%, the supported set 48.5% | nothing to hear |
 | 87th: the room keeps no DC at short decays: a floor under the loss filter's pole (plugin, test tools; doc/room-dc-plan.md) | yes, 2026-11-28, `count: 199`, plugin built there: the budget unchanged (56.0%, 48.6%) | no. Changes the sound only under a decay of 0.83 s |
 | 89th: LIVE, a granulator on the line input: a seventh voice that writes the input round its window and reads grains behind the write head, `pv_freeze` locks it (engine, Lua, test tools; branch `live`, doc/s4-plan.md) | no: the norns left the network before the deploy | no |
+| 90th: LIVE's review fixes: no writer while a voice change waits, the delay after a lock, the head where a short ring wraps, a ring that other writes lock first and UNDO can step over (engine, Lua, test tools; branch `live`) | no | no |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody
@@ -293,7 +294,7 @@ the number 114 until 2026-11-27). `full-review` was
 merged into `main` on 2026-10-23. mangler2 then forked from mangler and became four.
 doc/changelog.md holds that history.
 
-**Next work:** deploy the eighty-ninth change (LIVE, branch `live`) with the ritual, then doc/s4-plan.md, doc/plan.md, and doc/clock-plan.md (the user's notes of 2026-11-21, deployed: stage 21 by ear is next).
+**Next work:** deploy the eighty-ninth and ninetieth changes (LIVE, branch `live`) with the ritual, then doc/s4-plan.md, doc/plan.md, and doc/clock-plan.md (the user's notes of 2026-11-21, deployed: stage 21 by ear is next).
 
 **Engine deploy ritual (every time the .sc changes, no exceptions):**
 1. replace the file, and check it on disk with a REPL grep
@@ -524,6 +525,11 @@ Each line was learned the hard way; the change log has the story.
   buffer, so the tape clears it whole (`Mdeck.zero`).
 - A PV frame or a WARP grain reads past the head. A looped read must wrap in the loop, not
   in the buffer: outside a take there is silence.
+- A control value in an operator with an audio signal is RAMPED over the block, not held
+  (SuperCollider's `_ak` operators, the same as `K2A`). A value that wraps (a head's place)
+  then sweeps back through the whole range in the block where it wraps: LIVE's grains read
+  from anywhere there (the ninetieth change). Carry such a value on at audio rate from its
+  place at each block's start (`Phasor.ar(Impulse.ar(ControlRate.ir), ...)`).
 - A synth that frees itself at its first block (`FreeSelf`) still plays that block. An
   envelope that starts to fall at once prints a step: `\four_sync` waits two blocks.
 - A head that is put back on the clock at every beat line moves by the jitter of the

@@ -86,8 +86,11 @@ Engine_Four : CroneEngine {
     var <syncBus;   // four: what each track's drone reads as `sync` (head_sync)
     // LIVE (mode 6, doc/s4-plan.md): each track's writer, alive while the
     // track is LIVE and open (pv_freeze 0), and the two values it leaves for
-    // the drone on liveBus: where it writes, and whether it runs.
-    var liveW, <liveBus;
+    // the drone on liveBus: where it writes, and whether it runs. liveReq:
+    // the voice each track was last asked for. A voice change can wait for a
+    // crossfade (whenFree), and a writer is made only when the voice asked
+    // for and the voice playing are both LIVE.
+    var liveW, liveReq, <liveBus;
     var <playParams;
     var <ioKeys;
     // reverb+shimmer spawn/free synth: freed once rev_mix is 0 (spaceWait
@@ -488,7 +491,8 @@ Engine_Four : CroneEngine {
         var mode = (i == 0).if({ modeV ? 0 }, { extra[i - 1][\mode] ? 0 });
         var syn = (i == 0).if({ playSynth }, { extra[i - 1][\synth] });
         var p = this.trackParams(i);
-        var want = (mode == 6) and: { syn.notNil } and: { (p[\pv_freeze] ? 0) < 0.5 };
+        var want = (mode == 6) and: { liveReq[i] == 6 } and: { syn.notNil }
+            and: { (p[\pv_freeze] ? 0) < 0.5 };
         want.if({
             liveW[i].isNil.if({
                 liveW[i] = Synth.new(\four_live_w, [
@@ -509,6 +513,10 @@ Engine_Four : CroneEngine {
     }
 
     setModeN { arg tr, i;
+        // a writer that the new voice does not want stops now, not when the
+        // crossfade lets the voice change
+        liveReq[tr[\n] - 1] = i;
+        this.updateLive(tr[\n] - 1);
         this.whenFree(tr[\n], tr[\synth].notNil and: { i > 0 }, {
             tr[\synth] = this.swapDrone(tr[\n], tr[\synth], tr[\mode] ? 0, i, [
                 \buf_l, bufLs[tr[\n] - 1], \buf_r, bufRs[tr[\n] - 1],
@@ -526,6 +534,8 @@ Engine_Four : CroneEngine {
     }
 
     setMode { arg i;
+        liveReq[0] = i;
+        this.updateLive(0);
         this.whenFree(1, playSynth.notNil and: { i > 0 }, {
             var from = modeV ? 0;
             modeV = i;
@@ -955,6 +965,7 @@ Engine_Four : CroneEngine {
         syncBus = Bus.control(s, 4);
         liveBus = Bus.control(s, 8);
         liveW = Array.newClear(4);
+        liveReq = Array.fill(4, 0);
         meterBus = Bus.control(s, 4);
         tRetBus = Bus.audio(s, 2);
         tDlyBus = Bus.audio(s, 2);
@@ -1338,12 +1349,22 @@ Engine_Four : CroneEngine {
         //     until the ring comes round (POSITION), and in between the read
         //     falls behind and comes back a ring later (STRETCH). While the
         //     ring is locked the writer is gone, and the head moves at scan,
-        //     as GRAIN's does.
+        //     as GRAIN's does. drift starts again at 0 each time the writer
+        //     starts, so an open ring always reads at the delay first.
+        // The write head is the bus's value at each block's start, carried on
+        // at the writer's speed. A ramp of it (K2A, or any operator that mixes
+        // it with an audio signal) swept back through the whole ring in the
+        // block where it wraps, and a grain that started there read from
+        // anywhere. The writer runs before the drone (addToHead), so the place
+        // is exact. The margin covers a drone that runs first: two blocks.
+        // The writer's run flag on the bus is its envelope: over 0.2 it runs.
+        // A writer frees itself in a block that starts above 0 (at most 0.14
+        // at 48 kHz), so the flag a freed writer leaves on the bus reads as stopped.
         // THE SEAM: the newest and the oldest sample meet at the write head.
         // A grain may not read across it, now or while it plays: its start
         // lies at least (pitch - write speed) times its length behind the
         // head, and no further than the ring less (write speed - pitch) times
-        // its length, plus a margin of two blocks each side. A grain also
+        // its length, plus a margin of three blocks each side. A grain also
         // stays inside the window, as GRAIN's does, so it never reads past
         // the ring's end into what lies outside it.
         // A cloud holds 24 pairs at most: four LIVE tracks must fit the budget.
@@ -1358,18 +1379,22 @@ Engine_Four : CroneEngine {
                 hold = 0, rel = 0.02, crv = -4, att = 0.01, acrv = -4,
                 scan_t = 0.02, level_t = 0.02;
             var lo, span, frames, bufDur, wb, w, wrun, run, marg, delay, drift;
-            var trig, dur, pch, durF, readLen, off, centre, start, behind, bmin, bmax;
+            var trig, dur, pch, durF, readLen, off, centre, start, behind, bmin, bmax, rpos, edge;
             var r, wid, panL, panR, envSel, comp, sig;
             #lo, span = winBounds.(pos_start, pos_end);
             frames = BufFrames.kr(buf_l);
             bufDur = BufDur.kr(buf_l);
             wb = In.kr(w_bus, 2);
-            w = K2A.ar(wb[0]);
-            wrun = K2A.ar(wb[1] > 0.5);
+            wrun = wb[1] > 0.2;
+            // the write head, sample by sample: the bus's place at each
+            // block's start, then on at the writer's speed. (An operator on a
+            // control value ramps it over the block, and in the block where
+            // the ring wraps the ramp swept back through the whole ring.)
+            w = Phasor.ar(Impulse.ar(ControlRate.ir), wrun / frames, lo, lo + span, wb[0]);
             run = (gl.(level, level_t) > 0.001) * (1 - freeze);
-            marg = 128 / frames;
+            marg = 192 / frames;
             delay = (clouds_pos.clip(0, 1).squared * 4 / bufDur).min(span - (4 * marg)).max(marg);
-            drift = Phasor.ar(0, (wrun - gl.(scan, scan_t)) * run / frames, 0, span);
+            drift = Phasor.ar(wrun, (wrun - gl.(scan, scan_t)) * run / frames, 0, span);
             trig = CoinGate.ar(1 - grain_jitter.clip(0, 1), Impulse.ar(density))
                 + Dust.ar(density * grain_jitter.clip(0, 1)) + Impulse.ar(0);
             dur = (size * (1 + TRand.ar(grain_jitter.neg, grain_jitter, trig))).max(0.005);
@@ -1383,7 +1408,16 @@ Engine_Four : CroneEngine {
             bmin = ((pch - wrun).max(0) * durF) + marg;
             bmax = span - ((wrun - pch).max(0) * durF) - marg;
             start = w - behind.max(bmin).min(bmax);
-            start = lo + (start - lo).wrap(0, span).clip(0, (span - readLen).max(0));
+            // a grain that would run past the window's end moves back to end
+            // there, or on to the window's start when moving back would put
+            // it across the write head (a plain clip did that when the head
+            // stood near the end)
+            rpos = (start - lo).wrap(0, span);
+            // (readLen is at most the ring, so edge is never below 0, and w
+            // lies in the window)
+            edge = span - readLen;
+            rpos = rpos + ((rpos > edge) * ((edge * ((w - lo) < (edge - marg))) - rpos));
+            start = lo + rpos;
             Out.kr(phase_out, A2K.kr(lo + (centre - lo).wrap(0, span)) * (1 - handover));
             r = TRand.ar(spread.neg, spread, trig);
             wid = 1 - spread;
@@ -2947,6 +2981,7 @@ Engine_Four : CroneEngine {
         dlyRetBus.free;
         phaseBus.free;
         syncBus.free;
+        liveBus.free;
         meterSynth.notNil.if({ meterSynth.free; meterSynth = nil });
         meterBus.free;
         extra.notNil.if({ extra.do({ arg tr; tr[\bus].free; tr[\phase].free }) });

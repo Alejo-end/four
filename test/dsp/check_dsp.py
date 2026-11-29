@@ -59,7 +59,8 @@ def buffers():
 # (run_probe.sh and run_engine.sh write conf.yaml and their log into it).
 JOBS = [('p1', 'probe1.scd'), ('p2', 'probe2.scd'), ('p3', 'probe3.scd'), ('p4', 'probe4.scd'),
         ('p6', 'probe6.scd'), ('p7', 'probe7.scd'), ('p8', 'probe8.scd'), ('p9', 'probe9.scd'),
-        ('p10', 'probe10.scd'), ('p11', 'probe11.scd'), ('eng', None)]
+        ('p10', 'probe10.scd'), ('p11', 'probe11.scd'), ('p12', 'probe12.scd'),
+        ('eng', None)]
 
 def render(build):
     env = dict(os.environ)
@@ -305,9 +306,30 @@ def check(build):
     target(build, "a locked LIVE ring holds its level when the input stops (change)",
            abs(num(r'^LIVE locked holds its level: ([-\d.]+)', a11)), 1.0, 'dB')
     target(build, "the UGens of four_live (one synth for each LIVE track)",
-           num(r'^UGENS four_live (\d+)', runs['p11'][3].replace('\r', '')), 119, '', fmt='.0f')
+           num(r'^UGENS four_live (\d+)', runs['p11'][3].replace('\r', '')), 127, '', fmt='.0f')
     target(build, "the UGens of four_live_w (one synth for each open LIVE ring)",
            num(r'^UGENS four_live_w (\d+)', runs['p11'][3].replace('\r', '')), 43, '', fmt='.0f')
+
+    # LIVE's review fixes (the ninetieth change, probe12). A voice change that
+    # waits for its crossfade made a writer while the old voice was still LIVE,
+    # and it wrote the input over the take. After a lock the read was seconds
+    # behind the delay the knob says. A grain born where a short ring wraps read
+    # from the wrong place.
+    log12 = runs['p12'][3].replace('\r', '')
+    for what, want in (("entering LIVE locked", "false"), ("just after leaving a locked LIVE", "false"),
+                       ("200 ms after leaving a locked LIVE", "false"),
+                       ("700 ms after leaving a locked LIVE", "false"),
+                       ("once an open LIVE plays", "true"), ("just after leaving an open LIVE", "false")):
+        m = re.search(rf'^LIVE writer {re.escape(what)}: (\w+)', log12, re.M)
+        got = m.group(1) if m else '?'
+        say('PASS' if got == want else 'FAIL', build, f"LIVE has a writer {what}: {got} (needs {want})")
+    a12 = analyse(os.path.join(REV, 'an_probe12.py'), runs['p12'][0], 'p12')
+    for row in ("locked and open again", "first open at 1.5 s"):
+        target(build, f"LIVE reads at the grain position's delay, {row} (off 1.0 s; a grain's half is 0.025)",
+               num(rf'^LIVE delay, {re.escape(row)}: worst ([-\d.]+)', a12), 0.06, 's', fmt='.3f')
+    for row in ("density 113.7", "density 131.1"):
+        target(build, f"LIVE reads no grain from the wrong place where a ring of 0.5 s wraps, {row}",
+               num(rf'^LIVE off the sweep, ring 0.5 s, {re.escape(row)}: ([-\d.]+)', a12), -30, 'dB')
 
     # A VOICE CHANGE KEEPS ITS SOUND AND ITS PLACE (C2 of the plan, the
     # fifty-first change, probe9). The old drone left in 20 ms at once, and a new
