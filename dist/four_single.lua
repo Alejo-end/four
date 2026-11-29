@@ -4954,6 +4954,7 @@ local function say(msg, detail, slot)
 end
 
 local function say_recall(slot, n, moved)
+  M.plays = slot   -- SCENE rings the scene that plays (the 103rd change)
   if moved == 0 then
     say("RECALL " .. slot .. " - SAME",
       "scene " .. slot .. " recalled — " .. n .. " params set, NONE moved: the"
@@ -5156,6 +5157,7 @@ function M.capture(slot)
   local fx_only = floor(pget("scene_scope", 1) + 0.5) == 2
   local t, n = snapshot_ids(fx_only and SPACE_IDS or SCENE_RECALL_IDS)
   M.slots[slot] = t
+  M.plays = slot   -- what is captured is what plays
   reset_morph()    -- the target's contents may have just changed under a sweep
   say("SAVED " .. slot .. (fx_only and " FX" or ""),
     "scene " .. slot .. " captured — " .. n .. (fx_only
@@ -5279,6 +5281,7 @@ function M.clear(slot)
   end
   local had = M.slots[slot] ~= nil
   M.slots[slot] = nil   -- in place: the grid and the page read this table
+  if M.plays == slot then M.plays = nil end
   if M.pending == slot or (M.glide and M.glide.slot == slot) then
     cancel_pending()
   end
@@ -8996,109 +8999,94 @@ local function body_MOTION(frame)
 end
 
 -- ============================================================================
--- 11 · SCENE — states and the way back (the slot row + the morph rail; undo
---     is the ◄ cell, a slot you can see)
+-- 11 · SCENE — states and the way back (doc/ui-design.md 3.9, the hundred
+--     and third change). The title row: the tempo and the recall's quantize
+--     word (the chip ORBIT while the orbit runs), `K1+E3 FADES` at rest while
+--     B is filled. The bank: the < cell (the way back) and eight tiles. B is
+--     the white tile (a frame when empty), A a bar under its cell, the scene
+--     that plays wears a black ring inside its tile, a queued recall is lit
+--     at VAL. The fade: A and B at 2x at the two ends, a bar that grows
+--     behind the handle, the bright end swaps at the middle, where a tick
+--     marks where the switches cross. A capture or a recall says its
+--     sentence in THE SAY. (Fields of M.SC: this file is at Lua's limit of
+--     200 locals.)
 -- ============================================================================
--- SCENE slot cells: an empty cell is a dotted box; the selected cell is
--- bracketed one pixel OUTSIDE its edge on both sides, on the slot row (y 20
--- and 35)
-local function dotted_box(x0, x1, y0, y1)
-  for xx = x0, x1, 2 do
-    screen.rect(xx, y0, 1, 1)
-    screen.rect(xx, y1, 1, 1)
-  end
-  for yy = y0, y1, 2 do
-    screen.rect(x0, yy, 1, 1)
-    screen.rect(x1, yy, 1, 1)
-  end
-  screen.fill()
-end
-local function slot_brackets(x0, x1)
-  screen.level(15)
-  screen.rect(x0, 20, 4, 1)
-  screen.rect(x1 - 3, 20, 4, 1)
-  screen.rect(x0, 35, 4, 1)
-  screen.rect(x1 - 3, 35, 4, 1)
-  screen.rect(x0, 21, 1, 2)
-  screen.rect(x1, 21, 1, 2)
-  screen.rect(x0, 33, 1, 2)
-  screen.rect(x1, 33, 1, 2)
-  screen.fill()
-end
-
+M.SC = { X0 = 38, X1 = 104, FADES = "K1+E3 FADES", LAND = "K2 TO LAND THE REST",
+  LETGO = "LET GO OF K1 THEN K2", PLUS = "+K2", LIVE = "LIVE",
+  BACK = "K2 = THE WAY BACK", FILLS = "< FILLS ON RECALL/CHAOS", EMPTY = "EMPTY - K3 CAP",
+  SLOT_EMPTY = {} }
+for i = 1, 8 do M.SC.SLOT_EMPTY[i] = "SLOT " .. i .. " EMPTY - K3 CAP" end
+function M.SC.cell_x(i) return 16 + (i - 1) * 14 end
 local function body_SCENE(frame)
+  local S = M.SC
   local sc = C.scene
   local sel = clamp(floor(pget("scene_slot", 1) + 0.5), 0, 8)
   local sel_a = clamp(floor(pget("scene_slot_a", 0) + 0.5), 0, 8)
   local a_end = sc.a_end()             -- the A the fader starts from (0 = LIVE)
   local amt = pget("scene_morph_amt", 0)
-  -- status row: the message line outranks the morph cue
+  local orbit = pget("orbit_on", 0) == 1
   local msg_live = sc.msg ~= nil and (frame - sc.msg_at) < FPS * 1.2
+  -- the title row
+  U.title()
+  if orbit then
+    U.t_chip("ORBIT", true)
+  elseif C.clock_word then
+    U.t_word(C.clock_word(), U.VAL)
+  end
+  if not orbit and amt <= 0.001 and sel >= 1 and sc.slots[sel] then
+    U.t_word(S.FADES)                  -- at rest with B filled (DECISION 2)
+  end
+  U.t_state(params:string("scene_recall_mode"), U.LAB)
+  -- what the page just did, and the cue at the end of a fade: K1 held makes
+  -- K2 the STOP, so the cue says to let go first (the review, finding 4)
   if msg_live then
-    chip(sc.msg, 64 - floor((text_w(sc.msg, 1) + 5) / 2), 11)
+    U.say_band(sc.msg)
   elseif amt >= 0.999 and sc.engaged and sc.unlanded(sel) then
-    -- K1 held makes K2 the STOP (C9 of the plan): the cue says so
-    ptext_c(C.alt and "LET GO OF K1 THEN K2" or "K2 TO LAND THE REST", 64, 13, 1, 5)
-  else
-    -- at rest with B filled, the row says how to fade (C12 of the plan)
-    if amt <= 0.001 and sel >= 1 and sc.slots[sel] then
-      ptext_c("K1+E3 FADES", 64, 13, 1, 5)
-    end
-    ptext_r(params:string("scene_recall_mode"), 126, 13, 1, 5)
-    -- the clock (the seventieth change): "120 BPM", or "120 MIDI" when
-    -- another clock leads. K1+E2 sets it.
-    if pget("orbit_on", 0) ~= 1 and C.clock_word then
-      ptext(C.clock_word(), 2, 13, 1, 5)
-    end
+    U.say_band(C.alt and S.LETGO or S.LAND)
   end
-  -- the orbit lives here now (its knobs are this page's alt pair): a steady
-  -- chip while the wander runs — the moving selector and rail are its motion
-  if pget("orbit_on", 0) == 1 then
-    chip("ORBIT", 2, 11)
-  end
-  -- the ◄ cell: the way back (the safe state, auto-marked by chaos)
+  -- the < cell: the way back (the safe state, auto-marked by chaos)
   if sc.safe then
-    screen.level(6)
-    screen.rect(3, 22, 9, 12)
-    screen.fill()
-    ptext("<", 6, 25, 1, 0)
+    U.R(2, 22, 11, 13, U.LAB)
+    ptext("<", 6, 26, 1, 0)
   else
-    screen.level(2)
-    dotted_box(3, 11, 22, 33)
-    ptext("<", 6, 25, 1, 3)
+    ptext("<", 6, 26, 1, U.RAIL)
+    U.R(2, 34, 11, 1, U.HAIR)
   end
-  if sel == 0 then slot_brackets(2, 12) end   -- the ◄ cell (x 3..11) is selected
+  if sel == 0 then U.frame(1, 21, 13, 15, U.HAND) end
   -- the refusal shake: a no-op action (an empty slot) shakes its cell for a
-  -- beat — the instrument never silently ignores you, and needs no words
+  -- beat: the instrument never silently ignores you, and needs no words
   local shake = 0
-  if msg_live and (frame - sc.msg_at) < 4 and sc.msg
-      and sc.msg:find("EMPTY") then
+  if msg_live and (frame - sc.msg_at) < 4 and sc.msg and sc.msg:find("EMPTY") then
     shake = (frame % 2 == 0) and 1 or -1
   end
-  -- the 8 slots
   local nfilled = 0
   for i = 1, 8 do
-    local x = 16 + (i - 1) * 14
+    local x = S.cell_x(i)
     if i == sc.msg_slot then x = x + shake end
     local filled = sc.slots[i] ~= nil
     if filled then nfilled = nfilled + 1 end
     local pending = sc.pending == i
-    local flash = msg_live and sc.msg_slot == i
-    if filled or pending or flash then
-      -- a queued recall is steady and between the two (one blink: the header)
-      screen.level(flash and 15 or (pending and 11 or 7))
-      screen.rect(x, 22, 12, 12)
-      screen.fill()
+    if i == sel then
+      if filled then
+        U.R(x, 22, 12, 13, U.HAND)
+        ptext_c(SLOT_STR[i], x + 6, 26, 1, 0)
+      else
+        U.frame(x, 22, 12, 13, U.HAND)
+        ptext_c(SLOT_STR[i], x + 6, 26, 1, U.HAND)
+      end
+    elseif filled or pending then
+      U.R(x, 22, 12, 13, pending and U.VAL or U.LAB)
+      ptext_c(SLOT_STR[i], x + 6, 26, 1, 0)
     else
-      screen.level(2)
-      dotted_box(x, x + 11, 22, 33)
+      ptext_c(SLOT_STR[i], x + 6, 26, 1, U.RAIL)
+      U.R(x, 34, 12, 1, U.HAIR)
     end
-    ptext_c(tostring(i), x + 6, 25, 1, (filled or pending or flash) and 0 or 4)
-    if i == sel then slot_brackets(x - 1, x + 12) end   -- cursor brackets
-    -- the A end, under its cell: bright while it is the fader's A, dim while
-    -- it waits (an empty slot, the orbit or a K2 peek departs from LIVE, a
-    -- fade still on the A it left from)
-    if i == sel_a then ptext("A", x + 4, 36, 1, a_end == i and 12 or 4) end
+    -- the scene that plays: a black ring inside its tile
+    if i == sc.plays and filled then U.frame(x + 1, 23, 10, 11, 0) end
+    -- the A end, a bar under its cell: bright while it is the fader's A, dim
+    -- while it waits (an empty slot, the orbit or a K2 peek departs from
+    -- LIVE, a fade still on the A it left from)
+    if i == sel_a then U.R(x, 36, 12, 2, a_end == i and U.VAL or U.LAB) end
   end
   -- a queued recall: the emptying wedge counts down to the sync point
   -- (clock.get_beats is device-side; the sim has no clock, so no wedge)
@@ -9107,62 +9095,44 @@ local function body_SCENE(frame)
     if ok and type(beats) == "number" then
       local mode = floor(pget("scene_recall_mode", 1) + 0.5)
       local span = mode == 3 and 4 or 1
-      local frac = 1 - ((beats % span) / span)     -- time remaining
-      local wx, wy = 124, 16
-      screen.level(12)
-      local a = -1.5708
-      local a1 = -1.5708 + 6.2832 * clamp(frac, 0, 1)
-      while a < a1 do
-        screen.rect(wx + cos(a) * 3, wy + sin(a) * 3, 1, 1)
-        screen.rect(wx + cos(a) * 2, wy + sin(a) * 2, 1, 1)
-        a = a + 0.25
+      local frac = clamp(1 - ((beats % span) / span), 0, 1)
+      for k = 0, 7 do
+        local a = -PI / 2 + k * PI / 4
+        U.R(floor(122 + cos(a) * 3 + 0.5), floor(40 + sin(a) * 3 + 0.5), 1, 1,
+          (k / 8) < frac and U.HAND or U.RAIL)
       end
-      screen.fill()
     end
   end
-  -- ◄ selected: the rail has no target — this cell is a recall, not a morph
+  -- < selected: the rail has no target, this cell is a recall, not a morph
   if sel == 0 then
-    ptext_c(sc.safe and "K2 = THE WAY BACK" or "< FILLS ON RECALL/CHAOS",
-      64, 44, 1, 5)
+    ptext_c(sc.safe and S.BACK or S.FILLS, 64, 44, 1, U.LAB)
     return
   end
-  -- the morph rail: from A (LIVE or a slot) toward B, the selected slot
-  if nfilled == 0 then
-    ptext_c("EMPTY - K3 CAP", 64, 44, 1, 10)
-    return
-  end
+  if nfilled == 0 then ptext_c(S.EMPTY, 64, 44, 1, U.VAL); return end
   if not sc.slots[sel] then
-    ptext_c("SLOT " .. sel .. " EMPTY - K3 CAP", 64, 44, 1, 10)
+    ptext_c(S.SLOT_EMPTY[sel], 64, 44, 1, U.VAL)
     return
   end
-  local live = amt > 0.001 and amt < 0.999
-  -- both ends named, the nearer one the brighter (labels from SLOT_STR):
-  -- "A LIVE ====*---- 4 B". The handle at either end keeps 3 px from the
-  -- widest labels, A LIVE (x 4..28) and n B (x 112..123)
-  ptext(SLOT_STR.a[a_end] or SLOT_STR.a[0], 4, 43, 1, amt < 0.5 and 11 or 4)
-  ptext_r(SLOT_STR.b[sel], 124, 43, 1, amt >= 0.5 and 11 or 4)
-  -- part of B is out of the fade's reach (a voice mode, a hold): a dim +K2
-  -- under the B end for the whole fade (C12)
-  if amt > 0.001 and sc.unlanded(sel) then ptext_r("+K2", 124, 50, 1, 4) end
-  local x0, x1 = 34, 106
-  screen.level(3)
-  screen.move(x0, 45.5) screen.line(x1, 45.5)
-  screen.stroke()
-  screen.level(10)
-  local hx = x0 + amt * (x1 - x0)
-  if amt > 0.001 then
-    screen.move(x0, 45.5) screen.line(hx, 45.5)
-    screen.stroke()
-  end
-  screen.level(12)                       -- the origin: where the sweep left
-  screen.rect(x0 - 1, 44, 3, 3)
-  screen.fill()
-  screen.level(15)                       -- the handle, open
-  screen.rect(hx - 2, 43, 5, 5)
-  screen.fill()
-  screen.level(live and 0 or 2)
-  screen.rect(hx, 45, 1, 1)
-  screen.fill()
+  -- the fade: A and B at 2x, the nearer end the brighter; the bar grows
+  -- behind the handle
+  local la = amt < 0.5 and U.HAND or U.LAB
+  local lb = amt >= 0.5 and U.HAND or U.LAB
+  ptext("A", 2, 40, 2, la)
+  ptext(a_end == 0 and S.LIVE or SLOT_STR[a_end], 13, 45, 1, la)
+  ptext_r("B", 126, 40, 2, lb)
+  ptext_r(SLOT_STR[sel], 115, 45, 1, lb)
+  local x0, x1 = S.X0, S.X1
+  U.R(x0, 45, x1 - x0 + 1, 1, U.RAIL)
+  local hx = x0 + floor(clamp(amt, 0, 1) * (x1 - x0) + 0.5)
+  if hx > x0 then U.R(x0, 44, hx - x0, 3, U.VAL) end
+  U.R(x0 - 1, 43, 1, 5, U.VAL)
+  U.R(x1 + 1, 43, 1, 5, amt >= 0.999 and U.VAL or U.RAIL)
+  -- the middle: where the switches cross
+  U.R(x0 + floor((x1 - x0) / 2), 50, 1, 2, U.LAB)
+  U.R(hx - 2, 40, 5, 11, U.HAND)
+  U.R(hx, 42, 1, 7, 0)
+  -- part of B is out of the fade's reach (a voice mode, a hold)
+  if amt > 0.001 and sc.unlanded(sel) then ptext_r(S.PLUS, 126, 51, 1, U.VAL) end
 end
 
 -- each page draws its body through this dispatch table, selected by name;

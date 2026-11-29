@@ -6126,3 +6126,30 @@ twelfth step of doc/ui-design.md (3.8).
   the three rows with their cells, the cells' tracks, the needle and the PLAY chip, the
   stack's bar, the selection scrolled into view.
 - Not on the norns. Nothing to hear.
+
+four, hundred and third change: **SCENE (Lua, test tools, documents)**. 2026-11-29. The
+last step of doc/ui-design.md (3.9). Every page is now on the new screen.
+- The title row: the tempo (`120 BPM`, `96 MIDI`) and the recall's quantize word at the
+  right; the chip ORBIT while the orbit runs. `K1+E3 FADES` is a quiet word at rest while B
+  is filled and the fade is at 0, and leaves during the fade (DECISION 2).
+- The bank: the < cell, filled at LAB while it holds the way back, and eight tiles. B is
+  the white tile (a frame when its slot is empty), a filled slot a LAB tile, an empty one
+  a dim number on a hairline, a queued recall a VAL tile. A is a bar under its cell, at
+  VAL, or LAB while it waits. The scene that plays wears a black ring inside its tile:
+  `Mscenes.plays`, the slot last recalled or captured, which a clear forgets.
+- The fade: A and B at 2x at the two ends, each with its slot or LIVE beside it, the nearer
+  end at HAND and the other at LAB. The bar grows behind the handle, the end ticks are
+  VAL and RAIL, and a tick under the rail marks the middle, where the switches cross.
+  `+K2` under the B end while part of B is out of the fade's reach.
+- What the page did (`SAVED 6`, `RECALL 4 - SAME`, `MARKED <`) is THE SAY's band, and so is
+  the cue at the end of a fade: `K2 TO LAND THE REST`, or `LET GO OF K1 THEN K2` while K1
+  is held (the review's finding 4). The queued recall's wedge is a ring of eight pips.
+  `dotted_box` and `slot_brackets` are gone.
+- test_screen's section 12 is rewritten for the new ends (A and B at 2x, their slots, the
+  bright end, the bar under A, B white, the ring, the middle tick, the footer, the cue in
+  the band, A kept mid-fade, the widest labels clear of the rail).
+- A new section G: no page's frame costs more primitive calls than FILTER's (745 here),
+  and on a screen of no-ops 30 redraws of each page allocate under 4 KB. Some bytes a
+  redraw are left on every page, 2 to 9 under Lua 5.5 and 30 to 110 under Lua 5.3 (the
+  norns's). No string function runs in them: their source is not found yet.
+- Not on the norns. Nothing to hear.

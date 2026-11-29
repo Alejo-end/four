@@ -233,6 +233,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 100th: TAPE: the reels at the ends, the pack, the map, the source as a tag in every state, the say held while silent (Lua, test tools) | no | nothing to hear |
 | 101st: PADS: the chip PAD n with its lock, the tiles with their real edges, the hit frame, the sequencer's row on the floor (Lua, test tools) | no | nothing to hear |
 | 102nd: MOTION: the title row, three rows on the row law, the track cells, one needle across the lanes, the bar at x 126 (Lua, test tools) | no | nothing to hear |
+| 103rd: SCENE: the bank, B white, the ring of the scene that plays, A and B at 2x, the middle tick, the cues in the say; the cost and garbage checks (Lua, test tools) | no | nothing to hear |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody
@@ -319,7 +320,9 @@ the number 114 until 2026-11-27). `full-review` was
 merged into `main` on 2026-10-23. mangler2 then forked from mangler and became four.
 doc/changelog.md holds that history.
 
-**Next work:** deploy the eighty-ninth and ninetieth changes (LIVE, branch `live`) with the ritual, then doc/s4-plan.md, doc/plan.md, and doc/clock-plan.md (the user's notes of 2026-11-21, deployed: stage 21 by ear is next).
+**Next work:** deploy the eighty-ninth and ninetieth changes (LIVE, branch `live`) with the ritual, and
+with them the redesign of every page (the 91st to the 103rd change, Lua only): look at HAIR
+against RAIL and at every page on the OLED, and show the user REVERB's wide rooms. Then doc/s4-plan.md, doc/plan.md, and doc/clock-plan.md (the user's notes of 2026-11-21, deployed: stage 21 by ear is next).
 
 **Engine deploy ritual (every time the .sc changes, no exceptions):**
 1. replace the file, and check it on disk with a REPL grep

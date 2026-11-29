@@ -427,6 +427,7 @@ local function say(msg, detail, slot)
 end
 
 local function say_recall(slot, n, moved)
+  M.plays = slot   -- SCENE rings the scene that plays (the 103rd change)
   if moved == 0 then
     say("RECALL " .. slot .. " - SAME",
       "scene " .. slot .. " recalled — " .. n .. " params set, NONE moved: the"
@@ -629,6 +630,7 @@ function M.capture(slot)
   local fx_only = floor(pget("scene_scope", 1) + 0.5) == 2
   local t, n = snapshot_ids(fx_only and SPACE_IDS or SCENE_RECALL_IDS)
   M.slots[slot] = t
+  M.plays = slot   -- what is captured is what plays
   reset_morph()    -- the target's contents may have just changed under a sweep
   say("SAVED " .. slot .. (fx_only and " FX" or ""),
     "scene " .. slot .. " captured — " .. n .. (fx_only
@@ -752,6 +754,7 @@ function M.clear(slot)
   end
   local had = M.slots[slot] ~= nil
   M.slots[slot] = nil   -- in place: the grid and the page read this table
+  if M.plays == slot then M.plays = nil end
   if M.pending == slot or (M.glide and M.glide.slot == slot) then
     cancel_pending()
   end
