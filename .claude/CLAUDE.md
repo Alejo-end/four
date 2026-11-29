@@ -310,6 +310,9 @@ On 2026-11-24, with the seventy-first change on the norns, the user said "it sou
 again a general judgement. They named no row of stage 21 and no item of Phase 2.
 Later that day, after playing: "sounds great just a bit hard to mix the different tracks"
 (doc/ux-feedback.md, item 36).
+On 2026-11-29, with the 110th change on the norns, after playing: "it was pretty nice. I like
+it a lot", the load under 30%. The effects are "a bit boring", and the send into DELAY and
+REVERB is a bit hidden (doc/ux-feedback.md, item 37).
 
 **The walkthrough.** doc/device-gate.md, stages 0 to 22, top to bottom. Stage 22 is the mix of the
 tracks (`gate.py 22`). Stage 21 is the
