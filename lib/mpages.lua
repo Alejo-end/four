@@ -576,7 +576,7 @@ local FY = 58  -- the footer text row (four quiet words)
 local function past_tap(f0) return C.frame - f0 >= C.TAP_FRAMES end
 local function arc_start()
   if C.alt and C.k13_frame and C.page_erase() then
-    return C.k13_frame, "ERASE"
+    return C.k13_frame, C.page_erase_label() or "ERASE"
   end
   if not C.hold_frame then return end
   local hf, def = C.hold_frame(3)   -- (an `and` here would keep one value)
@@ -1371,7 +1371,13 @@ function M.TR.head(n, focus, audible)
   local y = U.ROW_Y[n]
   local mode = clamp(floor(pget(C.MODE_ID[n], 1) + 0.5), 1, #M.TR.MODE)
   local sounds = audible and track_sounds(n)
-  U.row_cell(U.TRACK[n], y, n == focus, sounds)
+  -- a copy's source, picked by the first K1+K3 arc on TRACKS: its cell is C
+  -- (the 107th change)
+  local cell = U.TRACK[n]
+  if C.copy_armed and PAGES[C.page] == "TRACKS" and floor(pget("copy_from", 1) + 0.5) == n then
+    cell = "C"
+  end
+  U.row_cell(cell, y, n == focus, sounds)
   ptext(M.TR.MODE[mode], 12, y, 1, mode == 1 and U.RAIL or (sounds and U.VAL or U.LAB))
   return y, sounds, mode
 end

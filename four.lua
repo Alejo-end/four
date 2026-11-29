@@ -1031,6 +1031,42 @@ local function route_step(d)
   params:set("route_sel", k)
 end
 
+-- COPY A TRACK (the 107th change): `copy_from`'s knobs onto the focus. On
+-- TRACKS the K1+K3 arc copies instead of erasing: the first arc picks the
+-- focus as the source, the second copies it onto the track then in focus.
+ctx.COPY_SAY, ctx.COPY_ARM = {}, {}
+for a = 1, NTRACKS do
+  ctx.COPY_SAY[a] = {}
+  ctx.COPY_ARM[a] = "COPY T" .. a .. " - PICK, K1+K3"
+  for b = 1, NTRACKS do
+    ctx.COPY_SAY[a][b] = "T" .. a .. " > T" .. b .. " COPIED - < UNDOES"
+  end
+end
+function ctx.copy_go()
+  local a = clamp(math.floor(pget("copy_from", 1) + 0.5), 1, NTRACKS)
+  local b = tsel()
+  if a == b then
+    ctx.say("COPY - SAME TRACK", false)
+    return false
+  end
+  -- a track that was OFF starts on track 1's window, as ON does
+  if pget(MODE_ID[b], 1) == 1 and pget(MODE_ID[a], 1) ~= 1 then fit_new_track(b) end
+  local moved = Mscenes.copy_track(a, b)
+  ctx.say(ctx.COPY_SAY[a][b], "track " .. a .. " copied onto track " .. b .. ": "
+    .. tostring(moved) .. " knobs moved. The < cell on SCENE undoes it")
+  return true
+end
+function ctx.copy_arc()
+  if not ctx.copy_armed then
+    params:set("copy_from", tsel())
+    ctx.copy_armed = true
+    ctx.say(ctx.COPY_ARM[tsel()], false)
+  else
+    ctx.copy_armed = false
+    pulse("copy_track")
+  end
+end
+
 -- page key defs (+ each page's `erase`: what the K1+K3 arc wipes)
 local KEYS = {
   TAKE = {
@@ -1048,7 +1084,9 @@ local KEYS = {
   },
   -- (TRACKS's keys follow the focus: key_def picks T_ON / T_MODE; these
   -- are track 1's, the shape doc/controls.md documents)
-  TRACKS = { k2 = T_MUTE[1], k3 = T_MODE[1] },
+  -- (the arc copies a track here: the 107th change)
+  TRACKS = { k2 = T_MUTE[1], k3 = T_MODE[1],
+    erase = function() ctx.copy_arc() end, erase_label = "COPY" },
   TAPE = {
     k2 = pk("REC", "tape_rec"),
     k3 = pk("REV", "tape_reverse"),
@@ -1225,6 +1263,11 @@ end
 local function page_erase()
   local defs = KEYS[PAGES[ctx.page]]
   return defs and defs.erase or nil
+end
+-- the arc's word: COPY on TRACKS, ERASE elsewhere
+function ctx.page_erase_label()
+  local defs = KEYS[PAGES[ctx.page]]
+  return defs and defs.erase_label or nil
 end
 
 -- ============================================================================
@@ -1420,6 +1463,7 @@ end
 ctx.enc_param = enc_param
 ctx.key_def = key_def
 ctx.page_erase = page_erase
+ctx.tick_keys = tick_keys   -- (a harness lands the arc without the frame clock)
 ctx.ERASE_FRAMES = ERASE_FRAMES
 ctx.TAP_FRAMES = TAP_FRAMES
 -- the frame key n's hold began on, while a def with a `hold` is held on the
@@ -3674,7 +3718,7 @@ local function init_params()
   -- grain knobs, filter and level. Each id is track 1's with a `t<n>_`
   -- prefix, with the same range, so a knob means the same thing on every
   -- track. OFF by default: a track costs nothing until it is switched on.
-  params:add_group("grp_tracks", "tracks", 6)
+  params:add_group("grp_tracks", "tracks", 8)
   -- which track VOICE and FILTER address (K3 held on either page steps it),
   -- and the ROUTE grid's cursor
   params:add_number("track_sel", "track (focus)", 1, NTRACKS, 1)
@@ -3684,6 +3728,10 @@ local function init_params()
     params:add_binary(ctx.MUTE_ID[n], "t" .. n .. " mute", "toggle", 0)
     params:set_action(ctx.MUTE_ID[n], function() ctx.level_send(n) end)
   end
+  -- COPY A TRACK (the 107th change): every knob of `copy from` that a scene
+  -- holds onto the track in focus; the < cell on SCENE undoes it
+  params:add_option("copy_from", "copy from", { "T1", "T2", "T3", "T4" }, 1)
+  add_momentary("copy_track", "copy to focus", function() ctx.copy_go() end)
   for n = 2, NTRACKS do
     local pre, lab = "t" .. n .. "_", "t" .. n .. " "
     params:add_group("grp_t" .. n, "track " .. n, 36)
@@ -4401,6 +4449,7 @@ end
 -- draws the overlay while this is armed).
 function ctx.step_page(d)
   ctx.page = clamp(ctx.page + d, 1, #PAGES)
+  if PAGES[ctx.page] ~= "TRACKS" then ctx.copy_armed = false end   -- (a copy's pick)
   ctx.page_flash = ctx.frame + math.floor(FPS * 0.7)
 end
 

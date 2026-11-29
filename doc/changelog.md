@@ -6232,3 +6232,29 @@ documents)**. 2026-11-29. Section 5 of doc/s4-build-plan.md (the plan's 94th cha
   word reads at the right end and the widest (`SAME 64`) clears the words before it. The
   render suite has a shot `SCENE_CHAIN`; the other shots are byte for byte as before.
 - Not on the norns. Not heard.
+
+four, hundred and seventh change: **COPY A TRACK (Lua, test tools, documents)**.
+2026-11-29. Section 6 of doc/s4-build-plan.md (the plan's 95th change).
+- Two params in `tracks` (8, it was 6): `copy_from` (T1 to T4) and `copy_track`
+  (`copy to focus`, momentary). Both in SCENE_EXCLUDE and MOTION_EXCLUDE.
+- `Mscenes.copy_track(a, b)`: every `t2_` id of the scene lists, less the window
+  (`pos_start`, `pos_end`) and the hold (`pv_freeze`), goes from track a onto track b, in
+  the lists' order, so the voice changes last. The mute, the file and the sends between
+  tracks are not `t2_` ids of the lists, so they stay too (CHOICE 7). The copy marks the
+  way back first (CHOICE 8: the `<` cell undoes it) and lands through `apply`, which
+  forgets the throws as a recall does. A track that was OFF gets track 1's window first,
+  as ON does.
+- On TRACKS the K1+K3 arc is COPY, not ERASE (`erase_label`, read by the footer's arc and
+  by doc/controls.md's Erase column). The first arc picks the focus as the source: its
+  row's cell reads `C` and the say reads `COPY T2 - PICK, K1+K3`. K1+E1 moves the focus,
+  and the second arc copies: `T2 > T3 COPIED - < UNDOES`. A copy onto itself says
+  `COPY - SAME TRACK`. Leaving TRACKS forgets the pick. The K1+K3 tap is still DRY. The
+  plan put a `C` at x 14 beside the row; the row's own cell reads `C` instead, because
+  the voice word stands at x 12 and K1 (held for the gesture) shows the sends' rows.
+- test_control has a section: every `t2_` knob is copied or left out by name, a copy of
+  GRAIN with a cutoff, an effect, a reverb send and a level onto track 3 (the window, the
+  hold, the mute and a track send stay; `t3_mode` is the engine's last call; a latched
+  OPEN is forgotten), the way back, a copy onto itself, LIVE onto a track with a take stays
+  locked, and the two arcs on TRACKS. The render suite has a shot `TRACKS_COPY`; the
+  other shots are byte for byte as before. `ctx.tick_keys` is handed out for the harness.
+- Not on the norns. Not heard.

@@ -3031,6 +3031,7 @@ local MOTION_EXCLUDE = {
   "scene_next", "scene_clear", "scene_safe_capture", "scene_safe_restore",
   "chaos_throw", "orbit_on", "orbit_rate", "orbit_reach",
   "scene_rule", "scene_chance", "scene_hold", "scene_pc",
+  "copy_from", "copy_track",
   -- the sequencer: a second machine on the clock. A loop replaying its knobs
   -- would fight it, so they are left to the hand, like the orbit's
   "step_run", "step_div", "step_len", "step_fill", "step_order",
@@ -4893,6 +4894,8 @@ local SCENE_EXCLUDE = {
   "scene_safe_restore", "chaos_throw",
   -- the chain (the 106th change): how the bank walks, not a sound
   "scene_rule", "scene_chance", "scene_hold", "scene_pc",
+  -- copy a track (the 107th change): a gesture, not a sound
+  "copy_from", "copy_track",
 }
 
 -- ===========================================================================
@@ -5850,6 +5853,41 @@ function M.tick()
   if not dirty then return end
   dirty = false
   M.morph(pget("scene_slot", 1), pget("scene_morph_amt", 0))
+end
+
+-- ===========================================================================
+-- COPY A TRACK (the 107th change, doc/s4-build-plan.md section 6)
+-- ===========================================================================
+-- Every knob of a track that a scene holds goes onto the same knob of
+-- another track, in the lists' order (so the voice changes last). Left out:
+-- the window (it belongs to the take), the hold (LIVE's lock), and the mute,
+-- the file and the sends between tracks (not `t2_` ids of the lists). The
+-- copy marks the way back first, so the < cell or scene_safe_restore undoes
+-- it. M.TRACK_KNOBS is the rest of each `t2_` id, built once.
+local COPY_SKIP = { pos_start = true, pos_end = true, pv_freeze = true }
+M.TRACK_KNOBS = {}
+for i = 1, #SCENE_RECALL_IDS do
+  local rest = SCENE_RECALL_IDS[i]:match("^t2_(.+)$")
+  if rest and not COPY_SKIP[rest] then M.TRACK_KNOBS[#M.TRACK_KNOBS + 1] = rest end
+end
+M.COPY_SKIP = COPY_SKIP
+-- track n's id for the rest of a `t2_` id (track 1's level is grain_level)
+function M.track_id(n, rest)
+  if n == 1 then return rest == "level" and "grain_level" or rest end
+  return "t" .. n .. "_" .. rest
+end
+local copy_tbl = {}
+function M.copy_track(a, b)
+  if a == b then return false end
+  for k in pairs(copy_tbl) do copy_tbl[k] = nil end
+  for i = 1, #M.TRACK_KNOBS do
+    local rest = M.TRACK_KNOBS[i]
+    local src, dst = M.track_id(a, rest), M.track_id(b, rest)
+    if params.lookup[src] and params.lookup[dst] then copy_tbl[dst] = params:get(src) end
+  end
+  M.auto_safe()
+  local _, moved = apply(copy_tbl, SCENE_RECALL_IDS)
+  return moved
 end
 
 -- ===========================================================================
@@ -7253,7 +7291,7 @@ local FY = 58  -- the footer text row (four quiet words)
 local function past_tap(f0) return C.frame - f0 >= C.TAP_FRAMES end
 local function arc_start()
   if C.alt and C.k13_frame and C.page_erase() then
-    return C.k13_frame, "ERASE"
+    return C.k13_frame, C.page_erase_label() or "ERASE"
   end
   if not C.hold_frame then return end
   local hf, def = C.hold_frame(3)   -- (an `and` here would keep one value)
@@ -8048,7 +8086,13 @@ function M.TR.head(n, focus, audible)
   local y = U.ROW_Y[n]
   local mode = clamp(floor(pget(C.MODE_ID[n], 1) + 0.5), 1, #M.TR.MODE)
   local sounds = audible and track_sounds(n)
-  U.row_cell(U.TRACK[n], y, n == focus, sounds)
+  -- a copy's source, picked by the first K1+K3 arc on TRACKS: its cell is C
+  -- (the 107th change)
+  local cell = U.TRACK[n]
+  if C.copy_armed and PAGES[C.page] == "TRACKS" and floor(pget("copy_from", 1) + 0.5) == n then
+    cell = "C"
+  end
+  U.row_cell(cell, y, n == focus, sounds)
   ptext(M.TR.MODE[mode], 12, y, 1, mode == 1 and U.RAIL or (sounds and U.VAL or U.LAB))
   return y, sounds, mode
 end
@@ -10965,6 +11009,42 @@ local function route_step(d)
   params:set("route_sel", k)
 end
 
+-- COPY A TRACK (the 107th change): `copy_from`'s knobs onto the focus. On
+-- TRACKS the K1+K3 arc copies instead of erasing: the first arc picks the
+-- focus as the source, the second copies it onto the track then in focus.
+ctx.COPY_SAY, ctx.COPY_ARM = {}, {}
+for a = 1, NTRACKS do
+  ctx.COPY_SAY[a] = {}
+  ctx.COPY_ARM[a] = "COPY T" .. a .. " - PICK, K1+K3"
+  for b = 1, NTRACKS do
+    ctx.COPY_SAY[a][b] = "T" .. a .. " > T" .. b .. " COPIED - < UNDOES"
+  end
+end
+function ctx.copy_go()
+  local a = clamp(math.floor(pget("copy_from", 1) + 0.5), 1, NTRACKS)
+  local b = tsel()
+  if a == b then
+    ctx.say("COPY - SAME TRACK", false)
+    return false
+  end
+  -- a track that was OFF starts on track 1's window, as ON does
+  if pget(MODE_ID[b], 1) == 1 and pget(MODE_ID[a], 1) ~= 1 then fit_new_track(b) end
+  local moved = Mscenes.copy_track(a, b)
+  ctx.say(ctx.COPY_SAY[a][b], "track " .. a .. " copied onto track " .. b .. ": "
+    .. tostring(moved) .. " knobs moved. The < cell on SCENE undoes it")
+  return true
+end
+function ctx.copy_arc()
+  if not ctx.copy_armed then
+    params:set("copy_from", tsel())
+    ctx.copy_armed = true
+    ctx.say(ctx.COPY_ARM[tsel()], false)
+  else
+    ctx.copy_armed = false
+    pulse("copy_track")
+  end
+end
+
 -- page key defs (+ each page's `erase`: what the K1+K3 arc wipes)
 local KEYS = {
   TAKE = {
@@ -10982,7 +11062,9 @@ local KEYS = {
   },
   -- (TRACKS's keys follow the focus: key_def picks T_ON / T_MODE; these
   -- are track 1's, the shape doc/controls.md documents)
-  TRACKS = { k2 = T_MUTE[1], k3 = T_MODE[1] },
+  -- (the arc copies a track here: the 107th change)
+  TRACKS = { k2 = T_MUTE[1], k3 = T_MODE[1],
+    erase = function() ctx.copy_arc() end, erase_label = "COPY" },
   TAPE = {
     k2 = pk("REC", "tape_rec"),
     k3 = pk("REV", "tape_reverse"),
@@ -11159,6 +11241,11 @@ end
 local function page_erase()
   local defs = KEYS[PAGES[ctx.page]]
   return defs and defs.erase or nil
+end
+-- the arc's word: COPY on TRACKS, ERASE elsewhere
+function ctx.page_erase_label()
+  local defs = KEYS[PAGES[ctx.page]]
+  return defs and defs.erase_label or nil
 end
 
 -- ============================================================================
@@ -11354,6 +11441,7 @@ end
 ctx.enc_param = enc_param
 ctx.key_def = key_def
 ctx.page_erase = page_erase
+ctx.tick_keys = tick_keys   -- (a harness lands the arc without the frame clock)
 ctx.ERASE_FRAMES = ERASE_FRAMES
 ctx.TAP_FRAMES = TAP_FRAMES
 -- the frame key n's hold began on, while a def with a `hold` is held on the
@@ -13608,7 +13696,7 @@ local function init_params()
   -- grain knobs, filter and level. Each id is track 1's with a `t<n>_`
   -- prefix, with the same range, so a knob means the same thing on every
   -- track. OFF by default: a track costs nothing until it is switched on.
-  params:add_group("grp_tracks", "tracks", 6)
+  params:add_group("grp_tracks", "tracks", 8)
   -- which track VOICE and FILTER address (K3 held on either page steps it),
   -- and the ROUTE grid's cursor
   params:add_number("track_sel", "track (focus)", 1, NTRACKS, 1)
@@ -13618,6 +13706,10 @@ local function init_params()
     params:add_binary(ctx.MUTE_ID[n], "t" .. n .. " mute", "toggle", 0)
     params:set_action(ctx.MUTE_ID[n], function() ctx.level_send(n) end)
   end
+  -- COPY A TRACK (the 107th change): every knob of `copy from` that a scene
+  -- holds onto the track in focus; the < cell on SCENE undoes it
+  params:add_option("copy_from", "copy from", { "T1", "T2", "T3", "T4" }, 1)
+  add_momentary("copy_track", "copy to focus", function() ctx.copy_go() end)
   for n = 2, NTRACKS do
     local pre, lab = "t" .. n .. "_", "t" .. n .. " "
     params:add_group("grp_t" .. n, "track " .. n, 36)
@@ -14335,6 +14427,7 @@ end
 -- draws the overlay while this is armed).
 function ctx.step_page(d)
   ctx.page = clamp(ctx.page + d, 1, #PAGES)
+  if PAGES[ctx.page] ~= "TRACKS" then ctx.copy_armed = false end   -- (a copy's pick)
   ctx.page_flash = ctx.frame + math.floor(FPS * 0.7)
 end
 

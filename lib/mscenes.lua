@@ -305,6 +305,8 @@ local SCENE_EXCLUDE = {
   "scene_safe_restore", "chaos_throw",
   -- the chain (the 106th change): how the bank walks, not a sound
   "scene_rule", "scene_chance", "scene_hold", "scene_pc",
+  -- copy a track (the 107th change): a gesture, not a sound
+  "copy_from", "copy_track",
 }
 
 -- ===========================================================================
@@ -1262,6 +1264,41 @@ function M.tick()
   if not dirty then return end
   dirty = false
   M.morph(pget("scene_slot", 1), pget("scene_morph_amt", 0))
+end
+
+-- ===========================================================================
+-- COPY A TRACK (the 107th change, doc/s4-build-plan.md section 6)
+-- ===========================================================================
+-- Every knob of a track that a scene holds goes onto the same knob of
+-- another track, in the lists' order (so the voice changes last). Left out:
+-- the window (it belongs to the take), the hold (LIVE's lock), and the mute,
+-- the file and the sends between tracks (not `t2_` ids of the lists). The
+-- copy marks the way back first, so the < cell or scene_safe_restore undoes
+-- it. M.TRACK_KNOBS is the rest of each `t2_` id, built once.
+local COPY_SKIP = { pos_start = true, pos_end = true, pv_freeze = true }
+M.TRACK_KNOBS = {}
+for i = 1, #SCENE_RECALL_IDS do
+  local rest = SCENE_RECALL_IDS[i]:match("^t2_(.+)$")
+  if rest and not COPY_SKIP[rest] then M.TRACK_KNOBS[#M.TRACK_KNOBS + 1] = rest end
+end
+M.COPY_SKIP = COPY_SKIP
+-- track n's id for the rest of a `t2_` id (track 1's level is grain_level)
+function M.track_id(n, rest)
+  if n == 1 then return rest == "level" and "grain_level" or rest end
+  return "t" .. n .. "_" .. rest
+end
+local copy_tbl = {}
+function M.copy_track(a, b)
+  if a == b then return false end
+  for k in pairs(copy_tbl) do copy_tbl[k] = nil end
+  for i = 1, #M.TRACK_KNOBS do
+    local rest = M.TRACK_KNOBS[i]
+    local src, dst = M.track_id(a, rest), M.track_id(b, rest)
+    if params.lookup[src] and params.lookup[dst] then copy_tbl[dst] = params:get(src) end
+  end
+  M.auto_safe()
+  local _, moved = apply(copy_tbl, SCENE_RECALL_IDS)
+  return moved
 end
 
 -- ===========================================================================

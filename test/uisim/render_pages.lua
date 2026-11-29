@@ -283,6 +283,18 @@ elseif TRACK2 then
     params:set("delay_mix", dm); params:set("rev_mix", rm); params:set("t2_fx_dly", 0)
   end
   key(1, 0)
+  -- COPY (the 107th change): the first K1+K3 arc picked track 1 as the source
+  -- (its cell reads C), and the focus is on track 3. Set by hand: the arc
+  -- would take frames from the later shots.
+  do
+    local c = script_ctx()
+    local said = c.say_text
+    params:set("copy_from", 1)
+    c.copy_armed, c.say_text = true, nil
+    redraw()
+    export(pfx("TRACKS", "_COPY"))
+    c.copy_armed, c.say_text = false, said
+  end
   -- MOTION with no lanes: the four modulator rows, LFO 3 on track 3
   goto_page("MOTION")
   params:set("mod_focus", 4)

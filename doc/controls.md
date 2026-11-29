@@ -9,7 +9,9 @@ Everywhere: E1 selects the page (twelve, it stops at TAKE and at SCENE). K1
 is shift: while it is held the footer shows the K1 layer. K1+E1 picks the
 track. K1+K2 is STOP. K1+K3 is DRY on a tap. Held for about a second, it
 erases the page's material where the Erase column says yes (the footer
-reads ERASE and draws an arc once a release can no longer be a tap).
+reads ERASE and draws an arc once a release can no longer be a tap). On
+TRACKS the arc is COPY: the first picks the focus as the source, the second
+copies it onto the track then in focus.
 
 Keys: a key marked * follows the punch law: a tap latches it, a hold works
 only while the key is down. `hold` names what a key does when it is held
@@ -54,7 +56,7 @@ modes, and VOICE draws HELD dim.
 | VOICE (CLOUD) | SIZE `size` | DENSITY `density` | SPEED `scan` | PITCH `pitch` | FRZ* | VOICE, hold VOICE | no |
 | VOICE (LIVE) | SIZE `size` | POS `clouds_pos` | SPEED `scan` | PITCH `pitch` | LOCK* | VOICE, hold VOICE | no |
 | VOICE (OFF) | SPEED `scan` | PITCH `pitch` | SPEED `scan` | PITCH `pitch` | FRZ* | VOICE, hold VOICE | no |
-| TRACKS | TRACK `track_sel` | LEVEL `@trk_level` | TO `@route_to` | AMT `@route_amt` | MUTE, hold SOLO | VOICE, hold VOICE | no |
+| TRACKS | TRACK `track_sel` | LEVEL `@trk_level` | TO `@route_to` | AMT `@route_amt` | MUTE, hold SOLO | VOICE, hold VOICE | COPY |
 | TAPE | RATE `tape_rate` | LOOP `loop_end` | PRE `tape_pre` | SOURCE `cut_source` | REC* | REV* | yes |
 | FILTER | CUTOFF `cutoff` | RESO `resonance` | DRIVE `drive` | CRUSH `crush` | OPEN* | TYPE, hold TYPE | no |
 | EFFECT | AMOUNT `effect_amt` | RATE `effect_rate` | AMT 2 `effect2_amt` | RATE 2 `effect2_rate` | ON* | TYPE, hold TYPE | no |

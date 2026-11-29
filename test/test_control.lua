@@ -5706,4 +5706,125 @@ do
   params:set("cutoff", 20000); params:set("mode", 5)
 end
 
+
+-- ============================================================================
+-- COPY A TRACK (the 107th change)
+-- ============================================================================
+do
+  local sc = CTX.scene
+  local K = sc.TRACK_KNOBS
+  -- every t2_ id of the scene lists is copied or is one of the three left out,
+  -- so a knob added later cannot be missed
+  local all = true
+  for _, id in ipairs(sc.SCENE_RECALL_IDS) do
+    local rest = id:match("^t2_(.+)$")
+    if rest then
+      local found = sc.COPY_SKIP[rest] == true
+      for _, k in ipairs(K) do if k == rest then found = true end end
+      if not found then all = false; print("  not copied: " .. id) end
+    end
+  end
+  ok(all and #K > 20, "every t2_ knob of the scene lists is copied or left out by name (" .. #K .. ")")
+  for _, w in ipairs({ "mute_3", "t3_file", "send_1_3" }) do
+    local hit = false
+    for _, k in ipairs(K) do if sc.track_id(3, k) == w then hit = true end end
+    ok(not hit, w .. " is not copied")
+  end
+  -- 1. track 1 in GRAIN, a cutoff, an effect and a reverb send, onto track 3
+  params:set("track_sel", 1)
+  params:set("mode", 4); params:set("cutoff", 1234); params:set("effect", 3)
+  params:set("fx_rev", 0.6); params:set("size", 0.3); params:set("grain_level", 0.7)
+  params:set("t3_mode", 5); params:set("t3_pos_start", 0.1); params:set("t3_pos_end", 0.4)
+  params:set("send_1_3", 0.2); params:set("mute_3", 1)
+  params:set("t3_cutoff", 900)
+  CTX.throws_forget()
+  params:set("throw_open_3", 1)
+  ok(params:get("throw_open_3") == 1, "(a latched OPEN on track 3)")
+  local calls = {}
+  local saved_mode = engine.t3_mode
+  engine.t3_mode = function(v) calls[#calls + 1] = "t3_mode" end
+  local real_engine = engine
+  engine = setmetatable({}, { __index = function(_, k)
+    local f = real_engine[k]
+    if type(f) == "function" and k:match("^t3_") and k ~= "t3_mode" then
+      return function(...) calls[#calls + 1] = k; return f(...) end
+    end
+    return f
+  end })
+  params:set("copy_from", 1); params:set("track_sel", 3)
+  T.pulse("copy_track")
+  engine = real_engine
+  local same = true
+  for _, k in ipairs(K) do
+    local a, b = sc.track_id(1, k), sc.track_id(3, k)
+    if params.lookup[a] and params.lookup[b] and math.abs(params:get(a) - params:get(b)) > 1e-6 then
+      same = false; print("  differs: " .. k)
+    end
+  end
+  ok(same, "every knob of TRACK_KNOBS matches track 1's")
+  ok(params:get("t3_mode") == 4 and params:get("t3_cutoff") == 1234 and params:get("t3_effect") == 3
+    and math.abs(params:get("t3_fx_rev") - 0.6) < 1e-6 and math.abs(params:get("t3_level") - 0.7) < 1e-6,
+    "...the voice, the cutoff, the effect, the send to the reverb and the level")
+  ok(math.abs(params:get("t3_pos_start") - 0.1) < 1e-6 and math.abs(params:get("t3_pos_end") - 0.4) < 1e-6
+    and params:get("t3_pv_freeze") == 0 and params:get("mute_3") == 1
+    and math.abs(params:get("send_1_3") - 0.2) < 1e-6,
+    "the window, the hold, the mute and the send between tracks did not move")
+  ok(calls[#calls] == "t3_mode", "t3_mode was the last call to the engine (" .. tostring(calls[#calls]) .. ")")
+  ok(params:get("throw_open_3") == 0, "the copy forgets a latched OPEN on track 3")
+  ok(CTX.say_text == "T1 > T3 COPIED - < UNDOES", "it says so: " .. tostring(CTX.say_text))
+  ok(CTX.font.text_w(CTX.say_text, 1) <= 124, "...and the sentence fits")
+  -- 2. the way back puts all of track 3 back
+  T.pulse("scene_safe_restore")
+  -- (OPEN held when the copy marked the way back: its open cutoff comes back)
+  ok(params:get("t3_mode") == 5 and params:get("t3_cutoff") == 20000 and params:get("t3_effect") == 1,
+    "the < cell puts track 3 back as it was before the copy")
+  -- 3. a copy onto the same track moves nothing and says so
+  params:set("copy_from", 3)
+  local c0 = params:get("t3_cutoff")
+  T.pulse("copy_track")
+  ok(params:get("t3_cutoff") == c0 and CTX.say_text == "COPY - SAME TRACK", "a copy onto itself moves nothing, and says so")
+  -- 4. LIVE onto a track that holds a take leaves the take locked
+  params:set("track_sel", 2); CTX.wave_any = true; params:set("track_sel", 1)
+  params:set("mode", 7); params:set("pv_freeze", 0)
+  params:set("copy_from", 1); params:set("track_sel", 2)
+  params:set("t2_pv_freeze", 0)
+  T.pulse("copy_track")
+  ok(params:get("t2_mode") == 7 and params:get("t2_pv_freeze") == 1,
+    "LIVE copied onto a track that holds a take leaves the take locked")
+  params:set("t2_mode", 5); params:set("t2_pv_freeze", 0)
+  params:set("track_sel", 2); CTX.wave_any = false; params:set("track_sel", 1)
+  params:set("mode", 5); params:set("pv_freeze", 0)
+  -- 5. the two arcs on TRACKS: COPY, not ERASE; nothing erased
+  T.goto_page("TRACKS")
+  params:set("track_sel", 1); params:set("cutoff", 3333); params:set("t4_cutoff", 500)
+  local cleared = false
+  local function arc()
+    key(1, 1); key(3, 1)
+    CTX.frame = CTX.frame + CTX.ERASE_FRAMES + 1
+    CTX.tick_keys()
+    key(3, 0); key(1, 0)
+  end
+  ok(CTX.page_erase_label() == "COPY", "the arc's word on TRACKS is COPY")
+  arc()
+  ok(CTX.copy_armed and params:get("copy_from") == 1 and CTX.say_text == "COPY T1 - PICK, K1+K3",
+    "the first arc picks the focus as the source, and says so")
+  key(1, 1); enc(1, 3); key(1, 0)
+  ok(params:get("track_sel") == 4, "(K1+E1 moves the focus to track 4)")
+  arc()
+  ok(not CTX.copy_armed and params:get("t4_cutoff") == 3333, "the second arc copies track 1 onto track 4")
+  ok(CTX.take_len ~= nil and params:get("cutoff") == 3333, "...and erases nothing")
+  T.pulse("scene_safe_restore")
+  arc()
+  CTX.step_page(1)
+  ok(not CTX.copy_armed, "leaving TRACKS forgets the pick")
+  T.goto_page("TAKE")
+  ok(CTX.page_erase_label() == nil, "on TAKE the arc's word is ERASE")
+  params:set("track_sel", 1); params:set("cutoff", 20000); params:set("t4_cutoff", 20000)
+  params:set("t3_cutoff", 20000); params:set("mute_3", 0); params:set("send_1_3", 0)
+  params:set("fx_rev", 0); params:set("t3_fx_rev", 0); params:set("effect", 1); params:set("t3_effect", 1)
+  params:set("mode", 5); params:set("t3_mode", 1)
+  params:set("t3_pos_start", 0); params:set("t3_pos_end", 1)
+  engine.t3_mode = saved_mode
+end
+
 T.report("control harness OK")

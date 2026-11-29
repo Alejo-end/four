@@ -60,7 +60,7 @@ local function cells()
   return string.format(" %s | %s | %s | %s | %s | %s | %s |",
     enc_cell(2, false), enc_cell(3, false), enc_cell(2, true),
     enc_cell(3, true), key_cell(2), key_cell(3),
-    CTX.page_erase() and "yes" or "no")
+    CTX.page_erase() and (CTX.page_erase_label and CTX.page_erase_label() or "yes") or "no")
 end
 
 local out = {
@@ -75,7 +75,9 @@ local out = {
   "is shift: while it is held the footer shows the K1 layer. K1+E1 picks the",
   "track. K1+K2 is STOP. K1+K3 is DRY on a tap. Held for about a second, it",
   "erases the page's material where the Erase column says yes (the footer",
-  "reads ERASE and draws an arc once a release can no longer be a tap).",
+  "reads ERASE and draws an arc once a release can no longer be a tap). On",
+  "TRACKS the arc is COPY: the first picks the focus as the source, the second",
+  "copies it onto the track then in focus.",
   "",
   "Keys: a key marked * follows the punch law: a tap latches it, a hold works",
   "only while the key is down. `hold` names what a key does when it is held",

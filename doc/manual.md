@@ -190,6 +190,16 @@ A send into the delay or the reverb while that effect's WET is 0 makes no sound,
 cell is drawn hollow. When you open one, the row under the header says `DELAY WET IS 0`
 or `REVERB WET IS 0` for a second.
 
+Copy a track: on TRACKS, hold K1+K3 until the ring fills (its word is COPY here, not
+ERASE). The track in focus is the source: its number becomes `C`, and the page says
+`COPY T1 - PICK, K1+K3`. Hold K1 and turn E1 to the track to copy onto, and hold K1+K3
+again. Every knob of the source that a scene holds goes onto the same knob of that track:
+the level, the pan, the voice, the grain knobs, the filter, the colour, both effect slots
+and the two sends into the delay and the reverb. The window, the hold, the mute, the file
+and the sends between tracks stay. The page says `T1 > T3 COPIED - < UNDOES`: the `<`
+cell on SCENE puts every knob back. Leaving TRACKS forgets the pick. In PARAMS > tracks,
+`copy from` and `copy to focus` do the same for a MIDI button.
+
 ### FILTER and EFFECT
 
 | | |
