@@ -369,14 +369,16 @@ do
 end
 
 -- ============================================================================
--- 7 · EFFECT: off lies flat and dim, on draws a bright moving trace, and a
---     silent track's effect is dim
+-- 7 · EFFECT: one wire through two slots (the ninety-eighth change). Both
+--     slots off are one flat line, a slot that is on bends the wire and moves
+--     between two frames, and a silent track's wire is dim.
 -- ============================================================================
 do
-  local function body()
+  local U = CTX.ui
+  local function body(x0, x1)
     local lit, maxl, rows = 0, 0, {}
-    for y = 22, 44 do   -- under the type chip, over the footer
-      for x = 0, 127 do
+    for y = 22, 44 do   -- the stage: under the title row, over the floor
+      for x = x0 or 0, x1 or 127 do
         local l = px(x, y)
         if l > 0 then lit = lit + 1; maxl = math.max(maxl, l); rows[y] = true end
       end
@@ -385,22 +387,42 @@ do
     for _ in pairs(rows) do n = n + 1 end
     return lit, maxl, n
   end
-  T.goto_page("EFFECT")
-  params:set("track_sel", 1); params:set("mode", 5); params:set("effect", 1)
+  local function snap(x0, x1)
+    local t = {}
+    for y = 22, 44 do for x = x0, x1 do t[#t + 1] = px(x, y) end end
+    return table.concat(t, ",")
+  end
+  T.goto_page("EFFECT"); CTX.page_flash = nil
+  params:set("track_sel", 1); params:set("mode", 5); params:set("effect", 1); params:set("effect2", 1)
   _h.run_ticks(30); redraw()
   local lit, maxl, rows = body()
-  ok(rows == 1 and maxl <= 3, "EFFECT off: one flat dim line (" .. rows .. " rows, level " .. maxl .. ")")
-  for fx = 2, 6 do
+  ok(rows == 1 and maxl <= U.LAB, "EFFECT, both slots off: one flat line (" .. rows .. " rows, level " .. maxl .. ")")
+  for fx = 2, 7 do
     params:set("effect", fx); params:set("effect_amt", 0.7)
     _h.run_ticks(3); redraw()
-    lit, maxl, rows = body()
-    ok(rows >= 5 and maxl >= 10, params:string("effect") .. " draws a bright trace (" .. rows .. " rows, level " .. maxl .. ")")
+    lit, maxl, rows = body(2, 59)
+    local a = snap(2, 59)
+    _h.run_ticks(2); redraw()
+    ok(rows >= 4 and maxl >= U.VAL, params:string("effect") .. " bends slot 1's wire brightly (" .. rows .. " rows, level " .. maxl .. ")")
+    if fx ~= 7 then ok(snap(2, 59) ~= a, "...and it moves between two frames") end
+    local _, _, r2 = body(68, 125)
+    ok(r2 == 1, "...while slot 2, off, lets the wire through flat")
   end
+  -- the title row: slot 1 in the hand is the white chip, slot 2 a tag
+  params:set("effect", 2); params:set("effect2", 7); _h.run_ticks(1); redraw()
+  ok(px(2, 11) == 15, "slot 1, in the hand, is the white chip")
+  key(1, 1); _h.run_ticks(1); redraw()
+  ok(px(2, 11) ~= 15, "K1 moves the hand to slot 2: slot 1 is a tag")
+  local x2 = 0
+  for x = 30, 90 do if px(x, 11) == 15 and px(x, 19) == 15 then x2 = x; break end end
+  ok(x2 > 30, "...and slot 2's chip is white")
+  ok(px(Mp.FX.X0[2] + 3, 51) == U.VAL, "...its bars on the floor are at VAL")
+  key(1, 0); _h.run_ticks(1)
   params:set("mode", 1)
   _h.run_ticks(3); redraw()
   lit, maxl, rows = body()
-  ok(maxl <= 4 and lit > 0, "a silent track's effect is drawn dim (level " .. maxl .. ")")
-  params:set("mode", 5); params:set("effect", 1)
+  ok(maxl <= U.LAB and lit > 0, "a silent track's wire is drawn dim (level " .. maxl .. ")")
+  params:set("mode", 5); params:set("effect", 1); params:set("effect2", 1)
 end
 
 -- ============================================================================
@@ -940,7 +962,7 @@ do
   local ink2x = false
   for y = 27, 36 do for x = 6, 50 do if px(x, y) == 15 then ink2x = true end end end
   ok(ink2x and px(0, 30) == 15, "the picker shows its choice at 2x beside a white bar")
-  ok(px(64, 30) == U.RAIL, "...and a rail parts the wheel from what the choice is")
+  ok(px(66, 30) == U.RAIL, "...and a rail parts the wheel from what the choice is")
   redraw()
 end
 
@@ -1086,7 +1108,7 @@ do
   ok(Mp.FOOT.k3 == "VOICE" and CTX.pick == nil, "K3 held " .. (TAP - 1) .. " frames on VOICE: no picker yet, the word is VOICE")
   _h.run_ticks(1); redraw()
   ok(CTX.pick ~= nil and Mp.FOOT.k3 == "VOICE", "...at " .. TAP .. " frames the picker opens under the same word")
-  ok(px(0, 30) == 15 and px(64, 30) == U.RAIL, "the picker's wheel: a white bar at its choice, a rail beside it")
+  ok(px(0, 30) == 15 and px(66, 30) == U.RAIL, "the picker's wheel: a white bar at its choice, a rail beside it")
   ok(Mp.FOOT.arc == nil, "...and no arc: the picker is not a hold that fires")
   enc(3, 1); redraw()
   ok(params:get("mode") == 5 and CTX.pick.sel == 3, "E3 turns the wheel and moves nothing")
@@ -1097,6 +1119,63 @@ do
   ok(not white(10, 54), "VOICE on an empty track has nothing white")
   params:set("track_sel", 1); _h.run_ticks(1)
   params:set("pos_start", 0); params:set("pos_end", 1)
+end
+
+-- ============================================================================
+-- F · FILTER and THE CHAIN (the ninety-eighth change)
+-- ============================================================================
+do
+  local U = CTX.ui
+  local function snap()
+    local t = {}
+    for y = 22, 45 do for x = 0, 127 do t[#t + 1] = px(x, y) end end
+    return table.concat(t, ",")
+  end
+  params:set("track_sel", 1); params:set("mode", 5)
+  T.goto_page("FILTER"); CTX.page_flash = nil
+  params:set("cutoff", 2000); params:set("resonance", 0.3)
+  _h.run_ticks(20); redraw()
+  -- the chain: this page's stage at HAND with a line under it
+  local fx = U.CH_X[1]
+  ok(px(fx, 19) == 15 and px(fx + 3, 19) == 15, "FILTER: F in the chain has a line under it")
+  local lit = false
+  for y = 13, 17 do for x = fx, fx + 3 do if px(x, y) == 15 then lit = true end end end
+  ok(lit, "...and is at HAND")
+  -- a stage with its param on is lit, one that is off at RAIL
+  params:set("effect", 1)
+  redraw()
+  local e1 = 0
+  for y = 13, 17 do for x = U.CH_X[2], U.CH_X[2] + 3 do e1 = math.max(e1, px(x, y)) end end
+  ok(e1 == U.RAIL, "slot 1 off is at RAIL in the chain")
+  params:set("effect", 2); redraw()
+  e1 = 0
+  for y = 13, 17 do for x = U.CH_X[2], U.CH_X[2] + 3 do e1 = math.max(e1, px(x, y)) end end
+  ok(e1 == U.VAL, "...and on, at VAL")
+  T.goto_page("EFFECT"); CTX.page_flash = nil; redraw()
+  ok(px(U.CH_X[2], 19) == 15, "EFFECT: slot 1 is underlined in the chain")
+  local f = 0
+  for y = 13, 17 do for x = fx, fx + 3 do f = math.max(f, px(x, y)) end end
+  ok(f == U.VAL, "...and the filter, carved, is lit")
+  params:set("effect", 1)
+  -- OPEN keeps the carved curve as a ghost until the second tap
+  T.goto_page("FILTER"); CTX.page_flash = nil
+  key(2, 1); key(2, 0); redraw()
+  local ghost = 0
+  for x = 0, 127, 2 do for y = 22, 45 do if px(x, y) == U.LAB then ghost = ghost + 1 end end end
+  ok(params:get("cutoff") == 20000 and ghost > 10, "OPEN keeps the carved curve as a ghost at LAB (" .. ghost .. " px)")
+  local inkw = 0
+  for x = 20, 70 do if px(x, 13) == 15 then inkw = inkw + 1 end end
+  ok(inkw > 3, "...and says OPEN at HAND in the title row")
+  key(2, 1); key(2, 0); redraw()
+  ok(params:get("cutoff") == 2000, "...the second tap brings the curve back")
+  -- the spectrum under the curve moves only while the track sounds
+  _h.run_ticks(1); redraw(); local a = snap()
+  _h.run_ticks(8); redraw(); local b = snap()
+  ok(a ~= b, "the spectrum moves while the track sounds")
+  params:set("mode", 1); _h.run_ticks(1); redraw(); a = snap()
+  _h.run_ticks(8); redraw(); b = snap()
+  ok(a == b, "...and stands still on a silent track")
+  params:set("mode", 5); params:set("resonance", 0); params:set("cutoff", 20000)
 end
 
 T.report("screen harness OK")

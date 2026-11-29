@@ -56,8 +56,8 @@ modes, and VOICE draws HELD dim.
 | VOICE (OFF) | SPEED `scan` | PITCH `pitch` | SPEED `scan` | PITCH `pitch` | FRZ* | VOICE, hold VOICE | no |
 | TRACKS | TRACK `track_sel` | LEVEL `@trk_level` | TO `@route_to` | AMT `@route_amt` | MUTE, hold SOLO | VOICE, hold VOICE | no |
 | TAPE | RATE `tape_rate` | LOOP `loop_end` | PRE `tape_pre` | SOURCE `cut_source` | REC* | REV* | yes |
-| FILTER | CUTOFF `cutoff` | RESO `resonance` | DRIVE `drive` | CRUSH `crush` | OPEN* | TYPE, hold TRK 2 | no |
-| EFFECT | AMOUNT `effect_amt` | RATE `effect_rate` | AMT 2 `effect2_amt` | RATE 2 `effect2_rate` | ON* | TYPE, hold TRK 2 | no |
+| FILTER | CUTOFF `cutoff` | RESO `resonance` | DRIVE `drive` | CRUSH `crush` | OPEN* | TYPE, hold TYPE | no |
+| EFFECT | AMOUNT `effect_amt` | RATE `effect_rate` | AMT 2 `effect2_amt` | RATE 2 `effect2_rate` | ON* | TYPE, hold TYPE | no |
 | DELAY | WET `delay_mix` | FEEDBACK `delay_fb` | TIME `delay_time` | SYNC `delay_sync` | INF* | KILL* | no |
 | REVERB | WET `rev_mix` | DECAY `rev_decay` | SIZE `rev_size` | DAMP `rev_damp` | WASH* | BLOOM* | no |
 | MIX | MIX `mix` | OUT `out_level` | MONITOR `monitor_level` | DRY/WET `dry_wet` | ENG* | TAPE* | no |

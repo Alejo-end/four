@@ -47,7 +47,8 @@ day. The device runs 199 since 2026-11-21.
   LIVE is on the picker's E2), a window, a filter, COLOR
   (drive, crush), two EFFECT slots in series and its sends to the delay and the reverb.
   The effect types are OFF CHORUS FLANGE WOBBLE RESON RING ECHO, each with an amount and
-  a rate. The second slot's type has no key yet: it is in PARAMS. The amount knob rises
+  a rate. The second slot's type is on EFFECT's picker (K3 held, E2 the slot) since the
+  ninety-eighth change. FILTER's K3 held is the same picker (LP HP BP). The amount knob rises
   fast at first (its square root, the forty-fifth change), and no type is quieter than
   the dry sound.
 - GRAIN is a granulator that reads the take: stereo grain pairs, spray, and timing from
@@ -225,6 +226,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 95th: TAKE: the stage is the take (1024 bins), the map, the flag, the landing, the count from a table (Lua, test tools) | no | nothing to hear |
 | 96th: VOICE on the window with each voice's picture, the cross, THE PICKER on K3 held (VOICE, TRACKS) (Lua, test tools) | no | nothing to hear |
 | 97th: THE FOLD: LIVE is GRAIN with the source LIVE (`grain_src` and twins, the picker's E2, K2 LOCK, E2 SIZE E3 POS) (Lua, test tools) | no | nothing to hear |
+| 98th: FILTER and EFFECT: the chain, OPEN's ghost, the still spectrum, the wire through two slots, the picker on both (E2 the slot) (Lua, test tools) | no | nothing to hear |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody

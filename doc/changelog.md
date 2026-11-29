@@ -6012,3 +6012,31 @@ decision, with the review's finding 6 (the tag reads LIVE, not IN).
   source param both ways and on another voice, the twins). The render suite has the
   picker with the source LIVE.
 - Not on the norns. Nothing to hear.
+
+four, ninety-eighth change: **FILTER and EFFECT (Lua, test tools, documents)**. 2026-11-29.
+The eighth step of doc/ui-design.md (3.5), with the review's finding 8.
+- FILTER's title row: the type as a chip (white while the track sounds), `DRIVE` and
+  `CRUSH` as quiet words while they are up, `OPEN` at HAND while the throw holds, and THE
+  CHAIN at the right with F underlined. The curve keeps its law, on the stage (y 22 to
+  45), with the rails' names on the floor. OPEN keeps the carved curve as a dotted ghost
+  at LAB until the second tap (`ctx.throw_mem`). The spectrum under the curve stands
+  still on a silent track. The curve's law is one function (`Mpages.FI.curve`).
+- EFFECT: one wire through two slots, slot 1 at x 2 to 59 and slot 2 at x 68 to 125, each
+  type drawn as before at half the width. A slot that is off lets the wire through flat.
+  The title row is the series in words: the slot in the hand (K1 moves it to slot 2) is
+  the chip, the other a tag, an off slot a dim tag. THE CHAIN underlines 1 or 2. The floor
+  has each slot's amount and rate as bars, the hand's at VAL with HAND ticks. A silent
+  track draws the whole wire at LAB.
+- THE PICKER on FILTER (LP HP BP) and EFFECT. On EFFECT E2 picks the slot and E3 its type,
+  so the second slot's type has a key at last. After slot 2's type the say reads
+  `SLOT 2 RESON - K1 SHAPES` (finding 8: the bare knobs stay on slot 1). K3's tap still
+  steps the type, and its hold no longer moves the focus: `switch_track` and `flash_page`
+  are gone (K1+E1 picks the track).
+- The picker's choice stands at x 4 and its rail at x 66, so a word of six letters at 2x
+  (FLANGE, WOBBLE) clears it.
+- test_screen's section 7 is rewritten for the wire (both off one flat line, each type
+  bends slot 1 and moves, slot 2 flat, the chips, K1, slot 2's bars, a silent track), and
+  a section F: the chain on FILTER and EFFECT, a stage that is on and off, OPEN's ghost and
+  its word, the spectrum that stands still. test_control: the picker on both pages and
+  the track steps on FILTER by K1+E1. The render suite has both pickers.
+- Not on the norns. Nothing to hear.

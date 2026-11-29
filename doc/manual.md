@@ -96,8 +96,8 @@ the code.
 | VOICE | How the track plays the take | freeze (heal in PLAY) | next voice, hold: the picker |
 | TRACKS | The four tracks: level, mute, solo and sends | tap mute, hold solo | next voice, hold: the picker |
 | TAPE | A loop deck that records what four plays, or the input alone | record | reverse |
-| FILTER | Low-pass, high-pass or band-pass, with drive and crush | open | type |
-| EFFECT | Two effects in series for the track | on | type |
+| FILTER | Low-pass, high-pass or band-pass, with drive and crush | open | type, hold: the picker |
+| EFFECT | Two effects in series for the track | on | type, hold: the picker (E2 the slot) |
 | DELAY | The echoes of the tracks that send to it | hold forever | kill |
 | REVERB | A room for the tracks that send to it | wash | bloom |
 | MASTER | Engine, tape and output levels. K1 held: the input's two ways out | throw the engine | throw the tape |
@@ -204,8 +204,23 @@ or `REVERB WET IS 0` for a second.
 | RING: a ring modulator. | |
 
 The sixth type is ECHO, a delay of the track's own. On every type, E2 is the amount and E3
-the rate. Hold K1 to turn the same two knobs of the second slot. The type of the second
-slot is in PARAMS.
+the rate. Hold K1 to turn the same two knobs of the second slot.
+
+EFFECT draws one wire through the two slots: slot 1 on the left, slot 2 on the right, a
+slot that is off lets it through flat. The top row names them in series (`CHORUS > ECHO`):
+the slot your knobs turn is the white box. The bars under each slot are its amount and
+rate.
+
+K3 steps the type. Hold K3 for the picker, as on VOICE. On FILTER it picks LP, HP or BP.
+On EFFECT, E2 picks the slot and E3 its type, so the second slot's type has a key: let go
+of K3 and the row under the header says `SLOT 2 RESON - K1 SHAPES` (its knobs are under
+K1). Picking OFF turns a slot off.
+
+The letters `F 1 2 . D R` at the top right of FILTER, EFFECT, DELAY and REVERB are the
+track's path: the filter, the two slots, the delay and the reverb. The one this page edits
+is underlined, a stage that works is bright, one that does nothing is dim. On FILTER, `DRIVE`
+and `CRUSH` show while they are up, and OPEN (K2) keeps the carved curve as a dotted ghost
+to come back to.
 
 ### DELAY, REVERB and MASTER
 

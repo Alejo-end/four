@@ -314,8 +314,9 @@ function M.picker(list, sel, d1, d2, b1, b2, side, opts, at)
     if w and d ~= 0 then ptext(w, 6, M.PICK_Y[d], 1, abs(d) == 1 and LAB or RAIL) end
   end
   R(0, 26, 2, 12, HAND)
-  ptext(list[sel] or "--", 6, 27, 2, HAND)
-  vl(64, 12, 52, RAIL)
+  -- (a word of six letters at 2x ends at x 63: the rail stands clear of it)
+  ptext(list[sel] or "--", 4, 27, 2, HAND)
+  vl(66, 12, 52, RAIL)
   if d1 then ptext(d1, 69, 13, 1, VAL) end
   if d2 then ptext(d2, 69, 20, 1, VAL) end
   if b1 then

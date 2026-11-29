@@ -727,15 +727,6 @@ function ctx.level_step(id, d)
   if k < floor_k then params:set(id, 0)
   else params:set(id, math.min(ctx.LEVEL_TOP, 10 ^ (k / 40))) end
 end
-local function flash_page()
-  -- the proof it worked: the page name pops, now with its track
-  ctx.page_flash = ctx.frame + math.floor(FPS * 0.7)
-end
-local function switch_track()
-  params:set("track_sel", tsel() % NTRACKS + 1)
-  flash_page()
-  print("four: the focus is track " .. tsel())
-end
 -- MODE cycles PLAY->GRAIN->WARP->PV->CLOUD->LIVE->PLAY, skipping OFF (a
 -- silence pothole mid-set; stopping is STOP's job — OFF stays reachable in
 -- PARAMS). Tracks 2 to 4 start OFF, so their first tap lands on PLAY. The
@@ -769,10 +760,12 @@ local function effect_keys(n)
         params:set(id, 1)
       end,
     },
-    k3 = { label = "TYPE", tap = function()
+    -- K3: a tap steps the type, a hold is THE PICKER (E2 the slot, E3 the
+    -- type: the second slot's type has a key at last)
+    k3 = ctx.type_k3("EFFECT", n, function()
         local e = math.floor(pget(id, 1) + 0.5)
         params:set(id, e >= #EFFECT_NAMES and 2 or e + 1)
-      end, hold = switch_track, hold_label = "TRK " .. (n % NTRACKS + 1) },
+      end),
   }
 end
 -- TAKE's SNAP on tracks 2 to 4: the track's window onto track 1's (the take
@@ -814,28 +807,67 @@ end
 -- THE FOLD (the ninety-seventh change): LIVE is GRAIN with the source LIVE.
 -- The wheel has no LIVE: on GRAIN, E2 picks the source (TAKE or LIVE), and
 -- GRAIN on LIVE is the engine's mode 6 (the param's option 7) as before.
+-- The ninety-eighth change: the same picker on FILTER (LP HP BP) and EFFECT
+-- (E2 the slot, E3 its type).
 ctx.PICK = {
   VOICE = { words = { "OFF", "PLAY", "GRAIN", "WARP", "PV", "CLOUD" },
-    vals = { 1, 5, 2, 3, 4, 6 }, src = { "TAKE", "LIVE" } },
+    vals = { 1, 5, 2, 3, 4, 6 }, src = { "TAKE", "LIVE" }, enc = "@pick" },
+  FILTER = { words = { "LP", "HP", "BP" }, vals = { 1, 2, 3 }, enc = "@pick_type" },
+  EFFECT = { words = EFFECT_NAMES, vals = { 1, 2, 3, 4, 5, 6, 7 }, slots = { "1", "2" },
+    enc = "@pick_type" },
 }
+-- the param a picker of `kind` sets on track n (EFFECT: in slot `slot`)
+function ctx.pick_id(kind, n, slot)
+  local base = kind == "FILTER" and "filt_type" or (kind == "EFFECT"
+    and (slot == 2 and "effect2" or "effect") or "mode")
+  return n == 1 and base or ("t" .. n .. "_" .. base)
+end
+-- K3 on FILTER and EFFECT for track n: a tap is `tap`, a hold the picker
+function ctx.type_k3(kind, n, tap)
+  return { label = "TYPE", tap = tap,
+    hold = function() ctx.pick_open(kind, ctx.pick_id(kind, n, 1), n) end, hold_at = TAP_FRAMES,
+    hold_label = "TYPE", release = function() ctx.pick_close(true) end, pick = true }
+end
 function ctx.pick_open(kind, id, n)
   local P = ctx.PICK[kind]
   local cur, sel = math.floor(pget(id, 1) + 0.5), 1
-  local src = cur == 7 and 2 or 1
-  if cur == 7 then cur = 2 end
+  local src = (kind == "VOICE" and cur == 7) and 2 or 1
+  if kind == "VOICE" and cur == 7 then cur = 2 end
   for i, v in ipairs(P.vals) do if v == cur then sel = i end end
-  ctx.pick = { kind = kind, id = id, n = n, sel = sel, page = ctx.page, src = src }
+  ctx.pick = { kind = kind, id = id, n = n, sel = sel, page = ctx.page, src = src, slot = 1 }
+end
+-- EFFECT's E2 in the picker: the slot, and the wheel goes to its type
+function ctx.pick_slot(d)
+  local p = ctx.pick
+  local s = clamp(p.slot + d, 1, 2)
+  if s == p.slot then return end
+  p.slot, p.id = s, ctx.pick_id("EFFECT", p.n, s)
+  p.sel = clamp(math.floor(pget(p.id, 1) + 0.5), 1, #EFFECT_NAMES)
 end
 -- the picker's choice has a source (GRAIN)
 function ctx.pick_has_src()
   local p = ctx.pick
-  return p and ctx.PICK[p.kind].vals[p.sel] == 2
+  return p and p.kind == "VOICE" and ctx.PICK[p.kind].vals[p.sel] == 2
 end
+-- what the say reads after slot 2's type is picked, built once
+ctx.EFFECT_SAY = {}
+for i, w in ipairs(EFFECT_NAMES) do
+  ctx.EFFECT_SAY[i] = i == 1 and "SLOT 2 OFF" or ("SLOT 2 " .. w .. " - K1 SHAPES")
+end
+ctx.throw_mem = throw_mem   -- (FILTER draws OPEN's carved curve as a ghost)
 function ctx.pick_close(commit)
   local p = ctx.pick
   ctx.pick = nil
   if not (commit and p) then return end
   local v = ctx.PICK[p.kind].vals[p.sel]
+  if p.kind ~= "VOICE" then
+    if math.floor(pget(p.id, 1) + 0.5) ~= v then params:set(p.id, v) end
+    -- the knobs stay on slot 1: say where slot 2's are (the review, finding 8)
+    if p.kind == "EFFECT" and p.slot == 2 then
+      ctx.say(ctx.EFFECT_SAY[v], false)
+    end
+    return
+  end
   if v == 2 and p.src == 2 then v = 7 end
   if math.floor(pget(p.id, 1) + 0.5) == v then return end
   -- OFF remembers the voice, so K2 (ON) brings it back
@@ -882,8 +914,7 @@ for n = 1, NTRACKS do
           params:set(pre .. "cutoff", filter_open_cutoff(pget(pre .. "filt_type", 1)))
           params:set(pre .. "resonance", 0)
         end, "OPEN" .. n),
-        k3 = { label = "TYPE", tap = function() cycle_type(pre .. "filt_type") end,
-          hold = switch_track, hold_label = nxt },
+        k3 = ctx.type_k3("FILTER", n, function() cycle_type(pre .. "filt_type") end),
       },
       EFFECT = effect_keys(n),
     }
@@ -1003,8 +1034,7 @@ local KEYS = {
       params:set("cutoff", filter_open_cutoff(pget("filt_type", 1)))
       params:set("resonance", 0)
     end),
-    k3 = { label = "TYPE", tap = function() cycle_type("filt_type") end,
-      hold = switch_track, hold_label = "TRK 2" },
+    k3 = ctx.type_k3("FILTER", 1, function() cycle_type("filt_type") end),
   },
   EFFECT = effect_keys(1),
   DELAY = {
@@ -1229,8 +1259,9 @@ local function enc_param(n)
   -- THE MIX POP (K1 held, E1 turned): E3 the focused track's level, E2 its
   -- pan, or its send on DELAY and REVERB
   if ctx.pick and ctx.pick.page == ctx.page then
-    if n == 3 then return "@pick" end
+    if n == 3 then return ctx.PICK[ctx.pick.kind].enc end
     if n == 2 and ctx.pick_has_src() then return "@pick_src" end
+    if n == 2 and ctx.pick.kind == "EFFECT" then return "@pick_slot" end
     return nil
   end
   if ctx.mix_pop then
@@ -4306,6 +4337,8 @@ function enc(n, d)
         ctx.pick.sel = clamp(ctx.pick.sel + d, 1, #P.words)
       elseif n == 2 and ctx.pick_has_src() then
         ctx.pick.src = clamp(ctx.pick.src + d, 1, 2)
+      elseif n == 2 and ctx.pick.kind == "EFFECT" then
+        ctx.pick_slot(d)
       end
       redraw()
       return

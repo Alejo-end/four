@@ -336,6 +336,7 @@ local SHORT = {
   route_sel = "SEND", ["@route_amt"] = "AMT",
   track_sel = "TRACK", ["@route_to"] = "TO", ["@trk_level"] = "LEVEL",
   ["@trk_pan"] = "PAN", ["@pop_send"] = "SEND", ["@pick"] = "VOICE", ["@pick_src"] = "SRC",
+  ["@pick_type"] = "TYPE", ["@pick_slot"] = "SLOT",
 }
 -- tracks 3 and 4 (four): track 2's words with the number changed, and the
 -- sends as "2>3" (from track 2 into track 3). Built once, at load.
@@ -765,7 +766,7 @@ local FILT_GRID_X, FILT_GRID_LBL = {}, { "100", "1K", "10K" }
 for i, f in ipairs({ 100, 1000, 10000 }) do
   FILT_GRID_X[i] = floor(log(f / 20) / log(1000) * 127 + 0.5)
 end
-local FILT_TOP, FILT_BOT = 14, 46
+local FILT_TOP, FILT_BOT = 22, 45   -- the stage (the title row is above it)
 local FILT_DB_TOP, FILT_DB_RANGE = 18, 48
 local FILT_DB0_Y = floor(FILT_TOP
   + FILT_DB_TOP * (FILT_BOT - FILT_TOP) / FILT_DB_RANGE + 0.5)
@@ -1314,10 +1315,27 @@ M.PICK_DESC = {
   { "SPECTRAL", "STRETCH" }, { "CLEAN LOOP", "EXACT PITCH" }, { "CLOUDS", "SOFT GRAINS" },
   { "GRAINS OF", "THE INPUT" },
 }
+-- FILTER's and EFFECT's words (the ninety-eighth change), by the type's value
+M.PICK_FILT = { { "LOW PASS", "CUTS THE HIGH" }, { "HIGH PASS", "CUTS THE LOW" },
+  { "BAND PASS", "KEEPS A BAND" } }
+M.PICK_FX = { { "THE SOUND", "AS IT IS" }, { "DOUBLED", "AND WIDE" }, { "A SWEEPING", "COMB" },
+  { "TAPE THAT", "WOBBLES" }, { "A STRING", "THAT RINGS" }, { "BELL TONES", "OF A RING" },
+  { "A DELAY OF", "ITS OWN" } }
 function M.draw_pick()
   local p = C.pick
   local P = C.PICK[p.kind]
   local v = P.vals[p.sel]
+  if p.kind == "FILTER" then
+    local d = M.PICK_FILT[v]
+    U.picker(P.words, p.sel, d[1], d[2], label_for("cutoff", true), label_for("resonance", true))
+    return
+  elseif p.kind == "EFFECT" then
+    local d = M.PICK_FX[v]
+    U.picker(P.words, p.sel, d[1], d[2], v > 1 and label_for("effect_amt", true) or nil,
+      v > 1 and (v == 7 and "TIME" or label_for("effect_rate", true)) or nil,
+      "SLOT", P.slots, p.slot)
+    return
+  end
   if v == 2 and p.src == 2 then v = 7 end      -- GRAIN on LIVE
   local d = M.PICK_DESC[v]
   local face = v ~= 1 and C.VOICE_FACE and C.VOICE_FACE[v]
@@ -1609,25 +1627,17 @@ end
 
 -- ============================================================================
 -- 5 · FILTER — tone (approx DFM1 response, with labeled measurement rails;
---     drive = grit on the line, not a number)
+--     drive = grit on the line, not a number). The ninety-eighth change: the
+--     title row with the type as a chip, DRIVE and CRUSH as quiet words, OPEN
+--     at HAND while the throw holds, and THE CHAIN. OPEN keeps the carved
+--     curve as a ghost. The spectrum under the curve moves only while the
+--     track sounds. (Fields of M.FI and M.FX: this file is at Lua's limit of
+--     200 locals.)
 -- ============================================================================
-local function body_FILTER(frame)
-  local cut = tp("cutoff", 20000)
-  local ft = tp("filt_type", 1)
-  local res = tp("resonance", 0)
-  local drv = tp("drive", 0)
-  local crush = tp("crush", 0)
-  screen.level(2)
-  for i = 1, 3 do
-    for y = FILT_TOP, FILT_BOT, 2 do
-      screen.rect(FILT_GRID_X[i], y, 1, 1)
-    end
-  end
-  for x = 0, 127, 4 do screen.rect(x, FILT_DB0_Y, 1, 1) end
-  screen.fill()
-  for i = 1, 3 do
-    ptext(FILT_GRID_LBL[i], FILT_GRID_X[i] - 5, FILT_BOT + 2, 1, 3)
-  end
+M.FI = { G = {}, OPEN = { "OPEN", "OPEN2", "OPEN3", "OPEN4" } }
+for x = 1, 128 do M.FI.G[x] = 0 end
+-- the response of (ft, cut, res) into Y[1..128], in screen rows
+function M.FI.curve(ft, cut, res, Y)
   local rq = max(1 - res * 0.92, 0.05)
   local rq2 = rq * rq
   local px_per_db = (FILT_BOT - FILT_TOP) / FILT_DB_RANGE
@@ -1646,29 +1656,64 @@ local function body_FILTER(frame)
     end
     local y = FILT_TOP + (FILT_DB_TOP - 4.342944819 * log(h2)) * px_per_db
     if y < FILT_TOP then y = FILT_TOP elseif y > FILT_BOT then y = FILT_BOT end
-    FILT_Y[x + 1] = y
+    Y[x + 1] = y
   end
-  -- passband filled dim (hiding the rails it covers), curve bright on top
+end
+local function body_FILTER(frame)
+  local cut = tp("cutoff", 20000)
+  local ft = tp("filt_type", 1)
+  local res = tp("resonance", 0)
+  local drv = tp("drive", 0)
+  local crush = tp("crush", 0)
+  local n = cur_track()
+  local live = track_sounds(n)
+  local mem = C.throw_mem and C.throw_mem[M.FI.OPEN[n]]
+  -- the title row: the type, the colour, the throw, the chain
+  U.title()
+  U.t_chip(params:string(C.tid("filt_type")), live)
+  if drv > 0.005 then U.t_word("DRIVE") end
+  if crush > 0.005 then U.t_word("CRUSH") end
+  if mem then U.t_word("OPEN", U.HAND) end
+  U.chain("F")
+  -- the rails and their names on the floor
+  screen.level(U.HAIR)
+  for i = 1, 3 do
+    for y = FILT_TOP, FILT_BOT, 2 do screen.rect(FILT_GRID_X[i], y, 1, 1) end
+  end
+  screen.fill()
+  for i = 1, 3 do
+    ptext(FILT_GRID_LBL[i], FILT_GRID_X[i] - 5, FILT_BOT + 3, 1, U.LAB)
+  end
+  M.FI.curve(ft, cut, res, FILT_Y)
+  -- passband filled dim, the spectrum under it (still while silent)
   screen.level(2)
   for x = 0, 127 do
     local y = FILT_Y[x + 1]
     if y < FILT_BOT then
-      screen.move(x, y)
-      screen.line(x, FILT_BOT)
+      screen.move(x + 0.5, y)
+      screen.line(x + 0.5, FILT_BOT)
     end
   end
   screen.stroke()
-  local ssd = floor(frame / 4)
-  screen.level(4)
+  local ssd = live and floor(frame / 4) or 0
+  screen.level(live and 4 or 3)
   for x = 0, 127, 5 do
     local under = FILT_BOT - FILT_Y[x + 1]
     if under > 1 then
-      local th = hash(x, 3, ssd) * under
-      screen.rect(x, FILT_BOT - th, 1, th)
+      local th = floor(hash(x, 3, ssd) * under)
+      if th > 0 then screen.rect(x, FILT_BOT - th, 1, th) end
     end
   end
   screen.fill()
-  screen.level(10)
+  -- OPEN: the carved curve stays as a ghost at LAB until the second tap
+  if mem then
+    local G = M.FI.G
+    M.FI.curve(ft, mem[C.tid("cutoff")] or cut, mem[C.tid("resonance")] or res, G)
+    screen.level(U.LAB)
+    for x = 0, 127, 2 do screen.rect(x, floor(G[x + 1]), 1, 1) end
+    screen.fill()
+  end
+  screen.level(live and U.VAL or U.LAB)
   if crush > 0.005 then
     -- CRUSH draws the curve as stairs: held in steps as wide as the rate
     -- falls, and in rows as coarse as the bits fall
@@ -1690,120 +1735,151 @@ local function body_FILTER(frame)
     screen.level(7)
     for x = 0, 127, 2 do
       if hash(x, 9, ssd) < drv * 0.35 then
-        screen.rect(x, FILT_Y[x + 1] - 2 - hash(x, 11, ssd) * 2, 1, 1)
+        screen.rect(x, FILT_Y[x + 1] - 2 - floor(hash(x, 11, ssd) * 2), 1, 1)
       end
     end
     screen.fill()
   end
   -- the cutoff as a grabbable node: E2 moves exactly this dot
   local nx = floor(clamp(log(cut / 20) / log(1000), 0, 1) * 127 + 0.5)
-  screen.level(15)
-  screen.rect(nx - 1, FILT_Y[nx + 1] - 1, 3, 3)
-  screen.fill()
-  chip(params:string(C.tid and C.tid("filt_type") or "filt_type"), 2, 12)
+  U.R(nx - 1, floor(FILT_Y[nx + 1]) - 1, 3, 3, U.HAND)
 end
 
 -- ============================================================================
--- 5b · EFFECT — the focused track's effect slot. One trace, drawn the way the
---      effect moves the sound, so the type reads without its name:
+-- 5b · EFFECT — the focused track's two effect slots, one wire through both
+--      (the ninety-eighth change): slot 1 bends it at x 2 to 59 and slot 2
+--      at x 68 to 125, each type the way it moves the sound:
 --        CHORUS  the wave and two copies that drift apart and back
 --        FLANGE  the wave and a train of close echoes that sweeps
 --        WOBBLE  one wave whose time bends
 --        RESON   a string that rings, more waves for a higher note
 --        RING    the wave cut into beats
---      OFF, or a silent track, lies flat and dim.
+--        ECHO    a burst and its repeats
+--      A slot that is off lets the wire through flat. A silent track draws
+--      the whole wire at LAB. The floor: each slot's amount and rate.
 -- ============================================================================
-local FX_YM = 31
-local FX_Y = {}
-for i = 1, 128 do FX_Y[i] = FX_YM end
-local function fx_stroke(level)
+M.FX = { YM = 33, Y = {}, X0 = { 2, 68 }, X1 = { 59, 125 } }
+for i = 1, 128 do M.FX.Y[i] = 33 end
+function M.FX.stroke(x0, x1, level)
+  local Y = M.FX.Y
   screen.level(level)
-  for x = 1, 127 do
-    screen.move(x - 1, FX_Y[x])
-    screen.line(x, FX_Y[x + 1])
+  for x = x0 + 1, x1 do
+    screen.move(x - 1, Y[x])
+    screen.line(x, Y[x + 1])
   end
   screen.stroke()
 end
--- the plain wave, `sh` columns late, at height `h`
-local function fx_wave(sh, h)
-  for x = 0, 127 do FX_Y[x + 1] = FX_YM + h * sin((x - sh) * 0.16) end
+-- the plain wave over x0..x1, `sh` columns late, at height `h`
+function M.FX.wave(x0, x1, sh, h)
+  local Y, ym = M.FX.Y, M.FX.YM
+  for x = x0, x1 do Y[x + 1] = ym + h * sin((x - x0 - sh) * 0.22) end
 end
-local function body_EFFECT(frame)
-  local fx = floor(tp("effect", 1) + 0.5)
-  -- the second slot, named top right while it is on (K1+E2 and K1+E3 turn
-  -- its knobs; its type is in PARAMS for now)
-  if floor(tp("effect2", 1) + 0.5) > 1 then
-    ptext_r("+ " .. params:string(C.tid and C.tid("effect2") or "effect2"), 126, 12, 1,
-      track_sounds(cur_track()) and 10 or 4)
-  end
-  local a = tp("effect_amt", 0.5)
-  local r = tp("effect_rate", 0.5)
-  local live = track_sounds(cur_track())
+-- one slot's picture: its type `fx` at amount a and rate r, over x0..x1
+function M.FX.slot(fx, x0, x1, a, r, t, hi, lo)
+  local F, Y, ym = M.FX, M.FX.Y, M.FX.YM
+  local w = x1 - x0
   if fx <= 1 then
-    -- OFF: the sound passes untouched. A dim word and one flat dim line
-    ptext("OFF", 5, 14, 1, 4)
-    screen.level(2)
-    screen.rect(4, FX_YM, 120, 1)
-    screen.fill()
-    return
-  end
-  chip(params:string(C.tid and C.tid("effect") or "effect"), 2, 12)
-  local hi = live and 12 or 4
-  local lo = live and 5 or 2
-  local t = frame / FPS
-  if fx == 2 then
-    local d = (2 + a * 7) * sin(t * 6.2832 * 0.1 * 60 ^ r * 0.25)
-    fx_wave(0, 9) fx_stroke(lo)
-    fx_wave(d, 9) fx_stroke(hi)
-    fx_wave(-d, 9) fx_stroke(hi)
+    U.hl(x0, x1, ym, lo)
+  elseif fx == 2 then
+    local d = (2 + a * 5) * sin(t * 6.2832 * 0.1 * 60 ^ r * 0.25)
+    F.wave(x0, x1, 0, 8) F.stroke(x0, x1, lo)
+    F.wave(x0, x1, d, 8) F.stroke(x0, x1, hi)
+    F.wave(x0, x1, -d, 8) F.stroke(x0, x1, hi)
   elseif fx == 3 then
-    local d = 2.5 + 2 * sin(t * 6.2832 * 0.05 * 100 ^ r * 0.25)
-    fx_wave(0, 9) fx_stroke(hi)
-    local h = 9
+    local d = 2 + 1.5 * sin(t * 6.2832 * 0.05 * 100 ^ r * 0.25)
+    F.wave(x0, x1, 0, 8) F.stroke(x0, x1, hi)
+    local h = 8
     for k = 1, 1 + floor(a * 3 + 0.5) do
       h = h * (0.45 + a * 0.3)
-      fx_wave(d * k, h) fx_stroke(lo)
+      F.wave(x0, x1, d * k, h) F.stroke(x0, x1, lo)
     end
   elseif fx == 4 then
-    local w = t * (1 + r * 4)
-    for x = 0, 127 do
-      FX_Y[x + 1] = FX_YM + 9 * sin((x + a * 20 * sin(w + x * 0.05)) * 0.16)
+    local ws = t * (1 + r * 4)
+    for x = x0, x1 do
+      Y[x + 1] = ym + 8 * sin((x - x0 + a * 12 * sin(ws + x * 0.08)) * 0.22)
     end
-    fx_stroke(hi)
+    F.stroke(x0, x1, hi)
   elseif fx == 5 then
-    local n = 1 + floor(r * 7 + 0.5)
+    local n = 1 + floor(r * 5 + 0.5)
     local ring = (0.35 + a * 0.65) * (0.6 + 0.4 * cos(t * 9))
-    for x = 0, 127 do
-      FX_Y[x + 1] = FX_YM + 12 * ring * sin(x * 3.14159 * n / 127)
+    for x = x0, x1 do
+      Y[x + 1] = ym + 10 * ring * sin((x - x0) * PI * n / w)
     end
-    fx_stroke(hi)
-    screen.level(lo)
-    screen.rect(0, FX_YM - 3, 1, 7)
-    screen.rect(127, FX_YM - 3, 1, 7)
-    screen.fill()
+    F.stroke(x0, x1, hi)
   elseif fx == 7 then
     -- ECHO: one burst and its repeats, as far apart as the time is long and
     -- fading as the feedback says
-    local gap = 10 + r * 44
+    local gap = 6 + r * 20
     local g = 1
-    for n = 0, 5 do
-      local x0 = 6 + floor(n * gap)
-      if x0 > 120 or g < 0.06 then break end
-      screen.level(n == 0 and hi or max(1, floor(lo + (hi - lo) * g)))
-      for x = x0, min(127, x0 + 6) do
-        local h = 10 * g * sin((x - x0) * 0.52)
-        screen.rect(x, FX_YM - h, 1, max(1, 2 * h))
+    for k = 0, 5 do
+      local bx = x0 + 2 + floor(k * gap)
+      if bx > x1 - 5 or g < 0.06 then break end
+      screen.level(k == 0 and hi or max(1, floor(lo + (hi - lo) * g)))
+      for x = bx, min(x1, bx + 5) do
+        local h = floor(9 * g * sin((x - bx) * 0.6) + 0.5)
+        if h > 0 then screen.rect(x, ym - h, 1, 2 * h) end
       end
       screen.fill()
       g = g * (0.15 + a * 0.7)
     end
+    U.hl(x0, x1, ym, lo)
   else
-    local k = 0.25 + r * 1.6
-    for x = 0, 127 do
-      FX_Y[x + 1] = FX_YM + 11 * sin(x * 0.16) * ((1 - a) + a * sin(x * k + t * 3))
+    local k = 0.35 + r * 1.6
+    for x = x0, x1 do
+      Y[x + 1] = ym + 9 * sin((x - x0) * 0.22) * ((1 - a) + a * sin((x - x0) * k + t * 3))
     end
-    fx_stroke(hi)
+    F.stroke(x0, x1, hi)
   end
+end
+M.FX.SEP = ">"
+local function body_EFFECT(frame)
+  local F = M.FX
+  local fx1 = floor(tp("effect", 1) + 0.5)
+  local fx2 = floor(tp("effect2", 1) + 0.5)
+  local live = track_sounds(cur_track())
+  local hand = C.alt and 2 or 1
+  -- the title row: the series in words. The slot in the hand is the chip,
+  -- the other one a tag, and an off slot a dim tag
+  U.title()
+  for s = 1, 2 do
+    local fx = s == 1 and fx1 or fx2
+    local name = params:string(C.tid(s == 1 and "effect" or "effect2"))
+    if fx <= 1 then U.t_tag(name, U.LAB)
+    elseif s == hand then U.t_chip(name, live)
+    else U.t_tag(name, U.VAL) end
+    if s == 1 then
+      ptext(F.SEP, U.tx, 13, 1, U.LAB)
+      U.tx = U.tx + 7
+    end
+  end
+  U.chain(hand == 1 and "1" or "2")
+  local t = frame / FPS
+  local wire = live and U.VAL or U.LAB
+  for s = 1, 2 do
+    local fx = s == 1 and fx1 or fx2
+    local a = tp(s == 1 and "effect_amt" or "effect2_amt", 0.5)
+    local r = tp(s == 1 and "effect_rate" or "effect2_rate", 0.5)
+    local hi = live and (s == hand and U.HAND - 3 or U.VAL) or U.LAB
+    local lo = live and U.LAB or U.RAIL
+    if fx <= 1 then
+      U.hl(F.X0[s], F.X1[s], F.YM, wire == U.VAL and U.LAB or U.RAIL)
+    else
+      F.slot(fx, F.X0[s], F.X1[s], a, live and r or r, live and t or 0, hi, lo)
+    end
+    -- the floor: the slot's amount and rate as two bars
+    for k = 1, 2 do
+      local v = clamp(k == 1 and a or r, 0, 1)
+      local bx = F.X0[s] + (k - 1) * 30
+      U.R(bx, 50, 26, 3, U.HAIR)
+      if fx > 1 then
+        local bw = floor(v * 26 + 0.5)
+        U.R(bx, 50, bw, 3, s == hand and U.VAL or U.LAB)
+        if s == hand then U.R(bx + min(bw, 25), 48, 1, 7, U.HAND) end
+      end
+    end
+  end
+  -- the wire between the two slots
+  U.hl(F.X1[1] + 1, F.X0[2] - 1, F.YM, wire == U.VAL and U.LAB or U.RAIL)
 end
 
 -- ============================================================================

@@ -3400,17 +3400,23 @@ do
     "OPEN on track 2 opens track 2's filter only")
   key(2, 1); key(2, 0)
   ok(params:get("t2_cutoff") == 500, "...and a second tap puts it back")
-  -- hold again: on to track 3, then 4, then round to track 1
-  key(3, 1); _h.run_ticks(20); key(3, 0)
+  -- K3 held on FILTER is THE PICKER now (the ninety-eighth change): it picks
+  -- the focused track's type once, at the release, and leaves the focus
+  key(3, 1); _h.run_ticks(20); enc(3, 2); key(3, 0)
+  ok(params:get("t2_filt_type") == 3 and params:get("filt_type") == ft0 and params:get("track_sel") == 2,
+    "FILTER K3 held picks track 2's type (BP) at the release, and the focus stays")
+  params:set("t2_filt_type", 1)
+  -- the next track is on K1+E1, from the page: on to track 3, 4, round to 1
+  key(1, 1); enc(1, 1); enc(1, 1); key(1, 0)
   ok(params:get("track_sel") == 3 and Mp.page_title() == "FILTER" and CTX.tsel() == 3,
-    "FILTER K3 held again steps on to track 3")
+    "K1+E1 steps on to track 3 on FILTER")
   ok(CTX.enc_param(2) == "t3_cutoff", "...and the knobs are track 3's")
-  key(3, 1); _h.run_ticks(20); key(3, 0)
+  key(1, 1); enc(1, 1); enc(1, 1); key(1, 0)
   ok(params:get("track_sel") == 4 and CTX.enc_param(3) == "t4_resonance",
     "...then track 4")
-  key(3, 1); _h.run_ticks(20); key(3, 0)
+  key(1, 1); enc(1, 1); enc(1, -3); key(1, 0)
   ok(params:get("track_sel") == 1 and Mp.page_title() == "FILTER" and CTX.tsel() == 1,
-    "...and round to track 1")
+    "...and back to track 1")
   ok(CTX.enc_param(2) == "cutoff", "...with track 1's knobs again")
   -- the track cells in the header: bright while a track sounds, dim when
   -- OFF, a box on the track the page edits, an underline on shared pages
@@ -4023,6 +4029,35 @@ do
   params:set("t3_mode", 1)
   params:set("pv_freeze", 0)
   engine.mode = real
+  _h.run_ticks(2)
+  -- FILTER and EFFECT (the ninety-eighth change): the same picker
+  T.goto_page("FILTER")
+  params:set("filt_type", 1)
+  key(3, 1); _h.run_ticks(1); key(3, 0)
+  ok(params:get("filt_type") == 2, "a K3 tap on FILTER still steps the type")
+  params:set("filt_type", 1)
+  local c0 = params:get("cutoff")
+  key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1); enc(3, 2); enc(2, 4)
+  ok(params:get("filt_type") == 1 and params:get("cutoff") == c0 and CTX.enc_param(3) == "@pick_type",
+    "on FILTER the wheel turns to BP and moves nothing")
+  key(3, 0)
+  ok(params:get("filt_type") == 3, "...the release lands BP")
+  params:set("filt_type", 1)
+  T.goto_page("EFFECT")
+  params:set("effect", 2); params:set("effect2", 1)
+  key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1)
+  ok(CTX.enc_param(2) == "@pick_slot" and CTX.pick.slot == 1 and CTX.pick.sel == 2,
+    "on EFFECT the picker opens on slot 1's type, and E2 is the slot")
+  enc(2, 1)
+  ok(CTX.pick.slot == 2 and CTX.pick.sel == 1, "E2 reaches slot 2: the wheel goes to its type (OFF)")
+  enc(3, 4)
+  ok(params:get("effect2") == 1 and params:get("effect") == 2, "...E3 turns it, and nothing moves")
+  key(3, 0)
+  ok(params:get("effect2") == 5 and params:get("effect") == 2, "the release sets slot 2's type: RESON, the second slot has a key")
+  ok(CTX.say_text == "SLOT 2 RESON - K1 SHAPES", "...and the say tells where its knobs are (" .. tostring(CTX.say_text) .. ")")
+  key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1); enc(3, -1); key(3, 0)
+  ok(params:get("effect") == 1, "picking OFF turns slot 1 off")
+  params:set("effect", 1); params:set("effect2", 1)
   _h.run_ticks(2)
 end
 

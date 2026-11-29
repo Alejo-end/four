@@ -789,4 +789,16 @@ if not VARIANT then
   key(1, 1); key(1, 0); key(3, 0)       -- K1 closes it with no change
   params:set("mode", m0)
   run_ticks(2)
+  -- THE PICKER on FILTER and on EFFECT (E2 to slot 2)
+  goto_page("FILTER")
+  key(3, 1); run_ticks(6); enc(3, 1)
+  redraw()
+  export(string.format("%s_00_PICK_FILTER", PREFIX))
+  key(1, 1); key(1, 0); key(3, 0)
+  goto_page("EFFECT")
+  key(3, 1); run_ticks(6); enc(2, 1); enc(3, 2)
+  redraw()
+  export(string.format("%s_00_PICK_EFFECT", PREFIX))
+  key(1, 1); key(1, 0); key(3, 0)
+  run_ticks(2)
 end
