@@ -6347,3 +6347,24 @@ doc/s4-build-plan.md (the plan's 97th change). `count: 211`, no new command.
   loops naming `liveSet`. The render suite has a shot `VOICE_LIVE_FB` (grain variant).
 - Not on the norns. Not heard. The ritual's step 1 greps the file on the norns for
   `fb_bus`: the count cannot tell this engine from the 108th's.
+
+## The 110th change: TAPE runs past a head that stands still (2026-11-29)
+
+The user saw TAPE on the norns and called it ugly. The stage is new, in lib/mpages.lua
+(`body_TAPE`, `M.TP.reel`, `M.TP.band`, `M.TP.strip`):
+- The head stands at the middle of the screen (x 64) and the sound on the tape runs past
+  it, wrapped round the loop. The loop's splice is a dotted line where the wrap falls.
+  The sound is drawn as bars on every second column, and the ends of the band fade.
+- Each reel has a hairline flange, a pack of tape that grows and shrinks over the loop,
+  three windows cut through the pack that turn at the rate, and a hub.
+- The tape's two edges leave each pack at its top and its bottom, so the band is
+  physically wound on the reels.
+- The title row, the say, the map and the keys are as in the 100th change.
+- Lua only. On the norns 2026-11-29 with the 89th to the 109th change (`count: 211`).
+
+The same day the 89th to the 109th change went to the norns with the ritual: probes 11 to
+14 rendered with the norns's scsynth agree with the Mac, the plugin was built there and
+installed itself at the RESTART, the log read `count: 211` and `four: FourStretch on`.
+The budget (doc/measurements/2026-11-29/): the dense set 56.4% of the thread, the
+supported set 49.4%, no xruns. Four GRAIN tracks at density 200 take 44.2%, and 45.3%
+with every grain random at 1.

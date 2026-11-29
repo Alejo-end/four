@@ -8283,7 +8283,7 @@ end
 --     (always), REV DUB FRZ, the loop's length. (Fields of M.TP: this file
 --     is at Lua's limit of 200 locals.)
 -- ============================================================================
-M.TP = { ang = 0, X0 = 25, X1 = 102, RX = { 11, 116 }, BLEND = {},
+M.TP = { ang = 0, X0 = 29, X1 = 99, HX = 64, CY = 33, RX = { 15, 113 }, BLEND = {},
   NO_SOUND = "NO SOUND - K1+E3 SOURCE" }
 for i = 0, 100 do M.TP.BLEND[i] = "WET " .. i .. "%" end
 -- the source of a pass in words: WET (the default: what four plays), DRY
@@ -8294,21 +8294,83 @@ function M.TP.src()
   if src < 0.02 then return "DRY", true end
   return M.TP.BLEND[floor(src * 100 + 0.5)], true
 end
--- a reel: the pack of tape (a disc of radius `pack`), the flange, three spokes
+-- a reel: the flange (a hairline ring), the pack of tape on it (a disc of
+-- radius `pack`), three windows cut through the pack that turn with the
+-- reel, and the hub
 function M.TP.reel(cx, pack, ang, l)
-  screen.level(U.RAIL)
-  screen.circle(cx, 33, pack)
-  screen.fill()
-  screen.level(l)
-  screen.circle(cx, 33, 9)
+  local cy = M.TP.CY
+  screen.level(U.HAIR)
+  screen.circle(cx, cy, 11)
   screen.stroke()
+  screen.level(U.RAIL)
+  screen.circle(cx, cy, pack)
+  screen.fill()
+  screen.level(0)
   for k = 0, 2 do
     local a = ang + k * 2.094
-    screen.move(cx + cos(a) * 2.5, 33 + sin(a) * 2.5)
-    screen.line(cx + cos(a) * (pack - 0.5), 33 + sin(a) * (pack - 0.5))
+    screen.move(cx + cos(a) * 3.5, cy + sin(a) * 3.5)
+    screen.line(cx + cos(a) * (pack + 0.5), cy + sin(a) * (pack + 0.5))
   end
   screen.stroke()
-  U.R(cx - 1, 32, 3, 3, l)
+  screen.level(l)
+  screen.circle(cx, cy, 2.5)
+  screen.fill()
+  U.R(cx, cy, 1, 1, 0)
+end
+-- the tape: two edges that leave each pack at its top and its bottom and
+-- run straight between the reels, past the head
+function M.TP.band(pl, pr, l)
+  local P = M.TP
+  local cy = P.CY
+  screen.level(l)
+  screen.move(P.RX[1], cy - pl - 0.5); screen.line(P.X0, 22.5)
+  screen.line(P.X1, 22.5); screen.line(P.RX[2], cy - pr - 0.5)
+  screen.move(P.RX[1], cy + pl + 0.5); screen.line(P.X0, 43.5)
+  screen.line(P.X1, 43.5); screen.line(P.RX[2], cy + pr + 0.5)
+  screen.stroke()
+end
+-- the sound on the tape, running past a head that stands still: column x
+-- reads the place `ph + (x - HX) / w * span`, wrapped into the loop [wlo,
+-- whi). The loop's splice is a dotted line where the wrap falls. The ends
+-- of the band fade, so the tape comes out of and goes into the reels.
+function M.TP.strip(ph, span, wlo, whi, l)
+  local P = M.TP
+  local x0, x1, hx = P.X0 + 1, P.X1 - 1, P.HX
+  local n = #twave
+  local w = x1 - x0
+  local wspan = max(whi - wlo, 0.0001)
+  local per = span * (n - 1) / w
+  local splice
+  for pass = 1, 2 do
+    screen.level(pass == 1 and U.LAB or l)
+    for x = x0, x1 do
+      local edge = x - x0 < 6 or x1 - x < 6
+      if (pass == 1) == edge and (x - hx) % 2 == 0 then
+        local raw = ph + (x - hx) / w * span
+        local p = wlo + (raw - wlo) % wspan
+        local i0 = floor(p * (n - 1)) + 1
+        local a = twave[i0] or 0
+        if per > 1 then
+          for i = i0 + 1, min(n, floor(i0 + per)) do
+            local b = twave[i]
+            if b > a then a = b end
+          end
+        end
+        if a > 0.002 then
+          local h = floor(clamp(sqrt(min(a * 2, 1)) * 8, 1, 8) + 0.5)
+          screen.rect(x, P.CY - h, 1, 2 * h + 1)
+        end
+        if pass == 2 and x > x0 + 1 then
+          local prev = ph + (x - 2 - hx) / w * span
+          if floor((raw - wlo) / wspan) ~= floor((prev - wlo) / wspan) then splice = x end
+        end
+      end
+    end
+    screen.fill()
+  end
+  if splice then
+    for y = 24, 42, 3 do U.R(splice, y, 1, 1, U.VAL) end
+  end
 end
 local function body_TAPE(frame)
   local P = M.TP
@@ -8337,41 +8399,41 @@ local function body_TAPE(frame)
   -- reels. The pack winds from left to right once a loop.
   local r = pget("tape_rate", 1) * (pget("tape_reverse", 0) == 1 and -1 or 1)
     * (1 - pget("stop_all", 0))
-  P.ang = P.ang + r * 0.35
+  P.ang = P.ang + r * 0.3
   local ph = clamp((C.tape_phase - lo) / lspan, 0, 1)
-  if empty then ph = 0 end
-  local rl = (heard or recording) and U.VAL or U.LAB
-  P.reel(P.RX[1], 4 + floor((1 - ph) * 4 + 0.5), P.ang, rl)
-  P.reel(P.RX[2], 4 + floor(ph * 4 + 0.5), P.ang, rl)
-  U.hl(21, 106, 23, U.RAIL)
-  U.hl(21, 106, 43, U.RAIL)
-  local x0, x1 = P.X0, P.X1
+  if empty then ph = 0.5 end
+  local live = heard or recording
+  local rl = live and U.VAL or U.LAB
+  local pl, pr = 5 + floor((1 - ph) * 5 + 0.5), 5 + floor(ph * 5 + 0.5)
+  P.reel(P.RX[1], pl, P.ang, rl)
+  P.reel(P.RX[2], pr, P.ang, rl)
+  P.band(pl, pr, live and U.LAB or U.RAIL)
+  local hx = P.HX
   if empty then
-    U.hl(x0, x1, 33, U.HAIR)
+    U.hl(P.X0 + 2, P.X1 - 2, P.CY, U.HAIR)
     U.invite("EMPTY - K2 REC")
     U.map(nil, nil, nil, nil)
     return
   end
-  -- the loop, as what is ON it: the strip is the loop (or the pass that is
-  -- still open), with the head
+  -- the loop, as what is ON it, running past the head. With no loop set the
+  -- strip shows the material (deck_view), and the tape wraps round the deck.
   local td = C.tape_deck
-  local vlo, vspan = deck_view(a2, b2, td and td.mat_lo, td and td.mat_hi, len)
-  screen.level(heard and U.VAL or U.LAB)
-  wave_lane(twave, x0, x1, 33, 8, 1, 8, vlo, vspan)
-  local hx = view_x(clamp(C.tape_phase, 0, 1), x0, x1, vlo, vspan)
-  if hx then
-    if recording then
-      -- the fresh sound behind the flag, bright (when the pass hears one)
-      for d = 1, C.tape_heard and 9 or 0 do
-        local x = hx - d * (r < 0 and -1 or 1)
-        if x >= x0 and x <= x1 then U.R(x, 30, 1, 7, U.HAND - floor(d / 2) * 2) end
-      end
-      U.flag(hx, true)
-    else
-      U.needle(hx, heard and U.HAND or U.VAL)
+  local _, vspan = deck_view(a2, b2, td and td.mat_lo, td and td.mat_hi, len)
+  local wlo, whi = lo, hi
+  if hi - lo >= 0.999 then wlo, whi = 0, 1 end
+  local tph = clamp(C.tape_phase, 0, 1)
+  P.strip(tph, vspan, wlo, whi, heard and U.VAL or U.LAB)
+  if recording then
+    -- the fresh sound behind the flag, bright (when the pass hears one)
+    for d = 1, C.tape_heard and 8 or 0 do
+      local x = hx - d * (r < 0 and -1 or 1)
+      U.R(x, 30, 1, 7, U.HAND - floor(d / 2) * 2)
     end
+    U.flag(hx, true)
+  else
+    U.needle(hx, heard and U.HAND or U.VAL)
   end
-  U.map(td and td.mat_hi or 1, lo, hi, clamp(C.tape_phase, 0, 1), not heard)
+  U.map(td and td.mat_hi or 1, lo, hi, tph, not heard)
   -- a pass that hears nothing says so while it runs (a silent source looks
   -- like a tape that does not record), as long as it is true; what the pass
   -- that just closed did, for two seconds

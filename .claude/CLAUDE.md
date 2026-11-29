@@ -8,7 +8,7 @@ block current, and add a change-log entry for every change.
 
 ---
 
-## STATUS (2026-11-29, after the 109th change)
+## STATUS (2026-11-29, after the 110th change, deployed)
 
 This block is the one record of the device, the fingerprint and what nobody has heard.
 doc/plan.md points here. Keep it current. When you change it, date it.
@@ -137,8 +137,11 @@ offline DSP check with one verdict (see the workflow). Invariant 3 below is out 
 stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 
 **On the device.** A norns shield on a Pi 4: `norns.local`, user `we`.
-- Since 2026-11-28 it runs the eighty-seventh change (`main`; `perf` was merged into it on 2026-11-28) at
-  `count: 199`, with the plugin built there that day. Before that, from 2026-11-24, it ran the seventy-fourth change (branch `mix`) at `count: 199`, with
+- Since 2026-11-29 it runs the 110th change (branch `live`) at `count: 211`, with the plugin built
+  there that day (`four: FourStretch on`, `four: CLOUD is FourCloud`, no warning of an older
+  binary). The plugin before it is `~/fourstretch-backup/FourStretch-2026-11-29pre.so`. On
+  that day the norns answered at 192.168.1.201 and not at `norns.local` (`NORNS_HOST`).
+  From 2026-11-28 it ran the eighty-seventh change (`main`) at `count: 199`. Before that, from 2026-11-24, it ran the seventy-fourth change (branch `mix`) at `count: 199`, with
   the plugin built there that day (`ignore/plugins/armv7l/`), which four's startup install
   put in Extensions. Its scsynth is 3.13.0-dev (the Mac's is 3.14.1). The plugins of 2026-11-13, 2026-11-16, 2026-11-24, 2026-11-25 and three of 2026-11-28 (`-28a`, `-28b`, `-28c`) are kept in
   `~/fourstretch-backup/` on the device. mi-UGens is installed there too
@@ -228,27 +231,28 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 85th: the review's fixes to the room's block path: any line length in a chunk, an input floor of 1e-20, more proof (plugin, test tools) | yes, 2026-11-28, `count: 199`, plugin built there: the budget as after the 84th | nothing to hear |
 | 86th: one pass for each diffusion step, the floor's and the chunk rule's tests (plugin, test tools) | yes, 2026-11-28, `count: 199`, plugin built there: the reverb adds 2.6 points, the dense set 56.0%, the supported set 48.5% | nothing to hear |
 | 87th: the room keeps no DC at short decays: a floor under the loss filter's pole (plugin, test tools; doc/room-dc-plan.md) | yes, 2026-11-28, `count: 199`, plugin built there: the budget unchanged (56.0%, 48.6%) | no. Changes the sound only under a decay of 0.83 s |
-| 89th: LIVE, a granulator on the line input: a seventh voice that writes the input round its window and reads grains behind the write head, `pv_freeze` locks it (engine, Lua, test tools; branch `live`, doc/s4-plan.md) | no: the norns left the network before the deploy | no |
-| 90th: LIVE's review fixes: no writer while a voice change waits, the delay after a lock, the head where a short ring wraps, a ring that other writes lock first and UNDO can step over (engine, Lua, test tools; branch `live`) | no | no |
-| 91st: THE KIT, `lib/mui.lua`: the shared objects of the new screen (doc/ui-design.md). No page calls it yet (Lua, test tools) | no | nothing to hear |
-| 92nd: THE CHROME: MASTER, THE SAY in the title row on every page, the page pop with its dots, the value pop's leave, the opening's flight (Lua, test tools) | no | nothing to hear |
-| 93rd: TRACKS and MASTER on the row law: the pan has a column, the sends keep the four rows, MASTER's four rows (Lua, test tools) | no | nothing to hear |
-| 94th: THE MIX POP: K1+E1 on any page but TRACKS shows the four rows, E3 the level, E2 the pan or the send (Lua, test tools) | no | nothing to hear |
-| 95th: TAKE: the stage is the take (1024 bins), the map, the flag, the landing, the count from a table (Lua, test tools) | no | nothing to hear |
-| 96th: VOICE on the window with each voice's picture, the cross, THE PICKER on K3 held (VOICE, TRACKS) (Lua, test tools) | no | nothing to hear |
-| 97th: THE FOLD: LIVE is GRAIN with the source LIVE (`grain_src` and twins, the picker's E2, K2 LOCK, E2 SIZE E3 POS) (Lua, test tools) | no | nothing to hear |
-| 98th: FILTER and EFFECT: the chain, OPEN's ghost, the still spectrum, the wire through two slots, the picker on both (E2 the slot) (Lua, test tools) | no | nothing to hear |
-| 99th: DELAY and REVERB: the time and decay chips, the walking light, four wide rooms, the sends row (Lua, test tools) | no | nothing to hear. The user to look at `reverb.png` (the rooms) |
-| 100th: TAPE: the reels at the ends, the pack, the map, the source as a tag in every state, the say held while silent (Lua, test tools) | no | nothing to hear |
-| 101st: PADS: the chip PAD n with its lock, the tiles with their real edges, the hit frame, the sequencer's row on the floor (Lua, test tools) | no | nothing to hear |
-| 102nd: MOTION: the title row, three rows on the row law, the track cells, one needle across the lanes, the bar at x 126 (Lua, test tools) | no | nothing to hear |
-| 103rd: SCENE: the bank, B white, the ring of the scene that plays, A and B at 2x, the middle tick, the cues in the say; the cost and garbage checks (Lua, test tools) | no | nothing to hear |
-| 104th: every throw is a param: the group `throws`, twelve momentary params that read 1 while their throw holds, DRY through `throw_dry`, none in a PSET (Lua, test tools) | no | no |
-| 105th: FOLLOW: an ENV modulator follows IN or a track's meter, with its own rise and fall (`lfo<i>_src`, `_rise`, `_fall`) (Lua, test tools) | no | no |
-| 106th: scenes that chain (`scene_rule` STAY NEXT RANDOM SAME, `scene_chance`, `scene_hold`) and Program Change 0 to 7 (`scene_pc`), `NEXT 3` on SCENE (Lua, test tools) | no | no |
-| 107th: copy a track: K1+K3 twice on TRACKS (the cell reads C), `copy_from` and `copy_track`, the `<` cell undoes it (Lua, test tools) | no | no |
-| 108th: three grain randoms for GRAIN and LIVE: reverse, a pitch scale, a level random (FourGrain's eleventh input), `count: 211` (engine, plugin, Lua, test tools) | no: the repo's armv7l binary is still the old one, to be built on the norns | no |
-| 109th: LIVE, second version: the feedback (`clouds_fb` into the ring, K1+E2 on VOICE) and the delay in beats (`live_sync`), `count: 211` (engine, Lua, test tools) | no | no |
+| 89th: LIVE, a granulator on the line input: a seventh voice that writes the input round its window and reads grains behind the write head, `pv_freeze` locks it (engine, Lua, test tools; branch `live`, doc/s4-plan.md) | yes, 2026-11-29, `count: 211`: probes 11 and 12 on the norns's scsynth as on the Mac | no |
+| 90th: LIVE's review fixes: no writer while a voice change waits, the delay after a lock, the head where a short ring wraps, a ring that other writes lock first and UNDO can step over (engine, Lua, test tools; branch `live`) | yes, 2026-11-29, `count: 211`: probes 11 and 12 on the norns's scsynth as on the Mac | no |
+| 91st: THE KIT, `lib/mui.lua`: the shared objects of the new screen (doc/ui-design.md). No page calls it yet (Lua, test tools) | yes, 2026-11-29, loaded, not walked | nothing to hear |
+| 92nd: THE CHROME: MASTER, THE SAY in the title row on every page, the page pop with its dots, the value pop's leave, the opening's flight (Lua, test tools) | yes, 2026-11-29, loaded, not walked | nothing to hear |
+| 93rd: TRACKS and MASTER on the row law: the pan has a column, the sends keep the four rows, MASTER's four rows (Lua, test tools) | yes, 2026-11-29, loaded, not walked | nothing to hear |
+| 94th: THE MIX POP: K1+E1 on any page but TRACKS shows the four rows, E3 the level, E2 the pan or the send (Lua, test tools) | yes, 2026-11-29, loaded, not walked | nothing to hear |
+| 95th: TAKE: the stage is the take (1024 bins), the map, the flag, the landing, the count from a table (Lua, test tools) | yes, 2026-11-29, loaded, not walked | nothing to hear |
+| 96th: VOICE on the window with each voice's picture, the cross, THE PICKER on K3 held (VOICE, TRACKS) (Lua, test tools) | yes, 2026-11-29, loaded, not walked | nothing to hear |
+| 97th: THE FOLD: LIVE is GRAIN with the source LIVE (`grain_src` and twins, the picker's E2, K2 LOCK, E2 SIZE E3 POS) (Lua, test tools) | yes, 2026-11-29, loaded, not walked | nothing to hear |
+| 98th: FILTER and EFFECT: the chain, OPEN's ghost, the still spectrum, the wire through two slots, the picker on both (E2 the slot) (Lua, test tools) | yes, 2026-11-29, loaded, not walked | nothing to hear |
+| 99th: DELAY and REVERB: the time and decay chips, the walking light, four wide rooms, the sends row (Lua, test tools) | yes, 2026-11-29, loaded, not walked | nothing to hear. The user to look at `reverb.png` (the rooms) |
+| 100th: TAPE: the reels at the ends, the pack, the map, the source as a tag in every state, the say held while silent (Lua, test tools) | yes, 2026-11-29, loaded, not walked | nothing to hear |
+| 101st: PADS: the chip PAD n with its lock, the tiles with their real edges, the hit frame, the sequencer's row on the floor (Lua, test tools) | yes, 2026-11-29, loaded, not walked | nothing to hear |
+| 102nd: MOTION: the title row, three rows on the row law, the track cells, one needle across the lanes, the bar at x 126 (Lua, test tools) | yes, 2026-11-29, loaded, not walked | nothing to hear |
+| 103rd: SCENE: the bank, B white, the ring of the scene that plays, A and B at 2x, the middle tick, the cues in the say; the cost and garbage checks (Lua, test tools) | yes, 2026-11-29, loaded, not walked | nothing to hear |
+| 104th: every throw is a param: the group `throws`, twelve momentary params that read 1 while their throw holds, DRY through `throw_dry`, none in a PSET (Lua, test tools) | yes, 2026-11-29, loaded, not walked | no |
+| 105th: FOLLOW: an ENV modulator follows IN or a track's meter, with its own rise and fall (`lfo<i>_src`, `_rise`, `_fall`) (Lua, test tools) | yes, 2026-11-29, loaded, not walked | no |
+| 106th: scenes that chain (`scene_rule` STAY NEXT RANDOM SAME, `scene_chance`, `scene_hold`) and Program Change 0 to 7 (`scene_pc`), `NEXT 3` on SCENE (Lua, test tools) | yes, 2026-11-29, loaded, not walked | no |
+| 107th: copy a track: K1+K3 twice on TRACKS (the cell reads C), `copy_from` and `copy_track`, the `<` cell undoes it (Lua, test tools) | yes, 2026-11-29, loaded, not walked | no |
+| 108th: three grain randoms for GRAIN and LIVE: reverse, a pitch scale, a level random (FourGrain's eleventh input), `count: 211` (engine, plugin, Lua, test tools) | yes, 2026-11-29, `count: 211`, plugin built there: probe13 on the norns's scsynth as on the Mac. Four GRAIN at density 200: 44.2% of the thread, 45.3% with every random at 1 | no |
+| 109th: LIVE, second version: the feedback (`clouds_fb` into the ring, K1+E2 on VOICE) and the delay in beats (`live_sync`), `count: 211` (engine, Lua, test tools) | yes, 2026-11-29, `count: 211`, `fb_bus` in the engine there: probe14 on the norns's scsynth as on the Mac. The cost of an open ring with feedback is not measured yet (the tracks of the run held takes, so they entered LIVE locked) | no |
+| 110th: TAPE: the sound runs past a head that stands still, reels with a pack and turning windows, the tape's edges leave the packs (Lua) | yes, 2026-11-29, loaded | nothing to hear |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody
@@ -335,18 +339,12 @@ the number 114 until 2026-11-27). `full-review` was
 merged into `main` on 2026-10-23. mangler2 then forked from mangler and became four.
 doc/changelog.md holds that history.
 
-**Next work:** deploy the 89th to the 109th change with the ritual, in one RESTART: section 9
-of doc/s4-build-plan.md. Render probes 11 to 14 with the norns's own scsynth first
-(`test/device/norns_nrt.sh`), build the plugin on the norns (`ugen/build_norns.sh`; its
-proof must pass with the GRAINS section; keep the old binary in `~/fourstretch-backup/`,
-commit the new `ignore/plugins/armv7l/FourStretch.so`), grep the engine there for
-`grain_rev` and `fb_bus`, RESTART, and read `count: 211`, `four: FourStretch on` and no
-`grain level rand needs a newer FourStretch`. Then `measure.py budget` (a LIVE track, a
-GRAIN track with the randoms at 0 and at 1, an open ring with feedback, the dense and the
-supported sets), the old rows of stage 19 and 22, and the user's ears on section 9's list.
-With the redesign (the 91st to the 103rd change): look at HAIR against RAIL and at every
-page on the OLED, and show the user REVERB's wide rooms. Then doc/plan.md and
-doc/clock-plan.md (stage 21 by ear).
+**Next work:** the 89th to the 110th change are on the norns (2026-11-29). The user tests them:
+the listening list of doc/s4-build-plan.md section 9, HAIR against RAIL and every page on the
+OLED, REVERB's wide rooms. Still to measure: an open LIVE ring with feedback (a track with no
+take, so it enters LIVE open), and the old rows of stage 19 and 22. The budget of 2026-11-29:
+the dense set 56.4% (56.0 on 2026-11-28), the supported set 49.4% (48.6), no xruns. Then
+doc/plan.md and doc/clock-plan.md (stage 21 by ear).
 
 **Engine deploy ritual (every time the .sc changes, no exceptions):**
 1. replace the file, and check it on disk with a REPL grep
