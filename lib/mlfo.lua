@@ -61,6 +61,8 @@ local TARGETS = {
   "effect2_amt", "effect2_rate",
   -- the grain randoms (appended, the 108th change)
   "grain_rev", "grain_amp",
+  -- LIVE's feedback (appended, the 109th change)
+  "clouds_fb",
 }
 -- the knobs all four tracks share: the same id whatever the track
 local SHARED = {

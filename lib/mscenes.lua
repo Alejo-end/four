@@ -122,6 +122,7 @@ local SPACE_IDS = {
 local SWITCH_IDS = {
   "filt_type", "clouds_mode", "grain_shape", "grain_scale",
   "delay_sync",   -- a scene remembers whether the delay follows the clock
+  "live_sync", "t2_live_sync",   -- ...and whether LIVE's delay does (the 109th change)
   "win_beats",    -- ...and whether the window's length does
   "freeze", "pv_freeze", "tape_freeze", "pad_input",
   "tape_reverse",   -- tape direction is a LATCHING state under the punch law

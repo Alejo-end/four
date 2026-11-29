@@ -216,6 +216,13 @@ elseif GRAINX then
   params:set("grain_rev", 0.5); params:set("grain_scale", 4); params:set("grain_amp", 0.5)
   redraw()
   export(pfx("VOICE", "_LIVE_RAND"))
+  -- LIVE's feedback and its delay on the clock (the 109th change): WRITING FB 1/4
+  params:set("grain_rev", 0); params:set("grain_scale", 1); params:set("grain_amp", 0)
+  params:set("clouds_fb", 0.5); params:set("live_sync", 5, true)
+  redraw()
+  export(pfx("VOICE", "_LIVE_FB"))
+  params:set("clouds_fb", 0); params:set("live_sync", 1, true)
+  params:set("grain_rev", 0.5); params:set("grain_scale", 4); params:set("grain_amp", 0.5)
   params:set("mode", 2)
   redraw()
   export(pfx("VOICE", "_RAND"))

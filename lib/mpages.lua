@@ -1110,7 +1110,23 @@ M.VO = { A = {}, X0 = 2, X1 = 125, prev = nil, from = nil, at = -99,
   -- (LIVE is GRAIN on LIVE since the ninety-seventh change: its tag says so)
   NAME = { "OFF", "GRAIN", "WARP", "PV", "PLAY", "CLOUD", "GRAIN" },
   -- the grain randoms' words (the 108th change): the scale, by its option
-  SCALE = { false, "OCT", "5TH", "MIN", "MAJ" } }
+  SCALE = { false, "OCT", "5TH", "MIN", "MAJ" },
+  -- LIVE's state word (the 109th change): WRITING, FB while the feedback is
+  -- up, and the division while the delay is on the clock. Built once,
+  -- WRITE[fb][sync].
+  WRITE = { [false] = {}, [true] = {} } }
+do
+  local names = { "FREE", "1/16", "1/8", "1/8.", "1/4", "1/4.", "1/2", "1 BAR" }
+  for s = 1, #names do
+    local div = s > 1 and (" " .. names[s]) or ""
+    M.VO.WRITE[false][s] = "WRITING" .. div
+    M.VO.WRITE[true][s] = "WRITING FB" .. div
+  end
+end
+function M.VO.writing()
+  local s = clamp(floor(pget(C.tid and C.tid("live_sync") or "live_sync", 1) + 0.5), 1, 8)
+  return M.VO.WRITE[pget(C.tid and C.tid("clouds_fb") or "clouds_fb", 0) > 0.001][s]
+end
 for x = 0, 127 do M.VO.A[x] = 0 end
 M.VO.GEN = {}
 for g = 0, 99 do M.VO.GEN[g] = "GEN " .. g end
@@ -1258,7 +1274,7 @@ local function body_VOICE(frame)
   -- the grain randoms that are up, as quiet words (the 108th change), each
   -- only where it clears the state word (LIVE's WRITING leaves room for two)
   if mode == 2 or mode == 7 then
-    local room = 123 - text_w(mode == 7 and (held_pv and "LOCKED" or "WRITING")
+    local room = 123 - text_w(mode == 7 and (held_pv and "LOCKED" or V.writing())
       or (held_pv and "HELD" or ""), 1)
     local sw = V.SCALE[clamp(floor(tp("grain_scale", 1) + 0.5), 1, 5)]
     if tp("grain_rev", 0) > 0.001 and U.tx + V.W_REV <= room then U.t_word("REV") end
@@ -1267,7 +1283,7 @@ local function body_VOICE(frame)
   end
   if mode == 5 and not on_t2() and pget("erode", 0) > 0 then U.t_word("ERODE") end
   if mode == 7 then
-    U.t_state(held_pv and "LOCKED" or "WRITING", held_pv and U.HAND or U.VAL)
+    U.t_state(held_pv and "LOCKED" or V.writing(), held_pv and U.HAND or U.VAL)
   elseif held_pv and (mode == 4 or mode == 2 or mode == 6) then
     U.t_state("HELD", U.HAND)
   elseif mode == 5 and not on_t2() and pget("erode", 0) > 0 then

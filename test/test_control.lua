@@ -5875,7 +5875,7 @@ do
   end
   ok(all, "a scene keeps the three on every track; a lane records reverse and level, not the scale")
   local L = CTX.lfo
-  ok(L.TARGETS[#L.TARGETS - 1] == "grain_rev" and L.TARGETS[#L.TARGETS] == "grain_amp",
+  ok(L.TARGETS[29] == "grain_rev" and L.TARGETS[30] == "grain_amp",
     "a modulator can move reverse and level (appended to its targets)")
   -- VOICE in GRAIN names the randoms that are up
   params:set("track_sel", 1); params:set("mode", 2)
@@ -5896,6 +5896,68 @@ do
   ok(#words == 0, "...and none at rest (" .. table.concat(words, " ") .. ")")
   params:set("mode", 5)
   for _, id in ipairs(ids) do engine[id] = saved[id] end
+  T.goto_page("TAKE")
+end
+
+
+-- ============================================================================
+-- LIVE, SECOND VERSION: the feedback and the delay in beats (the 109th change)
+-- ============================================================================
+do
+  local real_tempo = CTX.tempo
+  local bpm = 120
+  CTX.tempo = function() return bpm end
+  params:set("track_sel", 1)
+  params:set("pv_freeze", 0)
+  params:set("mode", 7)
+  params:set("clouds_pos", 0.5)
+  -- 1. the delay on the clock
+  params:set("live_sync", 5)                -- 1/4
+  near(params:get("clouds_pos"), 0.3536, 0.003, "at 120 BPM live_sync 1/4 sets clouds_pos to 0.3536")
+  bpm = 60; CTX.live_sync_tick()
+  near(params:get("clouds_pos"), 0.5, 0.003, "...a tempo of 60 moves it to 0.5")
+  bpm = 40; params:set("live_sync", 8); CTX.live_sync_tick()
+  near(params:get("clouds_pos"), 1, 1e-6, "1 BAR at 40 BPM clamps to 1")
+  params:set("clouds_pos", 0.2); CTX.live_sync_tick()
+  near(params:get("clouds_pos"), 1, 1e-6, "while synced the clock owns POS: a hand's turn is put back")
+  params:set("live_sync", 1); params:set("clouds_pos", 0.2); CTX.live_sync_tick()
+  near(params:get("clouds_pos"), 0.2, 1e-6, "FREE leaves a hand's value")
+  params:set("t3_mode", 5); params:set("t3_clouds_pos", 0.4); params:set("t3_live_sync", 5)
+  CTX.live_sync_tick()
+  near(params:get("t3_clouds_pos"), 0.4, 1e-6, "a track that is not LIVE is left alone")
+  params:set("t3_live_sync", 1); params:set("t3_mode", 1)
+  -- 2. K1+E2 on VOICE in LIVE is the feedback, K1+E3 the pitch
+  T.goto_page("VOICE")
+  params:set("track_sel", 2); params:set("t2_mode", 7)
+  params:set("t2_clouds_fb", 0)
+  key(1, 1)
+  ok(CTX.enc_param(2) == "t2_clouds_fb" and CTX.enc_param(3) == "t2_pitch",
+    "K1 on VOICE in LIVE: E2 the feedback, E3 the pitch")
+  enc(2, 5)
+  key(1, 0)
+  ok(params:get("t2_clouds_fb") > 0, "K1+E2 turns the focused track's clouds_fb")
+  params:set("t2_mode", 5); params:set("t2_pv_freeze", 0); params:set("track_sel", 1)
+  -- 3. DRY zeroes every track's feedback and brings it back
+  params:set("t3_clouds_fb", 0.6); params:set("clouds_fb", 0.3)
+  CTX.fx_dry()
+  ok(params:get("t3_clouds_fb") == 0 and params:get("clouds_fb") == 0 and params:get("t2_clouds_fb") == 0,
+    "DRY zeroes the feedback of every track")
+  CTX.fx_dry()
+  ok(math.abs(params:get("t3_clouds_fb") - 0.6) < 1e-9 and math.abs(params:get("clouds_fb") - 0.3) < 1e-9,
+    "...and brings it back")
+  params:set("t3_clouds_fb", 0); params:set("clouds_fb", 0); params:set("t2_clouds_fb", 0)
+  -- 4. the engine: both command loops call liveSet, for the edges and the feedback
+  local sc = io.open("lib/Engine_Four.sc"):read("a")
+  local n = 0
+  for _ in sc:gmatch("this%.liveSet%(") do n = n + 1 end
+  ok(n == 4 and not sc:find("liveWindow", 1, true),
+    "both command loops name liveSet, for the window and the feedback (" .. n .. ")")
+  ok(sc:find("\\fb_bus,", 1, true) ~= nil, "updateLive hands the writer its drone's bus")
+  -- the lists
+  local L = CTX.lfo
+  ok(L.TARGETS[31] == "clouds_fb", "a modulator can move the feedback (appended)")
+  params:set("mode", 5); params:set("pv_freeze", 0)
+  CTX.tempo = real_tempo
   T.goto_page("TAKE")
 end
 

@@ -3017,6 +3017,8 @@ local MOTION_EXCLUDE = {
   "t2_grain_shape", "t2_warp_overlaps",
   "t3_grain_shape", "t3_warp_overlaps", "t4_grain_shape", "t4_warp_overlaps",
   "grain_scale", "t2_grain_scale", "t3_grain_scale", "t4_grain_scale",
+  -- LIVE's delay in beats (the 109th change): a clock rule, set and left
+  "live_sync", "t2_live_sync", "t3_live_sync", "t4_live_sync",
   -- routing + structure (see the header: pad_input re-points the keyboard,
   -- the voices cap re-caps the allocator)
   "pad_input", "voices",
@@ -3819,6 +3821,8 @@ local TARGETS = {
   "effect2_amt", "effect2_rate",
   -- the grain randoms (appended, the 108th change)
   "grain_rev", "grain_amp",
+  -- LIVE's feedback (appended, the 109th change)
+  "clouds_fb",
 }
 -- the knobs all four tracks share: the same id whatever the track
 local SHARED = {
@@ -4721,6 +4725,7 @@ local SPACE_IDS = {
 local SWITCH_IDS = {
   "filt_type", "clouds_mode", "grain_shape", "grain_scale",
   "delay_sync",   -- a scene remembers whether the delay follows the clock
+  "live_sync", "t2_live_sync",   -- ...and whether LIVE's delay does (the 109th change)
   "win_beats",    -- ...and whether the window's length does
   "freeze", "pv_freeze", "tape_freeze", "pad_input",
   "tape_reverse",   -- tape direction is a LATCHING state under the punch law
@@ -7836,7 +7841,23 @@ M.VO = { A = {}, X0 = 2, X1 = 125, prev = nil, from = nil, at = -99,
   -- (LIVE is GRAIN on LIVE since the ninety-seventh change: its tag says so)
   NAME = { "OFF", "GRAIN", "WARP", "PV", "PLAY", "CLOUD", "GRAIN" },
   -- the grain randoms' words (the 108th change): the scale, by its option
-  SCALE = { false, "OCT", "5TH", "MIN", "MAJ" } }
+  SCALE = { false, "OCT", "5TH", "MIN", "MAJ" },
+  -- LIVE's state word (the 109th change): WRITING, FB while the feedback is
+  -- up, and the division while the delay is on the clock. Built once,
+  -- WRITE[fb][sync].
+  WRITE = { [false] = {}, [true] = {} } }
+do
+  local names = { "FREE", "1/16", "1/8", "1/8.", "1/4", "1/4.", "1/2", "1 BAR" }
+  for s = 1, #names do
+    local div = s > 1 and (" " .. names[s]) or ""
+    M.VO.WRITE[false][s] = "WRITING" .. div
+    M.VO.WRITE[true][s] = "WRITING FB" .. div
+  end
+end
+function M.VO.writing()
+  local s = clamp(floor(pget(C.tid and C.tid("live_sync") or "live_sync", 1) + 0.5), 1, 8)
+  return M.VO.WRITE[pget(C.tid and C.tid("clouds_fb") or "clouds_fb", 0) > 0.001][s]
+end
 for x = 0, 127 do M.VO.A[x] = 0 end
 M.VO.GEN = {}
 for g = 0, 99 do M.VO.GEN[g] = "GEN " .. g end
@@ -7984,7 +8005,7 @@ local function body_VOICE(frame)
   -- the grain randoms that are up, as quiet words (the 108th change), each
   -- only where it clears the state word (LIVE's WRITING leaves room for two)
   if mode == 2 or mode == 7 then
-    local room = 123 - text_w(mode == 7 and (held_pv and "LOCKED" or "WRITING")
+    local room = 123 - text_w(mode == 7 and (held_pv and "LOCKED" or V.writing())
       or (held_pv and "HELD" or ""), 1)
     local sw = V.SCALE[clamp(floor(tp("grain_scale", 1) + 0.5), 1, 5)]
     if tp("grain_rev", 0) > 0.001 and U.tx + V.W_REV <= room then U.t_word("REV") end
@@ -7993,7 +8014,7 @@ local function body_VOICE(frame)
   end
   if mode == 5 and not on_t2() and pget("erode", 0) > 0 then U.t_word("ERODE") end
   if mode == 7 then
-    U.t_state(held_pv and "LOCKED" or "WRITING", held_pv and U.HAND or U.VAL)
+    U.t_state(held_pv and "LOCKED" or V.writing(), held_pv and U.HAND or U.VAL)
   elseif held_pv and (mode == 4 or mode == 2 or mode == 6) then
     U.t_state("HELD", U.HAND)
   elseif mode == 5 and not on_t2() and pget("erode", 0) > 0 then
@@ -11325,6 +11346,9 @@ ctx.VOICE_FACE = VOICE_FACE
 -- GRAIN's K1 pair: SPRAY (how far grains land from the head) and the pitch
 -- spread. scan and pitch stay on K1 in every other mode.
 local GRAIN_ALT = { "pos_jitter", "grain_pitch_spread" }
+-- LIVE's K1 pair (the 109th change): the feedback and the pitch. The read's
+-- speed (scan, STRETCH) is in PARAMS and MIDI.
+ctx.LIVE_ALT = { "clouds_fb", "pitch" }
 
 -- MOTION with a modulator row selected (mod_focus 2 to 5): E3 its depth,
 -- K1+E2 its period, K1+E3 its target. E2 stays the row selector. Picking a
@@ -11367,6 +11391,9 @@ local function enc_param(n)
   end
   if page == "VOICE" and ctx.alt and pget(tid("mode"), 5) == 2 then
     return tid(n == 2 and GRAIN_ALT[1] or GRAIN_ALT[2])
+  end
+  if page == "VOICE" and ctx.alt and pget(tid("mode"), 5) == 7 then
+    return tid(n == 2 and ctx.LIVE_ALT[1] or ctx.LIVE_ALT[2])
   end
   -- VOICE's alt pair is mode-contextual too: in PLAY mode the face already IS
   -- scan/pitch, so the alt copy was redundant there — it now carries the
@@ -13076,6 +13103,7 @@ for n = 1, NTRACKS do
   for _, id in ipairs({ "drive", "crush", "effect", "effect2", "cutoff", "resonance" }) do
     DRY_IDS[#DRY_IDS + 1] = pre .. id
   end
+  if n > 1 then DRY_IDS[#DRY_IDS + 1] = pre .. "clouds_fb" end   -- (the 109th change)
 end
 ctx.DRY_IDS = DRY_IDS
 function ctx.dry_lit() return throw_mem.DRY ~= nil end
@@ -13105,6 +13133,8 @@ function ctx.dry_apply()
   params:set("clouds_fb", 0)
   for n = 1, NTRACKS do
     local pre = n == 1 and "" or ("t" .. n .. "_")
+    -- LIVE's feedback on every track (the 109th change): DRY leaves no loop
+    if n > 1 then params:set(pre .. "clouds_fb", 0) end
     params:set(pre .. "drive", 0)
     params:set(pre .. "crush", 0)
     params:set(pre .. "effect", 1)
@@ -13575,13 +13605,17 @@ local function init_params()
   -- shared size/density/spread/pitch already remap to Clouds; these are the
   -- Clouds-specific attributes. PARAMS (and MIDI) only: VOICE's GRAIN face
   -- carries size/density.
-  params:add_group("grp_clouds", "voice - clouds", 5)
+  params:add_group("grp_clouds", "voice - clouds", 6)
   add_eng_control("clouds_pos", "grain position", unit(0.5))
   add_eng_control("clouds_tex", "grain texture", unit(0.5))
   add_eng_control("clouds_fb", "grain feedback", unit(0.0))
   add_eng_option("clouds_mode", "clouds mode",
     { "GRANULAR", "STRETCH", "LOOP", "SPECTRAL" }, 1)
   add_eng_control("clouds_lofi", "grain lofi", unit(0.0))
+  -- LIVE's delay in beats (the 109th change): the grain position follows the
+  -- clock (Lua only, no engine command)
+  params:add_option("live_sync", "live delay sync", ctx.LIVE_SYNC_NAMES, 1)
+  params:set_action("live_sync", function() ctx.live_sync_tick(true) end)
 
   params:add_group("grp_stretch", "voice - stretch", 6)
   -- mode swaps the playback synth in the engine: only the active algorithm
@@ -13745,7 +13779,7 @@ local function init_params()
   add_momentary("copy_track", "copy to focus", function() ctx.copy_go() end)
   for n = 2, NTRACKS do
     local pre, lab = "t" .. n .. "_", "t" .. n .. " "
-    params:add_group("grp_t" .. n, "track " .. n, 39)
+    params:add_group("grp_t" .. n, "track " .. n, 40)
     -- its own material from a file (the take of track n), like `sample_file`
     params:add_file(pre .. "file", lab .. "load file", _path.audio)
     params:set_action(pre .. "file", function(f) ctx.track_load(n, f) end)
@@ -13788,6 +13822,8 @@ local function init_params()
     add_eng_option(pre .. "clouds_mode", lab .. "clouds mode",
       { "GRANULAR", "STRETCH", "LOOP", "SPECTRAL" }, 1)
     add_eng_control(pre .. "clouds_lofi", lab .. "grain lofi", unit(0.0))
+    params:add_option(pre .. "live_sync", lab .. "live delay sync", ctx.LIVE_SYNC_NAMES, 1)
+    params:set_action(pre .. "live_sync", function() ctx.live_sync_tick(true) end)
     add_eng_control(pre .. "warp_window", lab .. "warp window",
       controlspec.new(0.05, 0.5, "exp", 0, 0.25, "s"))
     params:add_number(pre .. "warp_overlaps", lab .. "warp overlaps", 1, 8, 4)
@@ -14235,6 +14271,34 @@ end
 -- ============================================================================
 
 ctx.GRAIN_SCALES = { "FREE", "OCT", "5TH", "MIN", "MAJ" }
+-- LIVE's DELAY IN BEATS (the 109th change). With `live_sync` other than FREE
+-- the clock owns POS: clouds_pos = sqrt(secs / 4) (the delay is POS squared
+-- times 4 s), the seconds clamped to 0.005 to 4. A hand's turn is put back
+-- the next frame, as on DELAY.
+ctx.LIVE_SYNC_NAMES = { "FREE", "1/16", "1/8", "1/8.", "1/4", "1/4.", "1/2", "1 BAR" }
+ctx.LIVE_BEATS = { 0, 0.25, 0.5, 0.75, 1, 1.5, 2, 4 }
+ctx.LIVE_SYNC_ID, ctx.LIVE_POS_ID, ctx.LIVE_MODE_ID = {}, {}, {}
+for n = 1, NTRACKS do
+  local pre = n == 1 and "" or ("t" .. n .. "_")
+  ctx.LIVE_SYNC_ID[n], ctx.LIVE_POS_ID[n] = pre .. "live_sync", pre .. "clouds_pos"
+  ctx.LIVE_MODE_ID[n] = n == 1 and "mode" or (pre .. "mode")
+end
+function ctx.live_sync_tick(force)
+  local t = ctx.tempo()
+  if not (t and t > 0) then return end
+  for n = 1, NTRACKS do
+    local s = math.floor(pget(ctx.LIVE_SYNC_ID[n], 1) + 0.5)
+    if s > 1 and math.floor(pget(ctx.LIVE_MODE_ID[n], 1) + 0.5) == 7 then
+      local secs = clamp(ctx.LIVE_BEATS[s] * 60 / t, 0.005, 4)
+      local want = math.sqrt(secs / 4)
+      local id = ctx.LIVE_POS_ID[n]
+      if force or math.abs(pget(id, want) - want) > 0.0025 then
+        params:set(id, want)
+        if ctx.motion and ctx.motion.account then ctx.motion.account(id) end
+      end
+    end
+  end
+end
 function init()
   print("four: init() called")
   init_params()
@@ -14342,6 +14406,7 @@ function init()
     ctx.frame = ctx.frame + 1
     ctx.idle_dim = ctx.frame - ctx.last_input > FPS * 120
     sync_delay_time()    -- keep a synced delay on the clock (writes when off)
+    ctx.live_sync_tick()  -- ...and a synced LIVE delay (the 109th change)
     sync_window_len()    -- ...and a locked window's length, on a tempo move
     sync_locks()         -- ...and every locked track's (the sixty-ninth change)
     tick_rec_wait()        -- a start-on-sound take begins at the sound

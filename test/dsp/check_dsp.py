@@ -60,7 +60,7 @@ def buffers():
 JOBS = [('p1', 'probe1.scd'), ('p2', 'probe2.scd'), ('p3', 'probe3.scd'), ('p4', 'probe4.scd'),
         ('p6', 'probe6.scd'), ('p7', 'probe7.scd'), ('p8', 'probe8.scd'), ('p9', 'probe9.scd'),
         ('p10', 'probe10.scd'), ('p11', 'probe11.scd'), ('p12', 'probe12.scd'),
-        ('p13', 'probe13.scd'), ('eng', None)]
+        ('p13', 'probe13.scd'), ('p14', 'probe14.scd'), ('eng', None)]
 
 def render(build):
     env = dict(os.environ)
@@ -308,8 +308,9 @@ def check(build):
     # (the 108th change's three grain randoms: 124 and 127 before, 150 and 149 now)
     target(build, "the UGens of four_live (one synth for each LIVE track)",
            num(r'^UGENS four_live (\d+)', runs['p11'][3].replace('\r', '')), 150, '', fmt='.0f')
+    # (the 109th change's feedback: 43 before)
     target(build, "the UGens of four_live_w (one synth for each open LIVE ring)",
-           num(r'^UGENS four_live_w (\d+)', runs['p11'][3].replace('\r', '')), 43, '', fmt='.0f')
+           num(r'^UGENS four_live_w (\d+)', runs['p11'][3].replace('\r', '')), 51, '', fmt='.0f')
 
     # LIVE's review fixes (the ninetieth change, probe12). A voice change that
     # waits for its crossfade made a writer while the old voice was still LIVE,
@@ -368,6 +369,34 @@ def check(build):
         target(build, f"the UGens of {name} in probe13 (the plan's estimate {est})",
                num(rf'^UGENS {name} (\d+)', log13), 122 if name == 'four_grain' and build == 'plugin'
                else 121 if name == 'four_grain' else (150 if build == 'plugin' else 149), '', fmt='.0f')
+
+    # LIVE's FEEDBACK (the 109th change, probe14). The track's own grains go
+    # back into its ring, before its filter. The loop is bounded by a soft clip
+    # and keeps no DC; at fb 1 it falls about 5 dB a second, so it never holds.
+    a14 = analyse(os.path.join(REV, 'an_probe14.py'), runs['p14'][0], 'p14')
+    target(build, "LIVE fb 1, a tone of 2 s then 118 s of silence: the largest peak on the drone's bus",
+           num(r'^LIVE fb 1, a tone of 2 s and 118 s of silence: largest peak ([\d.]+)', a14), 1.0, '', fmt='.3f')
+    for side in ('L', 'R'):
+        target(build, f"LIVE fb 1, the mean of the last 10 s (DC), {side}",
+               num(rf'^LIVE fb 1, the mean of the last 10 s, {side}: ([\d.]+)', a14), 0.001, '', fmt='.6f')
+    target(build, "LIVE fb 0.5: the level 2 s after the input stops against 1 s after",
+           num(r'^LIVE fb 0.5, level 2 s after the input stops against 1 s after: ([-+\d.]+)', a14), -3, 'dB')
+    target(build, "LIVE fb 0: the open ring empties after the input stops",
+           num(r'^LIVE fb 0, level after the input stops: ([-\d.]+)', a14), -100, 'dB')
+    target(build, "LIVE fb 0.7 reads no step across the seam, pitch 1 at the head (above 2.5 kHz)",
+           num(r'^LIVE fb 0.7, above 2.5 kHz, pitch 1 at the head: ([-\d.]+)', a14), -45, 'dB')
+    target(build, "LIVE fb stepped from 0 to 1 while the tone plays: the largest second difference",
+           num(r'^LIVE fb step 0 to 1, the largest second difference: ([\d.]+)', a14), 0.004, '', fmt='.5f')
+    log14 = runs['p14'][3].replace('\r', '')
+    target(build, "the UGens of four_live_w with the feedback (43 before)",
+           num(r'^UGENS four_live_w (\d+)', log14), 51, '', fmt='.0f')
+    for what, want in (("entering LIVE locked", "false"), ("just after leaving a locked LIVE", "false"),
+                       ("200 ms after leaving a locked LIVE", "false"),
+                       ("700 ms after leaving a locked LIVE", "false"),
+                       ("once an open LIVE plays", "true"), ("just after leaving an open LIVE", "false")):
+        m = re.search(rf'^LIVE fb writer {re.escape(what)}: (\w+)', log14, re.M)
+        got = m.group(1) if m else '?'
+        say('PASS' if got == want else 'FAIL', build, f"LIVE with fb 0.5 has a writer {what}: {got} (needs {want})")
 
     # A VOICE CHANGE KEEPS ITS SOUND AND ITS PLACE (C2 of the plan, the
     # fifty-first change, probe9). The old drone left in 20 ms at once, and a new

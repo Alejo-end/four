@@ -6311,3 +6311,39 @@ documents)**. 2026-11-29. Section 7 of doc/s4-build-plan.md (the plan's 96th cha
   The render suite has two shots, `VOICE_LIVE_RAND` and `VOICE_RAND` (grain variant).
 - Not on the norns. Not heard. The cost is not measured (the plan's estimate: 0.2 to 0.5
   points a GRAIN track).
+
+four, hundred and ninth change: **LIVE, SECOND VERSION: the feedback and the delay in
+beats (engine, Lua, test tools, documents)**. 2026-11-29. Section 8 of
+doc/s4-build-plan.md (the plan's 97th change). `count: 211`, no new command.
+- THE FEEDBACK: `clouds_fb` (`grain feedback`) is LIVE's feedback. `\four_live_w` reads the
+  drone's own bus (`fb_bus`: `playBus` for track 1, the track's bus for the others) with
+  `InFeedback` (a block late: the writer runs first), blocks DC (3.8 Hz, as the take's
+  input), soft clips it and adds it to the input it writes. The grains before the filter
+  and the effects (CHOICE 10): the loop does not die with the level or a mute, and nothing
+  in it can ring. A locked ring has no writer, so no feedback; the pad voices on track 1's
+  bus go into an open ring too. `liveWindow` became `liveSet` (with `gset`, so the
+  feedback glides), and both command loops call it for the window's edges and the
+  feedback. The writer has 51 UGens (43 before).
+- THE DELAY IN BEATS (Lua): `live_sync` in `voice - clouds` (6, it was 5) and
+  `t<n>_live_sync` in each track's group (40): FREE, 1/16, 1/8, 1/8., 1/4, 1/4., 1/2,
+  1 BAR. No engine command. `ctx.live_sync_tick` (each frame, after the delay's sync) sets
+  a LIVE track's `clouds_pos` to `sqrt(secs / 4)` (the seconds clamped to 0.005 to 4) and
+  tells the motion looper; a hand's turn is put back the next frame. A switch of a scene,
+  out of MOTION.
+- VOICE on LIVE: K1+E2 is FB (`clouds_fb`), K1+E3 the pitch; the read's speed (`scan`)
+  moves to PARAMS and MIDI (CHOICE 11, `ctx.LIVE_ALT`). The state word is `WRITING`,
+  `WRITING FB` while the feedback is up, and the division while synced
+  (`WRITING FB 1/4`), from a table built once.
+- DRY zeroes the feedback of tracks 2 to 4 too (`DRY_IDS`) and brings it back.
+  `clouds_fb` is appended to the modulators' targets.
+- probe14 and its rows in check_dsp: at fb 1 a tone of 2 s and 118 s of silence peak at
+  0.324 on the drone's bus and leave no DC; the loop falls about 5 dB a second, so even
+  fb 1 does not hold; fb 0.5 is 9.1 dB lower 2 s after the input than 1 s after; at fb 0
+  the open ring empties; fb 0.7 reads -55.0 dB above 2.5 kHz at the head; a step of the
+  knob from 0 to 1 adds no click (second difference 0.00054, as before it); the writer
+  over probe12's six voice changes with fb 0.5 lives exactly when it did.
+- test_control: the delay at 120, 60 and 40 BPM, FREE and a hand's turn, a track that is
+  not LIVE, K1+E2 and K1+E3 on VOICE in LIVE, DRY on every track's feedback, both command
+  loops naming `liveSet`. The render suite has a shot `VOICE_LIVE_FB` (grain variant).
+- Not on the norns. Not heard. The ritual's step 1 greps the file on the norns for
+  `fb_bus`: the count cannot tell this engine from the 108th's.

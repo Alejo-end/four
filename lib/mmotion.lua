@@ -157,6 +157,8 @@ local MOTION_EXCLUDE = {
   "t2_grain_shape", "t2_warp_overlaps",
   "t3_grain_shape", "t3_warp_overlaps", "t4_grain_shape", "t4_warp_overlaps",
   "grain_scale", "t2_grain_scale", "t3_grain_scale", "t4_grain_scale",
+  -- LIVE's delay in beats (the 109th change): a clock rule, set and left
+  "live_sync", "t2_live_sync", "t3_live_sync", "t4_live_sync",
   -- routing + structure (see the header: pad_input re-points the keyboard,
   -- the voices cap re-caps the allocator)
   "pad_input", "voices",

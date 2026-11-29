@@ -500,6 +500,10 @@ Engine_Four : CroneEngine {
                     \in1, context.in_b[0].index, \in2, context.in_b[1].index,
                     \w_bus, liveBus.index + (2 * i),
                     \pos_start, p[\pos_start] ? 0, \pos_end, p[\pos_end] ? 1,
+                    // the feedback (the 109th change): the track's own grains
+                    // from its drone's bus, before its filter
+                    \fb_bus, (i == 0).if({ playBus.index }, { extra[i - 1][\bus].index }),
+                    \clouds_fb, p[\clouds_fb] ? 0,
                 ], playGroup, \addToHead);
             });
         }, {
@@ -507,9 +511,10 @@ Engine_Four : CroneEngine {
         });
     }
 
-    // a window edge of track i moved: its LIVE writer follows it
-    liveWindow { arg i, name, v;
-        liveW[i].notNil.if({ liveW[i].set(name, v) });
+    // a window edge or the feedback of track i moved: its LIVE writer
+    // follows it (both command loops call this: they are sibling paths)
+    liveSet { arg i, name, v, t;
+        liveW[i].notNil.if({ this.gset(liveW[i], name, v, t) });
     }
 
     setModeN { arg tr, i;
@@ -2360,9 +2365,17 @@ Engine_Four : CroneEngine {
         // open, fades in and out over 10 ms, and frees itself when its `rec`
         // falls: a writer that stays parked still writes. It leaves its place
         // and its gate on w_bus for the drone.
+        // THE FEEDBACK (the 109th change): `clouds_fb` of the track's own
+        // grains go back into the ring, read from the drone's bus (`fb_bus`)
+        // a block late (the writer runs before the drone). The grains before
+        // the filter and the effects: the loop does not die with the level
+        // or a mute, and nothing in it can ring. The soft clip holds what goes
+        // back to 1, and the take input's 3.8 Hz blocker keeps DC out. A
+        // locked ring has no writer, so no feedback.
         SynthDef(\four_live_w, {
-            arg buf_l, buf_r, in1, in2, w_bus, pos_start = 0, pos_end = 1, rec = 1;
-            var lo, span, frames, loF, spanF, env, run, whole, idx, oldL, oldR, inL, inR;
+            arg buf_l, buf_r, in1, in2, w_bus, pos_start = 0, pos_end = 1, rec = 1,
+                fb_bus = 0, clouds_fb = 0, clouds_fb_t = 0.02;
+            var lo, span, frames, loF, spanF, env, run, whole, idx, oldL, oldR, inL, inR, fb;
             #lo, span = winBounds.(pos_start, pos_end);
             frames = BufFrames.kr(buf_l);
             loF = (lo * frames).round;
@@ -2372,8 +2385,9 @@ Engine_Four : CroneEngine {
             whole = Phasor.ar(0, run,
                 Trig.kr(((In.kr(w_bus) * frames).round - loF) % spanF, 0), spanF);
             idx = loF + whole;
-            inL = LeakDC.ar(In.ar(in1, 1), 0.9995);
-            inR = LeakDC.ar(In.ar(in2, 1), 0.9995);
+            fb = th.(LeakDC.ar(InFeedback.ar(fb_bus, 2), 0.9995)) * gl.(clouds_fb, clouds_fb_t);
+            inL = LeakDC.ar(In.ar(in1, 1), 0.9995) + fb[0];
+            inR = LeakDC.ar(In.ar(in2, 1), 0.9995) + fb[1];
             oldL = BufRd.ar(1, buf_l, idx, 1, 1);
             oldR = BufRd.ar(1, buf_r, idx, 1, 1);
             BufWr.ar((inL * env) + (oldL * (1 - env)), buf_l, idx, 1);
@@ -2724,8 +2738,9 @@ Engine_Four : CroneEngine {
                 (name == \rec).if({ this.updateDub(v) });
                 ((name == \pos_start) or: { name == \pos_end }).if({
                     this.dubWindow(0, name, v);
-                    this.liveWindow(0, name, v);
+                    this.liveSet(0, name, v, t);
                 });
+                (name == \clouds_fb).if({ this.liveSet(0, name, v, t) });
                 (name == \pv_freeze).if({ this.updateLive(0) });
                 (name == \erode).if({ this.updateErode });
                 ((name == \delay_mix) or: { name == \delay_fb }).if({
@@ -2807,8 +2822,9 @@ Engine_Four : CroneEngine {
                     tr[\synth].notNil.if({ this.gset(tr[\synth], k, msg[1], t) });
                     ((k == \pos_start) or: { k == \pos_end }).if({
                         this.dubWindow(tr[\n] - 1, k, msg[1]);
-                        this.liveWindow(tr[\n] - 1, k, msg[1]);
+                        this.liveSet(tr[\n] - 1, k, msg[1], t);
                     });
+                    (k == \clouds_fb).if({ this.liveSet(tr[\n] - 1, k, msg[1], t) });
                     (k == \pv_freeze).if({ this.updateLive(tr[\n] - 1) });
                 });
             });

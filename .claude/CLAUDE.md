@@ -8,7 +8,7 @@ block current, and add a change-log entry for every change.
 
 ---
 
-## STATUS (2026-11-29)
+## STATUS (2026-11-29, after the 109th change)
 
 This block is the one record of the device, the fingerprint and what nobody has heard.
 doc/plan.md points here. Keep it current. When you change it, date it.
@@ -62,8 +62,15 @@ its day. The device runs 199 since 2026-11-21; 211 is not on it yet.
   a view of the mode: the mode param's option 7 and engine mode 6 stay the truth). The
   track writes the input round its window (`\four_live_w`) and `\four_live` reads behind
   the write head. `clouds_pos` is the distance, `scan` the read's speed against the head,
-  `pv_freeze` the lock. A locked ring is a take. No command was added.
-- Four modulators, each on any track.
+  `pv_freeze` the lock. A locked ring is a take. No command was added. Since the 109th
+  change `clouds_fb` sends the track's own grains back into the ring (K1+E2 on VOICE,
+  `scan` moved to PARAMS) and `live_sync` puts `clouds_pos` on the clock.
+- Four modulators, each on any track. An ENV modulator follows IN or a track's meter
+  (`lfo<i>_src`, the 105th change).
+- THE S-4 WORK (the 104th to the 109th change, doc/s4-build-plan.md): every throw is a
+  param (`throw_*`), FOLLOW, scenes that chain and Program Change (`scene_rule`,
+  `scene_pc`), copy a track (K1+K3 twice on TRACKS), three grain randoms (`grain_rev`,
+  `grain_scale`, `grain_amp`, `count: 211`), LIVE's feedback and its delay in beats.
 - AUTOSAMPLE (lib/msample.lua, PARAMS > take - autosample): every note of a range
   goes out of a MIDI port, comes back on the line input into one take, and is cut on
   its attack. A MIDI keyboard then plays the take as a multisample (`ctx.pad_notes`).
@@ -241,6 +248,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 106th: scenes that chain (`scene_rule` STAY NEXT RANDOM SAME, `scene_chance`, `scene_hold`) and Program Change 0 to 7 (`scene_pc`), `NEXT 3` on SCENE (Lua, test tools) | no | no |
 | 107th: copy a track: K1+K3 twice on TRACKS (the cell reads C), `copy_from` and `copy_track`, the `<` cell undoes it (Lua, test tools) | no | no |
 | 108th: three grain randoms for GRAIN and LIVE: reverse, a pitch scale, a level random (FourGrain's eleventh input), `count: 211` (engine, plugin, Lua, test tools) | no: the repo's armv7l binary is still the old one, to be built on the norns | no |
+| 109th: LIVE, second version: the feedback (`clouds_fb` into the ring, K1+E2 on VOICE) and the delay in beats (`live_sync`), `count: 211` (engine, Lua, test tools) | no | no |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody
@@ -327,9 +335,18 @@ the number 114 until 2026-11-27). `full-review` was
 merged into `main` on 2026-10-23. mangler2 then forked from mangler and became four.
 doc/changelog.md holds that history.
 
-**Next work:** deploy the eighty-ninth and ninetieth changes (LIVE, branch `live`) with the ritual, and
-with them the redesign of every page (the 91st to the 103rd change, Lua only): look at HAIR
-against RAIL and at every page on the OLED, and show the user REVERB's wide rooms. Then doc/s4-plan.md, doc/plan.md, and doc/clock-plan.md (the user's notes of 2026-11-21, deployed: stage 21 by ear is next).
+**Next work:** deploy the 89th to the 109th change with the ritual, in one RESTART: section 9
+of doc/s4-build-plan.md. Render probes 11 to 14 with the norns's own scsynth first
+(`test/device/norns_nrt.sh`), build the plugin on the norns (`ugen/build_norns.sh`; its
+proof must pass with the GRAINS section; keep the old binary in `~/fourstretch-backup/`,
+commit the new `ignore/plugins/armv7l/FourStretch.so`), grep the engine there for
+`grain_rev` and `fb_bus`, RESTART, and read `count: 211`, `four: FourStretch on` and no
+`grain level rand needs a newer FourStretch`. Then `measure.py budget` (a LIVE track, a
+GRAIN track with the randoms at 0 and at 1, an open ring with feedback, the dense and the
+supported sets), the old rows of stage 19 and 22, and the user's ears on section 9's list.
+With the redesign (the 91st to the 103rd change): look at HAIR against RAIL and at every
+page on the OLED, and show the user REVERB's wide rooms. Then doc/plan.md and
+doc/clock-plan.md (stage 21 by ear).
 
 **Engine deploy ritual (every time the .sc changes, no exceptions):**
 1. replace the file, and check it on disk with a REPL grep
