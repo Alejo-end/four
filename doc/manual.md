@@ -98,8 +98,8 @@ the code.
 | TAPE | A loop deck that records what four plays, or the input alone | record | reverse |
 | FILTER | Low-pass, high-pass or band-pass, with drive and crush | open | type, hold: the picker |
 | EFFECT | Two effects in series for the track | on | type, hold: the picker (E2 the slot) |
-| DELAY | The echoes of the tracks that send to it | hold forever | kill |
-| REVERB | A room for the tracks that send to it | wash | bloom |
+| DELAY | The echoes of the tracks that send to it | hold forever | kill, hold: the sends |
+| REVERB | A room for the tracks that send to it | wash | bloom, hold: the sends |
 | MASTER | Engine, tape and output levels. K1 held: the input's two ways out | throw the engine | throw the tape |
 | PADS | The take as eight slices to play | play the slice | route notes |
 | MOTION | Record knob moves, and set the eight modulators | record | play (held on a modulator: its shape) |
@@ -293,11 +293,14 @@ The box at the top left of DELAY is its time (`300MS`, or the division on the cl
 of REVERB its decay. Both are dim while the effect's WET is 0. The bottom row of both pages
 is the sends: each track's number and a bar as long as its send, bright while that track
 sounds and feeds the effect; light runs along the bar of a track that feeds, toward the
-effect. To send the track in the focus, hold K1, turn E1 one click and
-turn E2: there E2 is the send into the page's effect. On a fresh set no track sends, so
+effect. To send a track, hold K3 on DELAY or REVERB and turn E2: the track in the focus
+sends into this page's effect as you turn, its bar on the bottom row turns white, and the
+row under the header says how much (`T1 INTO DELAY 30%`). E3 picks another track while
+K3 is held, and the focus moves to it when you let go. K1 puts the sends back. A tap of K3
+is still KILL or BLOOM. On a fresh set no track sends, so
 the first turn of WET up from 0 also sends the track in the focus at half, and the page
 says `T1 SENDS 50%`. With nothing sent and WET up, the page says
-`NO SEND - K1+E1 THEN E2`. With the plugin, the reverb is `FourRoom`, a room of our own, and the delay
+`NO SEND - K3+E2`. The mix pop (hold K1, turn E1 one click, turn E2) sends too. With the plugin, the reverb is `FourRoom`, a room of our own, and the delay
 is `FourBBD`, a model of a bucket brigade chip: a long time is dark.
 
 | | |
@@ -671,8 +674,7 @@ is off, an effect at zero and a reverb at zero do not run.
 3. A dry take has reverb on it. Look at the system reverb in PARAMS and at the delay and
    reverb levels. A tap of K1 plus K3 turns all effects off.
 4. The delay or the reverb is silent. No track sends to it, and the page says `NO SEND`.
-   On that page hold K1, turn E1 one click and turn E2 up. Or on TRACKS, hold K1 and open
-   the send D or R.
+   On that page hold K3 and turn E2 up. Or on TRACKS, hold K1 and open the send D or R.
 5. Some reverb parameters do nothing. The room reads only decay, damp and size.
 6. A loop plays that is not the take. It is the tape. MASTER shows which deck you hear. Erase
    the tape on TAPE with K1 plus K3.

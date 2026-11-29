@@ -313,7 +313,7 @@ local SHORT = {
   route_sel = "SEND", ["@route_amt"] = "AMT",
   track_sel = "TRACK", ["@route_to"] = "TO", ["@trk_level"] = "LEVEL",
   ["@trk_pan"] = "PAN", ["@pop_send"] = "SEND", ["@pick"] = "VOICE", ["@pick_src"] = "SRC",
-  ["@pick_type"] = "TYPE", ["@pick_slot"] = "SLOT",
+  ["@pick_type"] = "TYPE", ["@pick_slot"] = "SLOT", ["@pick_track"] = "TRACK",
 }
 -- tracks 3 and 4 (four): track 2's words with the number changed, and the
 -- sends as "2>3" (from track 2 into track 3). Built once, at load.
@@ -405,7 +405,7 @@ for i = 1, 8 do
   FULL[p .. "depth"], FULL[p .. "period"], FULL[p .. "target"] = "DEPTH", "PERIOD", "TARGET"
   SHORT[p .. "src"], FULL[p .. "src"] = "SRC", "SOURCE"
 end
-SHORT["@pick_shape"], SHORT["@pick_rule"] = "SHAPE", "RULE"
+SHORT["@pick_shape"], SHORT["@pick_rule"], SHORT["@pick_track"] = "SHAPE", "RULE", "TRACK"
 local T2_KEY = {}
 for k in pairs(SHORT) do
   local b = k:match("^t%d_(.+)$")
@@ -1420,6 +1420,7 @@ function M.draw_pick()
       "SLOT", P.slots, p.slot)
     return
   end
+  if p.kind == "SEND" then return M.SP.pick(p) end
   if P.draw then return P.draw(p, v) end
   if v == 2 and p.src == 2 then v = 7 end      -- GRAIN on LIVE
   local rows = C.pick_rows and C.pick_rows()
@@ -2178,8 +2179,29 @@ end
 M.SP = { BASE = 44, X0 = 4, PPS = 60,
   DLY = { "fx_dly", "t2_fx_dly", "t3_fx_dly", "t4_fx_dly" },
   REV = { "fx_rev", "t2_fx_rev", "t3_fx_rev", "t4_fx_rev" },
-  HINT = "NO SEND - K1+E1 THEN E2",
+  HINT = "NO SEND - K3+E2",
+  -- THE SEND's sentence (the 122nd change): SAYS[base][track][percent], built once
+  SAYS = { fx_dly = {}, fx_rev = {} },
   GAP = { 4, 3, 2, 1 }, PERIOD = 14 }
+for base, word in pairs({ fx_dly = " INTO DELAY ", fx_rev = " INTO REVERB " }) do
+  for n = 1, 4 do
+    M.SP.SAYS[base][n] = {}
+    for v = 0, 100 do M.SP.SAYS[base][n][v] = "T" .. n .. word .. v .. "%" end
+  end
+end
+-- the track THE SEND holds on this page (K3 held), or nil
+function M.SP.hand()
+  local p = C.pick
+  if p and p.kind == "SEND" and p.page == C.page then return p.sel end
+  return nil
+end
+-- THE SEND drawn: the page stays as it is (its stage answers the send as it
+-- turns), the floor's row holds the track in the hand, and the title row
+-- says what E2 has set
+function M.SP.pick(p)
+  local v = pget(C.tid_n and C.tid_n(p.sel, p.base) or p.base, 0)
+  U.say_band(M.SP.SAYS[p.base][p.sel][clamp(floor(v * 100 + 0.5), 0, 100)], U.HAND)
+end
 -- no track sends into the effect
 function M.SP.no_send(ids)
   for n = 1, 4 do if pget(ids[n], 0) > 0.005 then return false end end
@@ -2209,7 +2231,7 @@ local function body_DELAY(frame)
   local nosend = live and S.no_send(S.DLY)
   U.hl(S.X0, 124, S.BASE, (live and not nosend) and U.RAIL or U.HAIR)
   for k = 1, 2 do U.R(S.X0 + k * S.PPS, S.BASE + 1, 1, 2, nosend and U.HAIR or U.RAIL) end
-  U.sends_row(S.DLY, cur_track(), track_sounds, live)
+  U.sends_row(S.DLY, cur_track(), track_sounds, live, S.hand())
   if not live then                      -- wet 0: a stub of an onset, dim
     U.R(S.X0, S.BASE - 4, 2, 4, U.RAIL)
     return
@@ -2268,7 +2290,7 @@ local function body_REVERB(frame)
   if mem.BLOOM then U.t_word("BLOOM", U.HAND)
   elseif shim > 0.01 then U.t_word("SHIM") end
   U.chain("R", M.flows())
-  U.sends_row(S.REV, cur_track(), track_sounds, live)
+  U.sends_row(S.REV, cur_track(), track_sounds, live, S.hand())
   local size = clamp((pget("rev_size", 1) - 0.5) / 4.5, 0, 1)
   local hw4, hh4 = 34 + floor(size * 28 + 0.5), 6 + floor(size * 5 + 0.5)
   local damp = pget("rev_damp", 0.3)

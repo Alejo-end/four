@@ -892,6 +892,31 @@ function ctx.type_k3(kind, n, tap)
     hold = function() ctx.pick_open(kind, ctx.pick_id(kind, n, 1), n) end, hold_at = TAP_FRAMES,
     hold_label = "TYPE", release = function() ctx.pick_close(true) end, pick = true }
 end
+-- THE SEND (the 122nd change): K3 held on DELAY and REVERB. The wheel is the
+-- track (E3) and lands as the focus at the release; its one row is that
+-- track's send into the page's effect (E2), heard at once while it turns, on
+-- the sends row of the floor. K1 puts the sends back. A tap is the page's
+-- throw, KILL or BLOOM, as before (its hold, KILL while held, is its param
+-- `throw_kill` or `throw_bloom` for MIDI). It replaces K1+E1 then E2 as the
+-- way the page names (the user, 2026-11-29: "a bit hidden"); the mix pop's
+-- E2 still sends too.
+ctx.SEND_BASE = { DELAY = "fx_dly", REVERB = "fx_rev" }
+ctx.PICK_ROWS.SEND = { { word = "SEND", id = "send", pct = true } }
+ctx.PICK.SEND = { words = { "T1", "T2", "T3", "T4" }, vals = { 1, 2, 3, 4 },
+  enc = "@pick_track",
+  opened = function(p) p.base = ctx.SEND_BASE[PAGES[p.page]] end,
+  rows = function() return ctx.PICK_ROWS.SEND end,
+  row_id = function(p) return tid_n(ctx.PICK.SEND.vals[p.sel], p.base) end,
+  commit = function(p, v)
+    if math.floor(pget("track_sel", 1) + 0.5) ~= v then params:set("track_sel", v) end
+  end }
+-- K3 on DELAY and REVERB: a tap is the throw `th`, a hold THE SEND
+function ctx.send_k3(th)
+  return { label = th.label, lit = th.lit, pid = th.pid,
+    tap = function() if th.lit() then th.poff() else th.pon() end end,
+    hold = function() ctx.pick_open("SEND", "track_sel", nil) end, hold_at = TAP_FRAMES,
+    hold_label = "SEND", release = function() ctx.pick_close(true) end, pick = true }
+end
 function ctx.pick_open(kind, id, n)
   local P = ctx.PICK[kind]
   local cur, sel = math.floor(pget(id, 1) + 0.5), 1
@@ -1227,9 +1252,10 @@ local KEYS = {
     k2 = throw("INF", { "delay_fb" }, function()   -- dub grab: pin the loop
       params:set("delay_fb", 1)   -- knob max -> ~0.98 fb, a self-sustaining hold
     end, nil, "throw_inf", "DELAY"),
-    k3 = throw("KILL", { "delay_mix" }, function()  -- cut the echo send
+    -- K3 held is THE SEND (the 122nd change)
+    k3 = ctx.send_k3(throw("KILL", { "delay_mix" }, function()  -- cut the echo send
       params:set("delay_mix", 0)
-    end, nil, "throw_kill", "DELAY"),
+    end, nil, "throw_kill", "DELAY")),
   },
   REVERB = {
     -- WASH swells the tail to a near-infinite hall; BLOOM surges shimmer.
@@ -1240,10 +1266,10 @@ local KEYS = {
     -- codebase ever wrote, so it was permanently the 0.6 fallback — and pulling
     -- shimmer DOWN whenever it already sat above that, which is the opposite of
     -- a surge. Double it, floor at 0.6, ceiling at full.
-    k3 = throw("BLOOM", { "shimmer" }, function() -- shimmer surge
+    k3 = ctx.send_k3(throw("BLOOM", { "shimmer" }, function() -- shimmer surge
       local now = pget("shimmer", 0)
       params:set("shimmer", math.min(1, math.max(0.6, now * 2)))
-    end, nil, "throw_bloom", "REVERB"),
+    end, nil, "throw_bloom", "REVERB")),
   },
   MIX = {
     -- ENG and TAPE are two throws of the same `mix`, so engaging one restores
@@ -1351,7 +1377,9 @@ local function key_def(n)
   local page = PAGES[ctx.page]
   -- a picker whose choice brings rows: K2 steps to the next row (the 114th
   -- change)
-  if n == 2 and ctx.pick and ctx.pick.page == ctx.page and ctx.pick_rows() then
+  -- (THE SEND has one row: K2 stays the page's INF or WASH there)
+  if n == 2 and ctx.pick and ctx.pick.page == ctx.page and ctx.pick_rows()
+      and ctx.pick.kind ~= "SEND" then
     return ctx.PICK_NEXT
   end
   -- an empty TAKE: K3 loads a file into the focused track (the 113th change)
@@ -4717,6 +4745,16 @@ local k1_down, k1_used, k1_last_tap = nil, false, nil
 function enc(n, d)
   ctx.last_input = ctx.frame
   if ctx.alt then k1_used = true end
+  -- K3 down on a key whose hold is a picker, and E2 or E3 turns before the
+  -- hold is due: the turn says it is a hold, so the picker opens now and
+  -- takes this turn (the 122nd change: K3+E2 on DELAY is one gesture). The
+  -- release then closes it and does not tap.
+  local k3 = key_state[3]
+  if n > 1 and ctx.held[3] and not ctx.alt and k3.def and k3.def.pick
+      and not k3.fired and k3.page == ctx.page then
+    k3.fired = true
+    k3.def.hold()
+  end
   if ctx.pick then
     -- THE PICKER: E3 turns the wheel one row a detent, and moves no param
     if n == 1 or ctx.pick.page ~= ctx.page then

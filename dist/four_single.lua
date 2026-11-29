@@ -513,7 +513,7 @@ function M.fade_reset()
   for k in pairs(AF) do AF[k], AL[k] = nil, nil end
 end
 
--- ---- THE BEAT (the 122nd change): the clock, as frames since its last
+-- ---- THE BEAT (the 121st change): the clock, as frames since its last
 -- beat (0 on the beat) and the beat's number in the bar (1 to 4). The norns
 -- clock's beats, or in the offscreen norns a count from the frames.
 function M.beat()
@@ -614,7 +614,7 @@ function M.t_word(str, l)
   ptext(str, M.tx, 13, 1, l or LAB)
   M.tx = M.tx + text_w(str, 1) + 5
 end
--- THE BAR (the 122nd change): a line under the word just written (the
+-- THE BAR (the 121st change): a line under the word just written (the
 -- tempo), in four parts, one for each beat of the bar. The beat that falls
 -- now flashes white and fades over the greys before the next one. The rhythm
 -- the recall quantize, the chains and the takes on the clock wait for.
@@ -772,14 +772,15 @@ function M.chain_state()
   on.R = pget(tid("fx_rev"), 0) > 0.001 and pget("rev_mix", 0) > 0.001
   return on
 end
--- THE DESCENT (the 122nd change): D and R stand 2 px lower than F 1 2, after
+-- THE DESCENT (the 121st change): D and R stand 1 px lower than F 1 2, after
 -- a step down: the sends leave the track's own path for the shared effects.
+-- (Their line is at y 20, inside the title row: THE SAY covers it.)
 -- THE SIGNAL: while the focused track sounds, a light runs the chain once a
 -- beat, F, 1, 2, the step, then D and R together (two taps of one sound). A
 -- stage that works flashes white; a stage that lets the sound through as it
 -- is (an open filter, an empty slot) flashes to VAL; a send that is shut is
 -- not reached and stays dark. A stage turning on or off fades (THE FADE).
-M.CH_Y = { 13, 13, 13, 15, 15 }
+M.CH_Y = { 13, 13, 13, 14, 14 }
 M.CH_T = { 0, 1, 2, 4, 4 }     -- the frame of the beat at which the light reaches it
 function M.chain(here, flow)
   local on = M.chain_state()
@@ -819,11 +820,11 @@ end
 -- ids: the four send params. sounds(n): does track n sound. live: the effect
 -- is up. M.SEND_X[n] is the bar's left edge, M.SEND_W its travel.
 M.SEND_X, M.SEND_W = { 9, 41, 73, 105 }, 20
--- THE FLOW (the 122nd change): while a track sends and sounds, light runs
+-- THE FLOW (the 121st change): while a track sends and sounds, light runs
 -- along its bar toward the effect, a pip every 5 px at 1 px a frame: the
 -- sound going down into the shared effect, as much of it as the bar is long.
 -- A send that opens or shuts fades (THE FADE). `hand` (or nil): the track
--- whose send K3 held turns (the 123rd change): its number is a white cell
+-- whose send K3 held turns (the 122nd change): its number is a white cell
 -- and its bar is at HAND.
 function M.sends_row(ids, focus, sounds, live, hand)
   local pget, f = C.pget, C.frame or 0
@@ -7240,7 +7241,7 @@ local SHORT = {
   route_sel = "SEND", ["@route_amt"] = "AMT",
   track_sel = "TRACK", ["@route_to"] = "TO", ["@trk_level"] = "LEVEL",
   ["@trk_pan"] = "PAN", ["@pop_send"] = "SEND", ["@pick"] = "VOICE", ["@pick_src"] = "SRC",
-  ["@pick_type"] = "TYPE", ["@pick_slot"] = "SLOT",
+  ["@pick_type"] = "TYPE", ["@pick_slot"] = "SLOT", ["@pick_track"] = "TRACK",
 }
 -- tracks 3 and 4 (four): track 2's words with the number changed, and the
 -- sends as "2>3" (from track 2 into track 3). Built once, at load.
@@ -7332,7 +7333,7 @@ for i = 1, 8 do
   FULL[p .. "depth"], FULL[p .. "period"], FULL[p .. "target"] = "DEPTH", "PERIOD", "TARGET"
   SHORT[p .. "src"], FULL[p .. "src"] = "SRC", "SOURCE"
 end
-SHORT["@pick_shape"], SHORT["@pick_rule"] = "SHAPE", "RULE"
+SHORT["@pick_shape"], SHORT["@pick_rule"], SHORT["@pick_track"] = "SHAPE", "RULE", "TRACK"
 local T2_KEY = {}
 for k in pairs(SHORT) do
   local b = k:match("^t%d_(.+)$")
@@ -8347,6 +8348,7 @@ function M.draw_pick()
       "SLOT", P.slots, p.slot)
     return
   end
+  if p.kind == "SEND" then return M.SP.pick(p) end
   if P.draw then return P.draw(p, v) end
   if v == 2 and p.src == 2 then v = 7 end      -- GRAIN on LIVE
   local rows = C.pick_rows and C.pick_rows()
@@ -9105,8 +9107,29 @@ end
 M.SP = { BASE = 44, X0 = 4, PPS = 60,
   DLY = { "fx_dly", "t2_fx_dly", "t3_fx_dly", "t4_fx_dly" },
   REV = { "fx_rev", "t2_fx_rev", "t3_fx_rev", "t4_fx_rev" },
-  HINT = "NO SEND - K1+E1 THEN E2",
+  HINT = "NO SEND - K3+E2",
+  -- THE SEND's sentence (the 122nd change): SAYS[base][track][percent], built once
+  SAYS = { fx_dly = {}, fx_rev = {} },
   GAP = { 4, 3, 2, 1 }, PERIOD = 14 }
+for base, word in pairs({ fx_dly = " INTO DELAY ", fx_rev = " INTO REVERB " }) do
+  for n = 1, 4 do
+    M.SP.SAYS[base][n] = {}
+    for v = 0, 100 do M.SP.SAYS[base][n][v] = "T" .. n .. word .. v .. "%" end
+  end
+end
+-- the track THE SEND holds on this page (K3 held), or nil
+function M.SP.hand()
+  local p = C.pick
+  if p and p.kind == "SEND" and p.page == C.page then return p.sel end
+  return nil
+end
+-- THE SEND drawn: the page stays as it is (its stage answers the send as it
+-- turns), the floor's row holds the track in the hand, and the title row
+-- says what E2 has set
+function M.SP.pick(p)
+  local v = pget(C.tid_n and C.tid_n(p.sel, p.base) or p.base, 0)
+  U.say_band(M.SP.SAYS[p.base][p.sel][clamp(floor(v * 100 + 0.5), 0, 100)], U.HAND)
+end
 -- no track sends into the effect
 function M.SP.no_send(ids)
   for n = 1, 4 do if pget(ids[n], 0) > 0.005 then return false end end
@@ -9136,7 +9159,7 @@ local function body_DELAY(frame)
   local nosend = live and S.no_send(S.DLY)
   U.hl(S.X0, 124, S.BASE, (live and not nosend) and U.RAIL or U.HAIR)
   for k = 1, 2 do U.R(S.X0 + k * S.PPS, S.BASE + 1, 1, 2, nosend and U.HAIR or U.RAIL) end
-  U.sends_row(S.DLY, cur_track(), track_sounds, live)
+  U.sends_row(S.DLY, cur_track(), track_sounds, live, S.hand())
   if not live then                      -- wet 0: a stub of an onset, dim
     U.R(S.X0, S.BASE - 4, 2, 4, U.RAIL)
     return
@@ -9195,7 +9218,7 @@ local function body_REVERB(frame)
   if mem.BLOOM then U.t_word("BLOOM", U.HAND)
   elseif shim > 0.01 then U.t_word("SHIM") end
   U.chain("R", M.flows())
-  U.sends_row(S.REV, cur_track(), track_sounds, live)
+  U.sends_row(S.REV, cur_track(), track_sounds, live, S.hand())
   local size = clamp((pget("rev_size", 1) - 0.5) / 4.5, 0, 1)
   local hw4, hh4 = 34 + floor(size * 28 + 0.5), 6 + floor(size * 5 + 0.5)
   local damp = pget("rev_damp", 0.3)
@@ -11488,6 +11511,31 @@ function ctx.type_k3(kind, n, tap)
     hold = function() ctx.pick_open(kind, ctx.pick_id(kind, n, 1), n) end, hold_at = TAP_FRAMES,
     hold_label = "TYPE", release = function() ctx.pick_close(true) end, pick = true }
 end
+-- THE SEND (the 122nd change): K3 held on DELAY and REVERB. The wheel is the
+-- track (E3) and lands as the focus at the release; its one row is that
+-- track's send into the page's effect (E2), heard at once while it turns, on
+-- the sends row of the floor. K1 puts the sends back. A tap is the page's
+-- throw, KILL or BLOOM, as before (its hold, KILL while held, is its param
+-- `throw_kill` or `throw_bloom` for MIDI). It replaces K1+E1 then E2 as the
+-- way the page names (the user, 2026-11-29: "a bit hidden"); the mix pop's
+-- E2 still sends too.
+ctx.SEND_BASE = { DELAY = "fx_dly", REVERB = "fx_rev" }
+ctx.PICK_ROWS.SEND = { { word = "SEND", id = "send", pct = true } }
+ctx.PICK.SEND = { words = { "T1", "T2", "T3", "T4" }, vals = { 1, 2, 3, 4 },
+  enc = "@pick_track",
+  opened = function(p) p.base = ctx.SEND_BASE[PAGES[p.page]] end,
+  rows = function() return ctx.PICK_ROWS.SEND end,
+  row_id = function(p) return tid_n(ctx.PICK.SEND.vals[p.sel], p.base) end,
+  commit = function(p, v)
+    if math.floor(pget("track_sel", 1) + 0.5) ~= v then params:set("track_sel", v) end
+  end }
+-- K3 on DELAY and REVERB: a tap is the throw `th`, a hold THE SEND
+function ctx.send_k3(th)
+  return { label = th.label, lit = th.lit, pid = th.pid,
+    tap = function() if th.lit() then th.poff() else th.pon() end end,
+    hold = function() ctx.pick_open("SEND", "track_sel", nil) end, hold_at = TAP_FRAMES,
+    hold_label = "SEND", release = function() ctx.pick_close(true) end, pick = true }
+end
 function ctx.pick_open(kind, id, n)
   local P = ctx.PICK[kind]
   local cur, sel = math.floor(pget(id, 1) + 0.5), 1
@@ -11823,9 +11871,10 @@ local KEYS = {
     k2 = throw("INF", { "delay_fb" }, function()   -- dub grab: pin the loop
       params:set("delay_fb", 1)   -- knob max -> ~0.98 fb, a self-sustaining hold
     end, nil, "throw_inf", "DELAY"),
-    k3 = throw("KILL", { "delay_mix" }, function()  -- cut the echo send
+    -- K3 held is THE SEND (the 122nd change)
+    k3 = ctx.send_k3(throw("KILL", { "delay_mix" }, function()  -- cut the echo send
       params:set("delay_mix", 0)
-    end, nil, "throw_kill", "DELAY"),
+    end, nil, "throw_kill", "DELAY")),
   },
   REVERB = {
     -- WASH swells the tail to a near-infinite hall; BLOOM surges shimmer.
@@ -11836,10 +11885,10 @@ local KEYS = {
     -- codebase ever wrote, so it was permanently the 0.6 fallback — and pulling
     -- shimmer DOWN whenever it already sat above that, which is the opposite of
     -- a surge. Double it, floor at 0.6, ceiling at full.
-    k3 = throw("BLOOM", { "shimmer" }, function() -- shimmer surge
+    k3 = ctx.send_k3(throw("BLOOM", { "shimmer" }, function() -- shimmer surge
       local now = pget("shimmer", 0)
       params:set("shimmer", math.min(1, math.max(0.6, now * 2)))
-    end, nil, "throw_bloom", "REVERB"),
+    end, nil, "throw_bloom", "REVERB")),
   },
   MIX = {
     -- ENG and TAPE are two throws of the same `mix`, so engaging one restores
@@ -11947,7 +11996,9 @@ local function key_def(n)
   local page = PAGES[ctx.page]
   -- a picker whose choice brings rows: K2 steps to the next row (the 114th
   -- change)
-  if n == 2 and ctx.pick and ctx.pick.page == ctx.page and ctx.pick_rows() then
+  -- (THE SEND has one row: K2 stays the page's INF or WASH there)
+  if n == 2 and ctx.pick and ctx.pick.page == ctx.page and ctx.pick_rows()
+      and ctx.pick.kind ~= "SEND" then
     return ctx.PICK_NEXT
   end
   -- an empty TAKE: K3 loads a file into the focused track (the 113th change)
@@ -15313,6 +15364,16 @@ local k1_down, k1_used, k1_last_tap = nil, false, nil
 function enc(n, d)
   ctx.last_input = ctx.frame
   if ctx.alt then k1_used = true end
+  -- K3 down on a key whose hold is a picker, and E2 or E3 turns before the
+  -- hold is due: the turn says it is a hold, so the picker opens now and
+  -- takes this turn (the 122nd change: K3+E2 on DELAY is one gesture). The
+  -- release then closes it and does not tap.
+  local k3 = key_state[3]
+  if n > 1 and ctx.held[3] and not ctx.alt and k3.def and k3.def.pick
+      and not k3.fired and k3.page == ctx.page then
+    k3.fired = true
+    k3.def.hold()
+  end
   if ctx.pick then
     -- THE PICKER: E3 turns the wheel one row a detent, and moves no param
     if n == 1 or ctx.pick.page ~= ctx.page then

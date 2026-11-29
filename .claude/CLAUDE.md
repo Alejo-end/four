@@ -8,7 +8,7 @@ block current, and add a change-log entry for every change.
 
 ---
 
-## STATUS (2026-11-29, after the 121st change; the 110th is deployed, the 111th to the 121st are not)
+## STATUS (2026-11-29, after the 122nd change; the 110th is deployed, the 111th to the 122nd are not)
 
 This block is the one record of the device, the fingerprint and what nobody has heard.
 doc/plan.md points here. Keep it current. When you change it, date it.
@@ -101,8 +101,10 @@ its day. The device runs 199 since 2026-11-21; 211 is not on it yet.
   one synth for each effect slot that is on.
 - SPACE is two sends. Each track's `fx_dly` and `fx_rev` start at 0. The returns are
   added to the dry sum, which never ducks. `dly_rev` sends the echoes into the reverb.
-  E2 raising WET from 0 with no send sends the focus at half (the 112th change). When the effect is up and nothing feeds it, DELAY and REVERB say `NO SEND - K1+E1 THEN E2`
-  (the mix pop's E2 is the send there). Their floor is THE SENDS ROW, and REVERB draws four
+  E2 raising WET from 0 with no send sends the focus at half (the 112th change). K3 held
+  on DELAY and REVERB is THE SEND (the 122nd change): E2 a track's send, E3 the track, the
+  focus lands at the release. When the effect is up and nothing feeds it, DELAY and REVERB
+  say `NO SEND - K3+E2` (the mix pop's E2 is the send there too). Their floor is THE SENDS ROW, and REVERB draws four
   rooms as wide as the screen (the ninety-ninth change).
   The presets in `data/` say `fx_dly = 1` and so on for the tracks that sent before.
 - A track leaves its filter at the level of its take (`dfmTrim`). The output is 7 dB
@@ -279,6 +281,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 120th: the polish's documents: doc/ui rendered again, STATUS and Next work | documents only | |
 | the new effects: PITCH, SHIFT and VOWEL, three effect types after ECHO (PitchShift, FreqShift, BPF; no command, `count: 211`) (engine, Lua, test tools) | no. Needs the engine ritual | no. The user asked for it: "the effects are a bit boring" |
 | 121st: THE FADE (a thing that starts, stops, appears or leaves climbs or falls over the greys in four frames, on every page) and THE SIGNAL (a light runs the chain on the beat, D and R a step lower, the sends flow, SCENE's bar) (Lua, test tools) | no | nothing to hear |
+| 122nd: THE SEND: K3 held on DELAY and REVERB, E2 a track's send at once, E3 the track, the focus at the release; a turn while K3 is down opens any picker at once; `NO SEND - K3+E2`; D and R 1 px lower (Lua, test tools) | no | no |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody
@@ -368,12 +371,12 @@ the number 114 until 2026-11-27). `full-review` was
 merged into `main` on 2026-10-23. mangler2 then forked from mangler and became four.
 doc/changelog.md holds that history.
 
-**Next work:** deploy the 111th to the 121st change: they are Lua only, so rsync (the
+**Next work:** deploy the 111th to the 122nd change: they are Lua only, so rsync (the
 deploy line below) and reload the script, no RESTART; the count stays 211. Then walk them
 on the OLED: the flags' words and K1's list, the pickers' rows (VOICE on GRAIN, MOTION's
 SHAPE, SCENE's CHAIN), LOAD from an empty TAKE (norns's `fileselect` opened from a key has
 not run on the device), EFFECT's halves on real material, MASTER's fader, HAIR and RAIL on
-the dim screen, the fades' four steps and the chain's signal on the OLED (does a step of
+the dim screen, THE SEND (K3+E2 on DELAY and REVERB), the fades' four steps and the chain's signal on the OLED (does a step of
 grey read, is the signal calm or busy at the user's tempo). Still open from the review: erosion on tracks 2 to 4 is engine work, so
 VOICE in PLAY keeps FRZ and SPEED/PITCH there.
 The 89th to the 110th change are on the norns (2026-11-29). The user tests them:

@@ -110,7 +110,7 @@ One idiom for one thing, on every page.
 | THE NEEDLE | a 1 px line at HAND, y 23 to 43: a head that READS | TAKE, VOICE, TAPE, PADS, MASTER |
 | THE FLAG | a 5 x 5 block on a line: a head that WRITES. A pass that runs: solid. The place of the next pass: hollow. A locked ring: hollow and dim | TAKE, VOICE on the input, TAPE |
 | THE MAP | the floor of a page that holds material. The 60 s are a HAIR rail. The recorded part is at LAB. The window or loop is 3 px high at VAL. The head is a HAND tick | TAKE, VOICE, TAPE |
-| THE CHAIN | `F 1 2` and, after a step down, `D R` 2 px lower, at x 96 to 126 of the title row: the focused track's path, and its descent into the shared effects (the 121st change). The stage this page edits is at HAND with a line under it (VAL while it does not sound). A stage that sounds is at VAL, one that does not is at LAB (the 111th change: RAIL did not read on the OLED). THE SIGNAL runs it on the beat (2.9) | FILTER, DELAY, REVERB (EFFECT's two halves are its two middle stages since the 115th change) |
+| THE CHAIN | `F 1 2` and, after a step down, `D R` 1 px lower (the 122nd change; 2 px in the 121st put their line under THE SAY), at x 96 to 126 of the title row: the focused track's path, and its descent into the shared effects (the 121st change). The stage this page edits is at HAND with a line under it (VAL while it does not sound). A stage that sounds is at VAL, one that does not is at LAB (the 111th change: RAIL did not read on the OLED). THE SIGNAL runs it on the beat (2.9) | FILTER, DELAY, REVERB (EFFECT's two halves are its two middle stages since the 115th change) |
 | THE SENDS ROW | the floor of the two shared effects: for each track its number and a 20 px bar of its send. Bright while that track sounds. A line under the focused track's number. THE FLOW runs along a bar that feeds (2.9) | DELAY, REVERB |
 | THE LEVEL BAR | travel at RAIL, meter at VAL, knob as a tick, two dots at 0 dB | TRACKS, the mix pop, MASTER |
 | THE STEREO METER | two 2 px bars with peak pips | TAKE (while it records), MASTER |
@@ -160,7 +160,7 @@ centred chip and TRACKS's `DELAY WET IS 0` line. A message that holds as long as
 (TAPE's `NO SOUND - K1+E3 SOURCE`) is the same band, with no time limit.
 
 An empty page asks in one voice, in the middle of the stage: `EMPTY - K2 REC`.
-An effect that is up with nothing sent into it asks the same way: `NO SEND - K1+E1`.
+An effect that is up with nothing sent into it asks the same way: `NO SEND - K3+E2` (the 122nd change).
 
 ### 2.9 Motion
 
@@ -219,7 +219,7 @@ path. four's version is in its greys and on its own grid, and each one is data:
 | Name | What moves | What it means |
 |---|---|---|
 | THE SIGNAL | once a beat a light runs THE CHAIN: F, 1, 2, the step, then D and R in the same frame. A stage that works flashes white, one that lets the sound through as it is (an open filter, an empty slot) flashes to VAL, a send that is shut is not reached | the direction of the sound through the focused track, which stages act on it, and that the two sends are two taps of one sound. Only while the focused track is heard |
-| THE DESCENT | D and R stand 2 px lower than F 1 2, after a step | the sends leave the track's path for the shared effects |
+| THE DESCENT | D and R stand 1 px lower than F 1 2, after a step of three pixels | the sends leave the track's path for the shared effects |
 | THE FLOW | on THE SENDS ROW, a pip every 5 px runs along the bar of a track that sends and sounds, 1 px a frame, toward the effect | sound going down into the effect, as much as the bar is long. A silent track's bar stands still |
 | THE BAR | a line under SCENE's tempo in four parts; the beat that falls flashes white and fades over the greys | the clock: the beat and its place in the bar, which the recall quantize, the chains and a take on the clock wait for |
 
@@ -403,7 +403,7 @@ the same way on each page.
 | K1+E2, K1+E3 | DRIVE, CRUSH | AMT 2, RATE 2 | TIME, SYNC | SIZE, DAMP |
 | K2 (a throw) | OPEN | ON | INF | WASH |
 | K3 tap | next type | next type | KILL | BLOOM |
-| K3 hold | the picker | the picker | KILL while held | BLOOM while held |
+| K3 hold | the picker | the picker | THE SEND (the 122nd change; KILL while held is `throw_kill`) | THE SEND (BLOOM while held is `throw_bloom`) |
 | Off | the curve is flat at the top | the wire is flat | flat and dim, a dim tag | flat and dim, a dim tag |
 
 **THE CHAIN** is the map of the family. On FILTER it shows that slot 1 is on and that the
@@ -438,7 +438,7 @@ at all. The pages sit in the chain's order under E1.
 - **The light walks the echoes** at the delay's own time while a track that sends is
   sounding. With no sound going in, the taps rest at LAB.
 - `INF`, `KILL` and `>REV` (the echoes go into the reverb) are quiet words.
-- The floor is THE SENDS ROW. With no send open the stage says `NO SEND - K1+E1`.
+- The floor is THE SENDS ROW. With no send open the stage says `NO SEND - K3+E2`.
 
 **REVERB** (`reverb`, `reverb_shimmer`, `reverb_small`, `reverb_off`, animation `reverb`).
 - The four squares of the 18th change become **four rooms as wide as the screen**. Their
@@ -453,6 +453,28 @@ focused track's send into that page's effect.
 See `mixpop_send` and `anim_mixpop`. K1 held, E1
 picks the track, E2 sends it. The grid on TRACKS stays for the sends between tracks.
 DECISION 1.
+
+**THE SEND (the 122nd change).** The user, after playing the 110th change: the send into
+DELAY and REVERB "would be a little easier. It's a bit hidden" (K1+E1, then E2). The
+brief suggested K1+E2 on a live sends row. K1+E2 is TIME on DELAY and SIZE on REVERB, so
+that gesture would hide a sound knob to show another. K3 held is THE PICKER on six pages
+already (VOICE, TRACKS, FILTER, EFFECT, MOTION, SCENE), so on DELAY and REVERB it is the
+picker of the sends:
+
+- K3 held: E2 is a track's send into this page's effect, heard at once. E3 walks the
+  track, the focus first, and the focus lands on it at the release. K1 puts the sends back
+  and closes it, as every picker does.
+- It draws no wheel: the page stays, so the echoes or the rooms answer as the send rises.
+  The floor's row holds the track in the hand (a white cell, its bar at HAND), and the
+  title row says what is sent (`T2 INTO DELAY 30%`, strings built once).
+- A turn of E2 or E3 while K3 is down opens any picker at once, so `K3+E2` is one gesture
+  and the hold's wait (`TAP_FRAMES`) is only for a hold with no turn. The release then
+  closes it and does not tap.
+- A tap of K3 is KILL or BLOOM as before. Their hold (the throw while held) stays a param,
+  `throw_kill` and `throw_bloom`, for MIDI. K2 stays INF or WASH inside it (one row: no
+  NEXT).
+- The invitation names it: `NO SEND - K3+E2`. The first send (the 112th change) and the
+  mix pop's E2 stay.
 
 ### 3.6 MASTER (was MIX)
 
@@ -541,7 +563,7 @@ four track cells of the header, and the first page is under them.
 | The page named MIX | MASTER |
 | `K1+E3 FADES` on SCENE | The footer's word FADE under K1 |
 | `SILENT / SEE MIX` on TAPE | The state word `SEE MASTER` |
-| `NO SEND - TRACKS K1` | `NO SEND - K1+E1` |
+| `NO SEND - TRACKS K1` | `NO SEND - K3+E2` (the 122nd change; `NO SEND - K1+E1 THEN E2` from the 99th) |
 | Messages in four places | THE SAY |
 
 Every param id stays. The new state is transient (`ctx.pick`, `ctx.mix_pop`, `ctx.land`),

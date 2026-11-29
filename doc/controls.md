@@ -45,6 +45,12 @@ FILTER or EFFECT is THE PICKER: E3 turns the wheel and the choice lands at
 the release; K1 closes it with no change. Each track has its own drive
 and crush (FILTER, K1). Dry/wet (MIX, K1) is one for all tracks.
 
+THE SEND: K3 held on DELAY or REVERB. E2 sets a track's send into that
+page's effect at once, E3 picks the track (the focus first), and the
+focus lands on it at the release; K1 puts the sends back. A turn while K3
+is down opens it at once, so K3+E2 is one gesture. A tap of K3 is still
+KILL or BLOOM. The mix pop's E2 (K1+E1, then E2) sends too.
+
 VOICE: the knobs follow the focused track's mode. FRZ holds GRAIN, PV and
 CLOUD. In WARP, and in PLAY on tracks 2 to 4, it waits for one of those
 modes, and VOICE draws HELD dim. LIVE's K2 is LOCK on every track. In the
@@ -70,8 +76,8 @@ K3 is still UNDO). On an empty VOICE, and while a pass records, K2 is REC.
 | TAPE | RATE `tape_rate` | LOOP `loop_end` | PRE `tape_pre` | SOURCE `cut_source` | REC* | REV* | yes |
 | FILTER | CUTOFF `cutoff` | RESO `resonance` | DRIVE `drive` | CRUSH `crush` | OPEN* | TYPE, hold TYPE | no |
 | EFFECT | AMOUNT `effect_amt` | RATE `effect_rate` | AMT 2 `effect2_amt` | RATE 2 `effect2_rate` | ON* | TYPE, hold TYPE | no |
-| DELAY | WET `delay_mix` | FEEDBACK `delay_fb` | TIME `delay_time` | SYNC `delay_sync` | INF* | KILL* | no |
-| REVERB | WET `rev_mix` | DECAY `rev_decay` | SIZE `rev_size` | DAMP `rev_damp` | WASH* | BLOOM* | no |
+| DELAY | WET `delay_mix` | FEEDBACK `delay_fb` | TIME `delay_time` | SYNC `delay_sync` | INF* | KILL, hold SEND | no |
+| REVERB | WET `rev_mix` | DECAY `rev_decay` | SIZE `rev_size` | DAMP `rev_damp` | WASH* | BLOOM, hold SEND | no |
 | MIX | MIX `mix` | OUT `out_level` | MONITOR `monitor_level` | DRY/WET `dry_wet` | ENG* | TAPE* | no |
 | PADS | SLICE `seq_slice` | PITCH `pad_pitch` | VOICE `pad_voice` | RELEASE `voice_rel` | PAD, sounds while held | ROUTE* | no |
 | MOTION (lanes) | LANE `@mo_sel` | DEPTH `motion_depth` | LENGTH `motion_len` | PASS `motion_bars` | REC* | PLAY* | yes |

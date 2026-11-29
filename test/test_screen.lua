@@ -1315,9 +1315,9 @@ do
   for x = 20, 108 do if px(x, 31) == U.VAL then inv = true end end
   ok(inv, "...and with no send the stage says how to feed it")
   -- the chain: D underlined; the sends row: a bar as wide as the send
-  ok(px(U.CH_X[4], 19) == U.VAL, "DELAY: D is underlined in the chain, at VAL while no send feeds it")
+  ok(px(U.CH_X[4], 20) == U.VAL, "DELAY: D is underlined in the chain, at VAL while no send feeds it")
   params:set("fx_dly", 0.5); redraw()
-  ok(px(U.CH_X[4], 19) == 15, "...and at HAND once the track sends")
+  ok(px(U.CH_X[4], 20) == 15, "...and at HAND once the track sends")
   local bx = U.SEND_X[1]
   local w = 0
   for x = bx, bx + 22 do if px(x, 50) >= U.LAB then w = w + 1 end end
@@ -1353,7 +1353,7 @@ do
   T.goto_page("REVERB"); CTX.page_flash = nil; redraw()
   ok(not white(10, 54), "REVERB at wet 0 has nothing white")
   params:set("rev_mix", 0.5); params:set("fx_rev", 1); redraw()
-  ok(px(2, 11) == 15 and px(U.CH_X[5], 19) == 15, "REVERB up: the decay's chip is white, R underlined")
+  ok(px(2, 11) == 15 and px(U.CH_X[5], 20) == 15, "REVERB up: the decay's chip is white, R underlined")
   local function room_w()
     local x0, x1 = 999, -1
     for x = 0, 127 do for y = 22, 45 do if px(x, y) > 0 then x0 = math.min(x0, x); x1 = math.max(x1, x) end end end
@@ -1629,6 +1629,45 @@ do
   end
   ok(seen[1] and seen[2] and seen[3] and seen[4], "THE BAR: each beat of the bar flashes in turn under the tempo")
   U.still = true
+end
+
+-- ============================================================================
+-- THE SEND drawn (the 122nd change): the invitation names K3+E2; with K3
+-- held the floor's row holds the track in the hand (a white cell, its bar
+-- at HAND as E2 turns it) and the title row says what is sent
+-- ============================================================================
+do
+  local U = CTX.ui
+  local keep = {}
+  for _, id in ipairs({ "fx_dly", "t2_fx_dly", "t3_fx_dly", "t4_fx_dly" }) do
+    keep[id] = params:get(id); params:set(id, 0)
+  end
+  local dm = params:get("delay_mix")
+  params:set("delay_mix", 0.4); params:set("track_sel", 1)
+  T.goto_page("DELAY"); CTX.page_flash = nil; CTX.say_text = nil
+  _h.run_ticks(2)
+  ok(Mp.SP.HINT == "NO SEND - K3+E2", "with no send, DELAY asks for K3+E2")
+  local ink = 0
+  for x = 20, 108 do if px(x, 33) > 0 then ink = ink + 1 end end
+  ok(ink > 20, "...in the middle of its stage")
+  key(3, 1); CTX.frame = CTX.frame + CTX.TAP_FRAMES + 1; CTX.tick_keys()
+  enc(2, 50); redraw()
+  local x0 = U.SEND_X[1]
+  ok(px(1, 47) == 15 and px(6, 54) == 15, "K3 held: track 1's number is a white cell on the floor")
+  ok(px(x0, 50) == 15 and px(x0 + 9, 50) == 15 and px(x0 + 10, 50) == U.HAIR,
+    "...its bar at HAND, as long as its send (half: 10 px)")
+  ok(px(0, 10) == U.RAIL and px(64, 15) > 0, "...and the title row says what is sent")
+  local hl = 0
+  for x = 20, 108 do for y = 13, 17 do hl = math.max(hl, px(x, y)) end end
+  ok(hl == 15, "...at HAND")
+  ok(Mp.FOOT.k3 == "SEND", "...and K3's pill names SEND")
+  local e = 0
+  for y = 24, 44 do if px(4, y) > 0 then e = e + 1 end end
+  ok(e > 10, "...while the stage answers: the onset of the echoes stands")
+  key(1, 1); key(1, 0); key(3, 0)
+  for id, v in pairs(keep) do params:set(id, v) end
+  params:set("delay_mix", dm)
+  T.goto_page("TAKE")
 end
 
 T.report("screen harness OK")

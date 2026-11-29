@@ -120,7 +120,7 @@ function M.fade_reset()
   for k in pairs(AF) do AF[k], AL[k] = nil, nil end
 end
 
--- ---- THE BEAT (the 122nd change): the clock, as frames since its last
+-- ---- THE BEAT (the 121st change): the clock, as frames since its last
 -- beat (0 on the beat) and the beat's number in the bar (1 to 4). The norns
 -- clock's beats, or in the offscreen norns a count from the frames.
 function M.beat()
@@ -221,7 +221,7 @@ function M.t_word(str, l)
   ptext(str, M.tx, 13, 1, l or LAB)
   M.tx = M.tx + text_w(str, 1) + 5
 end
--- THE BAR (the 122nd change): a line under the word just written (the
+-- THE BAR (the 121st change): a line under the word just written (the
 -- tempo), in four parts, one for each beat of the bar. The beat that falls
 -- now flashes white and fades over the greys before the next one. The rhythm
 -- the recall quantize, the chains and the takes on the clock wait for.
@@ -379,14 +379,15 @@ function M.chain_state()
   on.R = pget(tid("fx_rev"), 0) > 0.001 and pget("rev_mix", 0) > 0.001
   return on
 end
--- THE DESCENT (the 122nd change): D and R stand 2 px lower than F 1 2, after
+-- THE DESCENT (the 121st change): D and R stand 1 px lower than F 1 2, after
 -- a step down: the sends leave the track's own path for the shared effects.
+-- (Their line is at y 20, inside the title row: THE SAY covers it.)
 -- THE SIGNAL: while the focused track sounds, a light runs the chain once a
 -- beat, F, 1, 2, the step, then D and R together (two taps of one sound). A
 -- stage that works flashes white; a stage that lets the sound through as it
 -- is (an open filter, an empty slot) flashes to VAL; a send that is shut is
 -- not reached and stays dark. A stage turning on or off fades (THE FADE).
-M.CH_Y = { 13, 13, 13, 15, 15 }
+M.CH_Y = { 13, 13, 13, 14, 14 }
 M.CH_T = { 0, 1, 2, 4, 4 }     -- the frame of the beat at which the light reaches it
 function M.chain(here, flow)
   local on = M.chain_state()
@@ -426,11 +427,11 @@ end
 -- ids: the four send params. sounds(n): does track n sound. live: the effect
 -- is up. M.SEND_X[n] is the bar's left edge, M.SEND_W its travel.
 M.SEND_X, M.SEND_W = { 9, 41, 73, 105 }, 20
--- THE FLOW (the 122nd change): while a track sends and sounds, light runs
+-- THE FLOW (the 121st change): while a track sends and sounds, light runs
 -- along its bar toward the effect, a pip every 5 px at 1 px a frame: the
 -- sound going down into the shared effect, as much of it as the bar is long.
 -- A send that opens or shuts fades (THE FADE). `hand` (or nil): the track
--- whose send K3 held turns (the 123rd change): its number is a white cell
+-- whose send K3 held turns (the 122nd change): its number is a white cell
 -- and its bar is at HAND.
 function M.sends_row(ids, focus, sounds, live, hand)
   local pget, f = C.pget, C.frame or 0

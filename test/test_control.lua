@@ -6205,4 +6205,67 @@ do
   T.goto_page("TAKE")
 end
 
+-- ============================================================================
+-- THE SEND (the 122nd change): K3 held on DELAY and REVERB. E3 the track,
+-- E2 its send into the page's effect at once, the focus lands at the release;
+-- K1 puts the sends back; a tap is still KILL or BLOOM; a turn while K3 is
+-- down opens it at once
+-- ============================================================================
+do
+  local function hold3() key(3, 1); CTX.frame = CTX.frame + CTX.TAP_FRAMES + 1; CTX.tick_keys() end
+  local DLY = { "fx_dly", "t2_fx_dly", "t3_fx_dly", "t4_fx_dly" }
+  local REV = { "fx_rev", "t2_fx_rev", "t3_fx_rev", "t4_fx_rev" }
+  local keep = {}
+  for _, id in ipairs(DLY) do keep[id] = params:get(id); params:set(id, 0) end
+  for _, id in ipairs(REV) do keep[id] = params:get(id); params:set(id, 0) end
+  local dm, rm, sh = params:get("delay_mix"), params:get("rev_mix"), params:get("shimmer")
+  params:set("delay_mix", 0.4); params:set("rev_mix", 0.4)
+  params:set("track_sel", 1)
+  T.goto_page("DELAY")
+  ok(CTX.key_def(3).label == "KILL" and CTX.key_def(3).hold_label == "SEND",
+    "DELAY: K3 tap KILL, held SEND")
+  hold3()
+  ok(CTX.pick and CTX.pick.kind == "SEND" and CTX.pick.sel == 1, "K3 held opens THE SEND on the focus")
+  ok(CTX.enc_param(2) == "@pick_row" and CTX.enc_param(3) == "@pick_track", "...E2 the send, E3 the track")
+  ok(CTX.key_def(2).label == "INF", "...and K2 is still INF (one row: no NEXT)")
+  enc(2, 30)
+  ok(math.abs(params:get("fx_dly") - 0.3) < 0.011 and params:get("delay_mix") == 0.4,
+    "...E2 sets track 1's send at once and leaves WET (" .. params:get("fx_dly") .. ")")
+  enc(3, 2)
+  ok(CTX.pick.sel == 3 and params:get("track_sel") == 1, "...E3 walks to track 3; the focus waits")
+  enc(2, 20)
+  ok(math.abs(params:get("t3_fx_dly") - 0.2) < 0.011, "...E2 now sends track 3")
+  key(3, 0)
+  ok(not CTX.pick and params:get("track_sel") == 3, "...the release lands the focus on track 3")
+  ok(params:get("delay_mix") == 0.4, "...and the release does not tap KILL")
+  -- K1 puts the sends back
+  hold3(); enc(2, 40); key(1, 1); key(1, 0); key(3, 0)
+  ok(math.abs(params:get("t3_fx_dly") - 0.2) < 0.011 and not CTX.pick,
+    "K1 closes it and puts the send back")
+  -- a tap is KILL, as before, and a second tap brings WET back
+  key(3, 1); key(3, 0)
+  ok(params:get("delay_mix") == 0, "a tap is KILL")
+  key(3, 1); key(3, 0)
+  ok(params:get("delay_mix") == 0.4, "...and a second tap brings WET back")
+  -- one gesture: E2 turned while K3 is down opens it at once
+  key(3, 1); enc(2, 10)
+  ok(CTX.pick and CTX.pick.kind == "SEND" and math.abs(params:get("t3_fx_dly") - 0.3) < 0.011,
+    "K3+E2 at once: the turn opens THE SEND and sends")
+  key(3, 0)
+  ok(params:get("delay_mix") == 0.4 and not CTX.pick, "...and its release does not tap")
+  -- REVERB: the same into the reverb, a tap is BLOOM
+  T.goto_page("REVERB")
+  params:set("track_sel", 2)
+  hold3(); enc(2, 25); key(3, 0)
+  ok(math.abs(params:get("t2_fx_rev") - 0.25) < 0.011 and params:get("t2_fx_dly") == 0,
+    "REVERB: K3 held, E2 sends the focus into the reverb only")
+  key(3, 1); key(3, 0)
+  ok(params:get("shimmer") >= 0.6, "...and a tap is BLOOM")
+  key(3, 1); key(3, 0)
+  for id, v in pairs(keep) do params:set(id, v) end
+  params:set("delay_mix", dm); params:set("rev_mix", rm); params:set("shimmer", sh)
+  params:set("track_sel", 1)
+  T.goto_page("TAKE")
+end
+
 T.report("control harness OK")

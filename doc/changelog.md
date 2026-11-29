@@ -6673,3 +6673,37 @@ what the device does without reading (c), and for the chain to read better (d). 
   within 2 us. Primitive calls: FILTER 985 (983), DELAY 466 (462), REVERB 738 (735), SCENE
   550 (546). The garbage of 30 redraws is unchanged on every page.
 - Not on the norns. Nothing to hear.
+
+## The 122nd change: THE SEND (2026-11-29)
+
+The user, after playing the 110th change (doc/ux-feedback.md item 37 e): the send into DELAY
+and REVERB "would be a little easier. It's a bit hidden". It was K1+E1, then E2 in the mix
+pop. Lua only.
+- K3 HELD ON DELAY AND REVERB IS THE SEND, a picker with no wheel drawn
+  (`ctx.PICK.SEND`, `ctx.send_k3`, `ctx.SEND_BASE`): E2 is a track's send into the page's
+  effect, heard at once; E3 walks the track (the focus first), and the focus lands on it at
+  the release; K1 puts the sends back. The page stays as it is, so the echoes or the rooms
+  answer as the send rises; the floor's row holds the track in the hand (a white cell, its
+  bar at HAND) and the title row says what is sent (`T2 INTO DELAY 30%`, `M.SP.SAYS`,
+  built once). The footer reads SEND and TRACK, K3's pill SEND. K2 stays INF or WASH inside
+  it (THE SEND has one row: no NEXT).
+- Why not K1+E2, the brief's suggestion: K1+E2 is TIME on DELAY and SIZE on REVERB, so it
+  would hide a sound knob to show another. K3 held is the picker on six pages already.
+- A TURN OPENS THE PICKER: E2 or E3 turned while K3 is down, before the hold is due, opens
+  any picker at once and takes the turn (VOICE, TRACKS, FILTER, EFFECT, MOTION, SCENE and
+  now THE SEND). `K3+E2` is one gesture; the release then closes it and does not tap. It
+  was a turn of the page's knob, followed by a tap at the release.
+- A tap of K3 is KILL or BLOOM as before. Their hold, the throw while held, is no longer on
+  the key: it stays the momentary param `throw_kill` or `throw_bloom` for MIDI.
+- The invitation names the gesture: `NO SEND - K3+E2`. The first send (the 112th change)
+  and the mix pop's E2 stay.
+- THE DESCENT is 1 px (it was 2 in the 121st change): D's and R's line at y 21 stood below
+  THE SAY's band. Their line is at y 20.
+- doc/controls.md: DELAY `KILL, hold SEND`, REVERB `BLOOM, hold SEND`, and a paragraph on
+  THE SEND.
+- test_control: the hold, E2 on the focus, E3 to track 3 with the focus waiting, the
+  release landing the focus and not tapping, K1 putting the send back, KILL's tap and its
+  return, K3+E2 at once, REVERB's send and BLOOM. test_screen: the invitation, the white
+  cell, the bar at HAND as long as the send, the sentence at HAND, the pill, the stage still
+  drawn.
+- Not on the norns. Not heard.
