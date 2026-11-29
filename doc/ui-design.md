@@ -222,6 +222,7 @@ path. four's version is in its greys and on its own grid, and each one is data:
 | THE DESCENT | D and R stand 1 px lower than F 1 2, after a step of three pixels | the sends leave the track's path for the shared effects |
 | THE FLOW | on THE SENDS ROW, a pip every 5 px runs along the bar of a track that sends and sounds, 1 px a frame, toward the effect | sound going down into the effect, as much as the bar is long. A silent track's bar stands still |
 | THE BAR | a line under SCENE's tempo in four parts; the beat that falls flashes white and fades over the greys | the clock: the beat and its place in the bar, which the recall quantize, the chains and a take on the clock wait for |
+| THE LIVE DOTS (the 123rd change) | a page's dot in the header is at LAB, not 2, while that page's part works. Read every 8 frames (`Mp.DOT_TEST`, `Mp.DOT_LIVE`, `Mp.DOT_LV`). It does not fade: 2 to LAB is too short a ramp to show, and twelve fades a frame cost more than the dots | what runs in the whole instrument, from any page: TAKE a pass, VOICE the focused track heard, TRACKS any track, TAPE heard or recording, FILTER and EFFECT acting on a heard focus, DELAY and REVERB fed, MASTER sound at the output (`amp_out`), PADS the sequencer or a held pad, MOTION a loop or a modulator, SCENE a fade, an orbit or a chain. STOP rests them all |
 
 Every one of them is a function of `ctx.frame` or the clock's beats, allocates nothing and
 costs a few rects (section 6.4 lists the cost). `U.still` (the tests and the gallery) holds

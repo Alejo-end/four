@@ -6707,3 +6707,32 @@ pop. Lua only.
   cell, the bar at HAND as long as the send, the sentence at HAND, the pill, the stage still
   drawn.
 - Not on the norns. Not heard.
+
+## The 123rd change: THE LIVE DOTS, and the pictures (2026-11-29)
+
+Lua only, with the manual's pictures.
+- THE LIVE DOTS: a page's dot in the header is at LAB, not 2, while that page's part of the
+  instrument works now, so the twelve dots show from any page what runs (`Mp.DOT_TEST`,
+  `Mp.DOT_LIVE`, `Mp.DOT_LV`): TAKE a pass, VOICE the focused track heard, TRACKS any track,
+  TAPE heard or recording, FILTER and EFFECT acting on a heard focus, DELAY and REVERB fed
+  by a sounding track, MASTER sound at the output (`amp_out`, a system poll that always
+  runs), PADS the sequencer or a held pad, MOTION a loop or a modulator, SCENE a fade, an
+  orbit or a chain. STOP rests them all. Read every 8 frames; a first version read every 4
+  frames and faded each dot, and cost 10 us a frame on every page in the bench (2 to LAB is
+  too short a ramp to show a fade). The page's own dot stays white, and the dot just left
+  keeps its afterglow over a live one.
+- THE SEND's sentence takes the say's place: the first send's `T1 SENDS 50%` no longer
+  covers `T1 INTO DELAY 35%` when K3 is held right after it.
+- The render suite: `DELAY_NO_SEND` and `DELAY_SEND`. doc/ui is rendered again with Lua 5.3
+  (`test/uisim/gallery.py`, now with `delay-send.png`): the chain's descent, the live dots.
+  The manual shows THE SEND under DELAY and says what the dots mean.
+- test_screen: VOICE's and DELAY's dots at LAB while they work, TAKE's and PADS's at 2, all
+  at 2 under STOP.
+- The cost of the 121st to the 123rd change, the offscreen renderer with Lua 5.3, the
+  pages' Lua alone (a screen of no-ops), the least of three runs of 3000 redraws a page:
+  the twelve pages' mean 147.4 us a frame against 141.0 at the 120th change in the same
+  session (+6.4 us, 4.5%). The most: FILTER +11.1, DELAY +10.7, REVERB +10.7 (the chain's
+  signal and the flow), SCENE +6.0 (the bar), the others +4 to +6 (the header's and the
+  footer's fades, the dots). Primitive calls: FILTER 985 (983), DELAY 466 (462), REVERB 738
+  (735), SCENE 550 (546), the others the same. No page allocates more in 30 redraws.
+- Not on the norns. Nothing to hear.

@@ -8,7 +8,7 @@ block current, and add a change-log entry for every change.
 
 ---
 
-## STATUS (2026-11-29, after the 122nd change; the 110th is deployed, the 111th to the 122nd are not)
+## STATUS (2026-11-29, after the 123rd change; the 110th is deployed, the 111th to the 123rd are not)
 
 This block is the one record of the device, the fingerprint and what nobody has heard.
 doc/plan.md points here. Keep it current. When you change it, date it.
@@ -80,7 +80,8 @@ its day. The device runs 199 since 2026-11-21; 211 is not on it yet.
   law in the kit for every page (a thing that starts, stops, appears or leaves climbs or
   falls over the greys in four frames), and THE SIGNAL (a light runs the focused track's
   chain on the beat, D and R a step lower, light flows along a send's bar, SCENE's bar
-  under the tempo).
+  under the tempo, the header's page dots glow while their part works). THE SEND (the
+  122nd): K3 held on DELAY and REVERB sets the sends.
 - THE S-4 WORK (the 104th to the 109th change, doc/s4-build-plan.md): every throw is a
   param (`throw_*`), FOLLOW, scenes that chain and Program Change (`scene_rule`,
   `scene_pc`), copy a track (K1+K3 twice on TRACKS), three grain randoms (`grain_rev`,
@@ -282,6 +283,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | the new effects: PITCH, SHIFT and VOWEL, three effect types after ECHO (PitchShift, FreqShift, BPF; no command, `count: 211`) (engine, Lua, test tools) | no. Needs the engine ritual | no. The user asked for it: "the effects are a bit boring" |
 | 121st: THE FADE (a thing that starts, stops, appears or leaves climbs or falls over the greys in four frames, on every page) and THE SIGNAL (a light runs the chain on the beat, D and R a step lower, the sends flow, SCENE's bar) (Lua, test tools) | no | nothing to hear |
 | 122nd: THE SEND: K3 held on DELAY and REVERB, E2 a track's send at once, E3 the track, the focus at the release; a turn while K3 is down opens any picker at once; `NO SEND - K3+E2`; D and R 1 px lower (Lua, test tools) | no | no |
+| 123rd: THE LIVE DOTS (a page's dot glows while its part works, read every 8 frames), THE SEND's sentence over the say, doc/ui rendered again with `delay-send.png` (Lua, test tools, documents) | no | nothing to hear |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody
@@ -371,7 +373,7 @@ the number 114 until 2026-11-27). `full-review` was
 merged into `main` on 2026-10-23. mangler2 then forked from mangler and became four.
 doc/changelog.md holds that history.
 
-**Next work:** deploy the 111th to the 122nd change: they are Lua only, so rsync (the
+**Next work:** deploy the 111th to the 123rd change: they are Lua only, so rsync (the
 deploy line below) and reload the script, no RESTART; the count stays 211. Then walk them
 on the OLED: the flags' words and K1's list, the pickers' rows (VOICE on GRAIN, MOTION's
 SHAPE, SCENE's CHAIN), LOAD from an empty TAKE (norns's `fileselect` opened from a key has

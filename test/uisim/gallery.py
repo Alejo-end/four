@@ -50,6 +50,7 @@ SHOTS = {
     "effect-vowel": "base_06_EFFECT_VOWEL",
     "delay": "base_07_DELAY",
     "delay-inf": "base_07_DELAY_INF",
+    "delay-send": "base_07_DELAY_SEND",
     "reverb": "base_08_REVERB",
     "reverb-shimmer": "base_08_REVERB_SHIMMER",
     "mix": "base_09_MIX",

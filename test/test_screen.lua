@@ -1670,4 +1670,30 @@ do
   T.goto_page("TAKE")
 end
 
+-- ============================================================================
+-- THE LIVE DOTS (the 123rd change): a page's dot is at LAB while its part
+-- works, at 2 while it rests; STOP rests them all
+-- ============================================================================
+do
+  local U = CTX.ui
+  local function dot(name)
+    for i, p in ipairs(CTX.PAGES) do
+      if p == name then return px(Mp.DOT_X0 + (i - 1) * 3, 4) end
+    end
+  end
+  params:set("track_sel", 1); params:set("mode", 5); params:set("stop_all", 0)
+  params:set("fx_dly", 0.5); params:set("delay_mix", 0.4)
+  params:set("rec", 0); params:set("motion_play", 0)
+  T.goto_page("SCENE"); CTX.page_flash = nil
+  params:set("orbit_on", 0); params:set("scene_morph_amt", 0)
+  _h.run_ticks(12)
+  ok(dot("VOICE") == U.LAB and dot("DELAY") == U.LAB,
+    "THE LIVE DOTS: VOICE and DELAY work, their dots at LAB (" .. dot("VOICE") .. " " .. dot("DELAY") .. ")")
+  ok(dot("TAKE") == 2 and dot("PADS") == 2, "...TAKE (no pass) and PADS (no sequence) rest at 2")
+  params:set("stop_all", 1); _h.run_ticks(12)
+  ok(dot("VOICE") == 2 and dot("DELAY") == 2, "...and STOP rests them all")
+  params:set("stop_all", 0); params:set("fx_dly", 0); params:set("delay_mix", 0)
+  T.goto_page("TAKE")
+end
+
 T.report("screen harness OK")

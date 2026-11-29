@@ -286,6 +286,8 @@ to come back to.
 |---|---|
 | ![DELAY](ui/delay.png) | ![DELAY held](ui/delay-inf.png) |
 | Each bar is one echo. A light walks them while a track feeds the delay. | K2 holds the echoes forever. |
+| ![THE SEND](ui/delay-send.png) | |
+| Hold K3 and turn E2: the track sends into the delay as you turn. | |
 | ![REVERB](ui/reverb.png) | ![REVERB with shimmer](ui/reverb-shimmer.png) |
 | The room: four rooms, each denser than the one inside it. SIZE is their size. | K3 adds the shimmer. |
 
@@ -483,6 +485,13 @@ The header shows what runs, from every page. It starts with the four track cells
   under the number marks the focused track.
 - A bright number is a track that sounds. A dim one is silent. It brightens and dims over
   a quarter of a second as the track starts and stops.
+
+The twelve dots at the top right are the pages, this one white. A dot that glows grey is a
+page whose part of the instrument works now: a take that records, a track that sounds, a
+tape that plays, a filter or an effect that acts on the focused track, a delay or a reverb
+that a sounding track feeds, sound at the output, the pad sequencer, a motion loop or a
+modulator, a scene fade, an orbit or a chain. STOP rests them all. When E1 turns, the dot of
+the page you left fades out behind you.
 - The track that records blinks as a box.
 
 After the title come the flags, in words. TAPE or MOTION with a blinking dot means that

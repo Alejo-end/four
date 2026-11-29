@@ -2199,6 +2199,7 @@ end
 -- turns), the floor's row holds the track in the hand, and the title row
 -- says what E2 has set
 function M.SP.pick(p)
+  C.say_text = nil     -- (the hand's sentence takes the say's place)
   local v = pget(C.tid_n and C.tid_n(p.sel, p.base) or p.base, 0)
   U.say_band(M.SP.SAYS[p.base][p.sel][clamp(floor(v * 100 + 0.5), 0, 100)], U.HAND)
 end
@@ -3311,6 +3312,50 @@ local function draw_tracks(blink, own)
 end
 M.page_title = page_title
 
+-- THE LIVE DOTS (the 123rd change): a page's dot is at LAB, not at 2, while
+-- the part of the instrument it holds works now, so a glance at the twelve
+-- dots from any page shows what runs. Read every 8 frames into M.DOT_LV, the
+-- level of each dot (2 to LAB is too short a ramp for THE FADE to show, and
+-- twelve fades a frame cost more than the dots: measured).
+M.DOT_LIVE, M.DOT_LV, M.dot_read = {}, {}, -99
+M.DOT_TEST = {
+  TAKE = function() return pget("rec", 0) == 1 end,
+  VOICE = function() return M.flows() end,
+  TRACKS = function()
+    for n = 1, 4 do if track_sounds(n) then return true end end
+    return false
+  end,
+  TAPE = function()
+    local _, g = C.mix_gains()
+    return pget("tape_rec", 0) == 1 or (C.twave_any and g > 0.001)
+  end,
+  FILTER = function() return M.flows() and U.chain_state().F end,
+  EFFECT = function()
+    local on = U.chain_state()
+    return M.flows() and (on["1"] or on["2"])
+  end,
+  DELAY = function() return M.SP.fed(M.SP.DLY) and pget("delay_mix", 0) > 0.005 end,
+  REVERB = function() return M.SP.fed(M.SP.REV) and pget("rev_mix", 0) > 0.005 end,
+  MIX = function() return max(C.amp_out[1] or 0, C.amp_out[2] or 0) > 0.01 end,
+  PADS = function() return pget("step_run", 0) == 1 or next(C.pad_held) ~= nil end,
+  MOTION = function()
+    return pget("motion_play", 0) == 1 or (C.lfo and C.lfo.active()) or false
+  end,
+  SCENE = function()
+    return pget("orbit_on", 0) == 1 or pget("scene_morph_amt", 0) > 0.001
+      or (C.scene and C.scene.chain) ~= nil
+  end,
+}
+function M.dot_live_read(frame)
+  if frame - M.dot_read < 8 and frame >= M.dot_read then return end
+  M.dot_read = frame
+  local audible = pget("stop_all", 0) ~= 1
+  for i = 1, #PAGES do
+    local f = M.DOT_TEST[PAGES[i]]
+    M.DOT_LIVE[i] = audible and f ~= nil and f() == true
+    M.DOT_LV[i] = M.DOT_LIVE[i] and U.LAB or 2
+  end
+end
 local function draw_header()
   local page, frame = C.page, C.frame
   local title = page_title()
@@ -3359,11 +3404,12 @@ local function draw_header()
   -- a turn of E1 shows which way it went (THE FADE, the 121st change)
   if M.dot_page ~= page then M.dot_from, M.dot_page, M.dot_at = M.dot_page, page, frame end
   local ga = frame - (M.dot_at or -99)
+  M.dot_live_read(frame)
   for i = 1, #PAGES do
     local dx = dx0 + DOT_OFF[i]
-    local l = 2
+    local l = M.DOT_LV[i]
     if i == page then l = 15
-    elseif i == M.dot_from and ga >= 0 and ga < 4 then l = U.tween(2, 15, 3 - ga) end
+    elseif i == M.dot_from and ga >= 0 and ga < 4 then l = max(l, U.tween(2, 15, 3 - ga)) end
     screen.level(l)
     screen.rect(dx, 4, 2, 2)
     screen.fill()

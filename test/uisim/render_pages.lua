@@ -415,6 +415,17 @@ else
   run_ticks(2)
   redraw()
   export(pfx("DELAY", "_FIRST_SEND"))
+  -- NO SEND, then THE SEND (the 122nd change): K3 held, E2 sends the focus
+  params:set("fx_dly", 0)
+  run_ticks(2)
+  redraw()
+  export(pfx("DELAY", "_NO_SEND"))
+  key(3, 1)
+  enc(2, 35)
+  run_ticks(2)
+  redraw()
+  export(pfx("DELAY", "_SEND"))
+  key(3, 0)
   params:set("fx_dly", fs)
   params:set("delay_mix", 0.35)
   -- REVERB truth shots: WASH swells the tail; shimmer motes drift over it
