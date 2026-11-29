@@ -231,6 +231,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 98th: FILTER and EFFECT: the chain, OPEN's ghost, the still spectrum, the wire through two slots, the picker on both (E2 the slot) (Lua, test tools) | no | nothing to hear |
 | 99th: DELAY and REVERB: the time and decay chips, the walking light, four wide rooms, the sends row (Lua, test tools) | no | nothing to hear. The user to look at `reverb.png` (the rooms) |
 | 100th: TAPE: the reels at the ends, the pack, the map, the source as a tag in every state, the say held while silent (Lua, test tools) | no | nothing to hear |
+| 101st: PADS: the chip PAD n with its lock, the tiles with their real edges, the hit frame, the sequencer's row on the floor (Lua, test tools) | no | nothing to hear |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody

@@ -277,8 +277,14 @@ the tape. A take longer than the tape's 60 seconds fills it, and the page says
 | ![PADS](ui/pads.png) | ![PADS with the sequencer](ui/pads-seq.png) |
 | E2 picks one of eight slices and K2 plays it. | The sequencer draws its pattern under the pads. |
 
+The take is eight tiles, each with the slice it plays. The framed tile is the one E2
+picked, and the box at the top left names it with its voice and pitch (`PAD 3 GRAIN +5`).
+A tile flashes white when it is hit and stays lit while it sounds. After a chop the tiles
+are the real slices, as wide as they are. A line under a number is the slice voice, a dot
+in a tile's corner a pitch.
+
 Each slice has its own voice and pitch. Tap K3, and a MIDI or typing keyboard plays the
-slices with many voices.
+slices with many voices: KEYS lights at the top right, beside one pip for each voice.
 
 The sequencer (`PARAMS > pads - sequencer`) plays the pads on the clock. By default it
 steps through four pads, a bar each. `steps that play` spreads that many hits over `steps`.

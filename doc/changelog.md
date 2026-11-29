@@ -6088,3 +6088,19 @@ of doc/ui-design.md (3.4).
   every state, the band after a second of silence and as long as it lasts, its leave, the
   closing message, and the pack that winds from the left reel to the right.
 - Not on the norns. Nothing to hear.
+
+four, hundred and first change: **PADS (Lua, test tools, documents)**. 2026-11-29. The
+eleventh step of doc/ui-design.md (3.7).
+- The title row: the chip `PAD 3` with its sound lock (`GRAIN +5`, `SLICE`, from a table),
+  `CHOP` or `AUTO` as a quiet word, `KEYS` (a chip at VAL while the keys play the pads)
+  and one pip for each voice at the right, the voices that sound at HAND.
+- The take is eight tiles over the window, each holding the slice its pad plays, with
+  the real edges after a chop. A tile is at HAND for the one frame of its hit (kept by
+  the frame), then at VAL while it rings, with its wave cut out in black. The cursor's
+  tile is framed at HAND. A pitched pad has a dot in its corner, a slice voice a line
+  under its tile, and the numbers stand under the tiles. The head is a line across them.
+- The sequencer's row is on the floor (y 51 to 53) at all times.
+- test_screen's section 6 is rewritten: the step row on the floor, dim while stopped, the
+  framed cursor, the eight tiles, a tile's edge at its cut after a chop, the hit's white
+  frame, VAL while it rings, dark when it stops.
+- Not on the norns. Nothing to hear.

@@ -351,21 +351,55 @@ do
 end
 
 -- ============================================================================
--- 6 · PADS shows the sequencer's pattern at all times
+-- 6 · PADS (the hundred and first change): the sequencer's row on the floor
+--     at all times, the tiles with their real edges, the hit frame
 -- ============================================================================
 do
-  T.goto_page("PADS")
+  local U = CTX.ui
+  T.goto_page("PADS"); CTX.page_flash = nil
   _h.run_ticks(30)
   params:set("step_run", 0)
   params:set("step_len", 8); params:set("step_fill", 3)
   redraw()
   local bars, maxl = 0, 0
   for x = 0, 127 do
-    if px(x, 44) > 0 then bars = bars + 1; maxl = math.max(maxl, px(x, 44)) end
+    for y = 51, 53 do
+      if px(x, y) > 0 then bars = bars + 1; maxl = math.max(maxl, px(x, y)) end
+    end
   end
-  ok(bars > 0, "stopped, the step row is drawn (" .. bars .. " px)")
-  ok(maxl <= 3, "...dim (level " .. maxl .. ")")
+  ok(bars > 0, "stopped, the step row is drawn on the floor, y 51 to 53 (" .. bars .. " px)")
+  ok(maxl <= U.RAIL, "...dim (level " .. maxl .. ")")
   params:set("step_len", 4); params:set("step_fill", 4)
+  -- the tiles: eight of them, the cursor framed at HAND
+  ok(px(2 + Mp.PD.X0, 22) == 15 or px(Mp.PD.X0 - 1, 22) == 15, "the cursor's tile is framed at HAND")
+  -- the gaps between the eight tiles: a black column (or the cursor's frame)
+  local tiles = 1
+  for i = 1, 7 do
+    local g = Mp.PD.X0 + math.floor(i / 8 * Mp.PD.W + 0.5) - 1
+    if px(g, 40) == 0 or px(g, 40) == 15 then tiles = tiles + 1 end
+  end
+  ok(tiles == 8, "the take is eight tiles (" .. tiles .. ")")
+  -- after a chop, the tile edges are the cuts
+  local wlo, _, wspan = CTX.window_bounds()
+  local keep = CTX.pad_cuts
+  CTX.pad_cuts = {}
+  local f = { 0, 0.05, 0.3, 0.35, 0.5, 0.6, 0.7, 0.9, 1 }
+  for i = 1, 9 do CTX.pad_cuts[i] = wlo + f[i] * wspan end
+  redraw()
+  local e = Mp.PD.X0 + math.floor(0.3 * Mp.PD.W + 0.5)
+  ok(px(e - 1, 40) == 0 and px(e, 40) > 0 and px(e - 2, 40) > 0,
+    "after a chop, a tile's edge is its cut (x " .. e .. ")")
+  CTX.pad_cuts = keep
+  -- the hit: a tile is at HAND for the one frame of its hit, then VAL
+  CTX.pad_held[99] = 5
+  _h.run_ticks(1); redraw()
+  local e5 = Mp.PD.X0 + math.floor(5 / 8 * Mp.PD.W + 0.5)
+  ok(px(e5 + 1, 24) == 15, "a pad's hit is white for one frame")
+  _h.run_ticks(1); redraw()
+  ok(px(e5 + 1, 24) == U.VAL, "...then lit at VAL while it rings")
+  CTX.pad_held[99] = nil
+  _h.run_ticks(1); redraw()
+  ok(px(e5 + 1, 24) == U.HAIR, "...and dark again when it stops")
 end
 
 -- ============================================================================

@@ -2138,128 +2138,120 @@ local function body_MIX(frame)
 end
 
 -- ============================================================================
--- 9 · PADS — the take chopped into 8 playable slices: the window zoomed full
---     width over 8 numbered cells, each with its own voice + pitch sound-lock;
---     lit while sounding, the cursor squared for editing.
+-- 9 · PADS — the take as eight tiles (doc/ui-design.md 3.7, the hundred and
+--     first change). The title row: the chip PAD n with its sound lock, CHOP
+--     or AUTO, KEYS (a chip while the keys play the pads) and the voice pips.
+--     The tiles have the real edges (the cuts after a chop), a tile is at
+--     HAND for the one frame of its hit and at VAL while it rings, and the
+--     cursor is framed. Under them the pad numbers and the slice voice's line,
+--     and the sequencer's row on the floor at all times. (Fields of M.PD:
+--     this file is at Lua's limit of 200 locals.)
 -- ============================================================================
+M.PD = { X0 = 4, W = 120, NAME = {}, LOCK = { [0] = {}, [1] = {} }, NUM = {},
+  hit = {}, at = {}, CHOP = "CHOP", AUTO = "AUTO" }
+for i = 0, 7 do M.PD.NAME[i] = "PAD " .. (i + 1); M.PD.hit[i] = false end
+for t = 0, 1 do
+  for p = -48, 48 do
+    M.PD.LOCK[t][p] = (t == 1 and "SLICE" or "GRAIN") .. (p ~= 0 and ((p > 0 and " +" or " ") .. p) or "")
+  end
+end
+for i = 1, 16 do M.PD.NUM[i] = tostring(i) end
+-- tile i's two edges, 0..1 of the window: the cuts after a chop, else eighths
+function M.PD.edges(i, wlo, wspan)
+  local cuts = C.pad_cuts
+  if cuts and #cuts >= 9 then
+    return clamp((cuts[i + 1] - wlo) / wspan, 0, 1), clamp((cuts[i + 2] - wlo) / wspan, 0, 1)
+  end
+  return i / 8, (i + 1) / 8
+end
 local function body_PADS(frame)
+  local P = M.PD
   for i = 0, 7 do pad_lit[i] = false end
   local used = 0
   for _, padi in pairs(C.pad_held) do
     pad_lit[padi] = true
     used = used + 1
   end
-  local routed = pget("pad_input", 0) == 1
-  ptext(routed and "PLAY>PADS" or "PLAY>DRONE", 2, 12, 1, routed and 12 or 5)
-  -- the SELECTED pad's sound-lock: voice + pitch (the cursor editor). e.g. SLC+5
-  local cvi = clamp(floor(pget("seq_slice", 0) + 0.5), 0, 7)
-  local cp = C.pad_pitch and (C.pad_pitch[cvi] or 0) or 0
-  local lk = ((C.pad_type and C.pad_type[cvi] or 0) == 1 and "SLC" or "GRN")
-    .. (cp ~= 0 and ((cp > 0 and "+" or "") .. cp) or "")
-  ptext_c(lk, 72, 12, 1, 6)
-  ptext_r(used .. "/" .. floor(pget("voices", 8) + 0.5) .. "V", 126, 12, 1, 5)
+  local cur = clamp(floor((C.pad_cursor or 0) + 0.5), 0, 7)
+  -- the title row
+  U.title()
+  U.t_chip(P.NAME[cur], true)
+  local cp = clamp(floor((C.pad_pitch and C.pad_pitch[cur] or 0) + 0.5), -48, 48)
+  U.t_word(P.LOCK[(C.pad_type and C.pad_type[cur] or 0) == 1 and 1 or 0][cp], U.VAL)
+  if C.pad_notes then U.t_word(P.AUTO) elseif C.pad_cuts then U.t_word(P.CHOP) end
+  local nv = clamp(floor(pget("voices", 8) + 0.5), 1, 16)
+  for i = 1, nv do U.R(127 - (nv - i + 1) * 2, 13, 1, 5, i <= used and U.HAND or U.RAIL) end
+  local kx = 127 - nv * 2 - 4 - text_w("KEYS", 1)
+  if pget("pad_input", 0) == 1 then
+    U.R(kx - 3, 11, text_w("KEYS", 1) + 5, 9, U.VAL)
+    ptext("KEYS", kx, 13, 1, 0)
+  else
+    ptext("KEYS", kx, 13, 1, U.RAIL)
+  end
   if not C.wave_any and pget("rec", 0) == 0 then
-    ptext_c("EMPTY - K2 REC", 64, 28, 1, 10)
+    U.invite("EMPTY - K2 REC")
     return
   end
-  -- THE TAKE: the window zoomed full width, divided into 8 (a pad is
-  -- self-evidently an eighth of what you recorded)
-  local bx0, bx1, by = 4, 124, 22
-  local sw = (bx1 - bx0) / 8
   local wlo, _, wspan = window_bounds()
-  screen.level(8)
-  wave_lane(wave, bx0, bx1, by, 4, 1, 4, wlo, wspan)
-  -- the slice boundaries, ON the wave. Even eighths when nothing has been
-  -- chopped; the REAL cut positions once something has, because the whole
-  -- point of a chop is that the slices are not evenly spaced and the picture
-  -- has to say so.
-  local cuts = C.pad_cuts
-  screen.level(4)
-  if cuts then
-    for i = 1, #cuts do
-      local f = (cuts[i] - wlo) / wspan
-      if f >= 0 and f <= 1 then
-        screen.rect(bx0 + f * (bx1 - bx0), by - 5, 1, 10)
+  local bx0, bw = P.X0, P.W
+  for i = 0, 7 do
+    local e0, e1 = P.edges(i, wlo, wspan)
+    local tx0 = bx0 + floor(e0 * bw + 0.5)
+    local tx1 = bx0 + floor(e1 * bw + 0.5) - 2
+    if tx1 >= tx0 then
+      local lit = pad_lit[i]
+      -- the hit: the first frame a pad sounds is white, then VAL while it rings
+      -- (kept by the frame: a redraw between two frames keeps the hit white)
+      if lit and not P.hit[i] then P.at[i] = frame end
+      P.hit[i] = lit
+      local first = lit and P.at[i] == frame
+      local here = i == cur
+      if lit then
+        U.R(tx0, 23, tx1 - tx0 + 1, 18, (first or here) and U.HAND or U.VAL)
+        screen.level(0)
+      else
+        U.R(tx0, 23, tx1 - tx0 + 1, 18, U.HAIR)
+        screen.level(here and U.HAND or U.LAB)
+      end
+      -- the tile holds the slice its pad plays
+      local s = C.pad_slice_of and C.pad_slice_of(i) or i
+      local s0, s1 = P.edges(clamp(s, 0, 7), wlo, wspan)
+      if tx1 - 1 > tx0 + 1 then
+        wave_lane(wave, tx0 + 1, tx1 - 1, 32, 7, 1, 7, wlo + s0 * wspan, max((s1 - s0) * wspan, 0.0001))
+      end
+      if here then U.frame(tx0 - 1, 22, tx1 - tx0 + 3, 20, U.HAND) end
+      if C.pad_pitch and (C.pad_pitch[i] or 0) ~= 0 then
+        U.R(tx1 - 2, 24, 2, 2, lit and 0 or U.HAND)
+      end
+      local cx = floor((tx0 + tx1) / 2)
+      ptext(P.NUM[s + 1] or "?", cx - 1, 45, 1, here and U.HAND or U.LAB)
+      if (C.pad_type and C.pad_type[i] or 0) == 1 then
+        U.R(tx0, 43, tx1 - tx0 + 1, 1, here and U.HAND or U.LAB)
       end
     end
-  else
-    for i = 0, 8 do screen.rect(bx0 + i * sw, by - 5, 1, 10) end
   end
-  screen.fill()
+  -- the head
   if pget("mode", 5) ~= 1 then
     local ph = (clamp(C.play_phase, 0, 1) - wlo) / wspan
-    if ph >= 0 and ph <= 1 then
-      screen.level(13)
-      screen.rect(bx0 + ph * (bx1 - bx0), by - 5, 1, 10)
-      screen.fill()
-    end
+    if ph >= 0 and ph <= 1 then U.R(bx0 + floor(ph * bw), 22, 1, 20, U.HAND) end
   end
-  -- the 8 slice cells, aligned under their eighths
-  for i = 0, 7 do
-    local cx = bx0 + i * sw
-    local cur = i == C.pad_cursor
-    local lit = pad_lit[i]
-    if cur then
-      -- the selected cell is a SQUARE that stands 1px proud on every side, so
-      -- it reads as picked instead of as one more small rectangle in the row
-      screen.level(15)
-      screen.rect(cx + sw / 2 - 7, 26.5, 14, 14)
-      screen.stroke()
-    else
-      screen.level(4)
-      screen.rect(cx + 1.5, 28.5, sw - 3, 10)
-      screen.stroke()
-    end
-    if lit then
-      screen.level(cur and 15 or 9)
-      screen.rect(cx + 3, 30, sw - 6, 7)
-      screen.fill()
-    end
-    local sl = (C.pad_slice_of and C.pad_slice_of(i) or i) + 1
-    ptext_c(tostring(sl), cx + sw / 2, 31, 1, lit and 0 or (cur and 15 or 6))
-    -- SOUND-LOCK markers: a bottom bar = SLICE voice, a top-corner dot = pitched
-    if (C.pad_type and C.pad_type[i] or 0) == 1 then
-      screen.level(lit and 0 or (cur and 15 or 6))
-      screen.rect(cx + sw / 2 - 2, 36, 4, 1)
-      screen.fill()
-    end
-    if C.pad_pitch and (C.pad_pitch[i] or 0) ~= 0 then
-      screen.level(cur and 15 or 6)
-      screen.rect(cx + sw / 2 + 3, 28, 1, 1)
-      screen.fill()
-    end
-  end
-  -- the row below the slices is the sequencer's, at all times: its steps
-  -- under the pads, the hits as bars, the rests as dots. Running, it is
-  -- bright and the step the clock is on lights (a tall bar while its pad
-  -- sounds, a bright dot on a rest); stopped, the pattern waits dim. A CHOP
-  -- in force says so on the line below it: what the pads now mean.
+  -- the floor: the sequencer's row at all times, its steps across the
+  -- tiles, the hits as bars, the rests as dots. Running, the step the clock
+  -- is on is at HAND; stopped, the pattern waits dim.
   local seq = C.seq
   if seq then
     local run = pget("step_run", 0) == 1
-    local n = floor(pget("step_len", 4) + 0.5)
-    local sw2 = floor(112 / n)
-    local x0 = 64 - floor(sw2 * n / 2)
-    for s = 0, n - 1 do
-      local x = x0 + s * sw2
-      local now = run and s == seq.step
-      if seq.hits[s + 1] then
-        screen.level(now and 15 or (run and 6 or 3))
-        if now then screen.rect(x + 1, 42, sw2 - 2, 5)
-        else screen.rect(x + 1, 43, sw2 - 2, 3) end
+    local n = clamp(floor(pget("step_len", 4) + 0.5), 1, 64)
+    local sw = floor(120 / n)
+    for st = 0, n - 1 do
+      local x = 4 + st * sw
+      local now = run and st == seq.step
+      if seq.hits[st + 1] then
+        U.R(x, now and 51 or 52, max(1, sw - 2), now and 3 or 2, now and U.HAND or (run and U.VAL or U.RAIL))
       else
-        screen.level(now and 15 or (run and 3 or 2))
-        screen.rect(x + floor(sw2 / 2), 44, 1, 1)
+        U.R(x + floor(sw / 2) - 1, 52, 1, 2, now and U.HAND or U.RAIL)
       end
-      screen.fill()
     end
-  end
-  if C.pad_notes then
-    -- an autosample: its notes, which a MIDI keyboard plays
-    ptext_c(("AUTO - %d NOTES, KEYS PLAY"):format(#C.pad_notes), 64, 49, 1, 5)
-  elseif C.pad_cuts then
-    local n = #C.pad_cuts - 1
-    ptext_c(("CHOP - %d SLICES ON THE HITS"):format(n), 64, 49, 1, 5)
   end
 end
 
