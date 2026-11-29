@@ -300,11 +300,17 @@ and `step gate` shortens them. Map `sequencer run` to a footswitch.
 
 A motion loop of about a musical length snaps to that length, so it stays on the clock.
 
+The box at the top left is the loop's state: PLAY, REC, or a dim STOP. The word after it is
+the pass length, and the right end says the loop's length. Three rows show at a time, the
+lanes first and the four modulators after them, and a thin bar on the right says where
+the three are in the list. A row's number is the track its knob belongs to (`-` for the
+delay and the reverb, which all tracks share). One line, the loop's head, crosses the lanes.
+
 Record a motion loop without coming back to this page:
 
 1. Pick the pass length with K1+E3 here: FREE, or 1, 2, 4 or 8 bars on the clock.
 2. Arm with K2, or double-tap K1 on any page but TRACKS (there K1 shows the sends). The
-   screen pops `MOTION REC`, and the M in the header blinks.
+   row under the header says `MOTION REC`, and the M in the header blinks.
 3. Go to any page and move knobs. The pass starts at your first move.
 4. With a length in bars, the pass closes itself after that length and plays. With FREE,
    double-tap K1 again (or K2 here) to close it.

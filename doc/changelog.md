@@ -6104,3 +6104,25 @@ eleventh step of doc/ui-design.md (3.7).
   framed cursor, the eight tiles, a tile's edge at its cut after a chop, the hit's white
   frame, VAL while it rings, dark when it stops.
 - Not on the norns. Nothing to hear.
+
+four, hundred and second change: **MOTION (Lua, test tools, documents)**. 2026-11-29. The
+twelfth step of doc/ui-design.md (3.8).
+- The title row: the loop's state as a chip, PLAY or REC while it sounds, a dim tag STOP,
+  and REC as a tag while it is armed with no move yet, with `MOVE A KNOB`. The pass length
+  (`FREE`, `2 BAR`) is a quiet word, and the state word is the loop (`LOOP 4.0S`, from a
+  table built once) or `EMPTY - K2 ARM`.
+- Three rows on THE ROW LAW at y 24, 34 and 44 (four fitted before, with no title row), the
+  lanes first and the four modulators after them. The selection has the focus band and
+  the white cell, and a bar at x 126 shows where the three rows are in the stack.
+- A lane: the cell is the track its knob belongs to (`-` for a shared knob, worked out once
+  for each id), the word its knob, the strip (x 50 to 120) its step curve over the loop.
+  One needle, the loop's head, crosses every lane, with the value that sounds as a dot on
+  it. While a first pass records, a lane is drawn only behind the head, and the lane in
+  the hand at HAND.
+- A modulator: the cell is its track, the word `1>CUT` (or `1 OFF`), the strip its wave as
+  high as its depth with a dot that rides it at its rate. `>OUT`, `>CC` and `>CV` stay after
+  the wave.
+- test_screen has a section M: STOP and REC as tags, `MOVE A KNOB`, the REC chip of a pass,
+  the three rows with their cells, the cells' tracks, the needle and the PLAY chip, the
+  stack's bar, the selection scrolled into view.
+- Not on the norns. Nothing to hear.

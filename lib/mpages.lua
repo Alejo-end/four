@@ -2256,74 +2256,83 @@ local function body_PADS(frame)
 end
 
 -- ============================================================================
--- 10 · MOTION — the gesture loop (dynamic lanes: one automation CURVE per
---     recorded param, named with its page's own word; one playhead crosses
---     every lane with a live-value dot)
+-- 10 · MOTION — the gesture loop (doc/ui-design.md 3.8, the hundred and
+--     second change). The title row: the loop's state as a chip (PLAY, REC,
+--     or a dim STOP), the pass length as a quiet word, the loop's length.
+--     Then three rows on THE ROW LAW, the lanes first and the four
+--     modulators after them, with a bar at x 126 that shows where the three
+--     are in the stack. A lane: the cell is the track its knob belongs to
+--     (- for a shared knob), the word its knob, the strip its curve over the
+--     loop. One needle, the loop's head, crosses every lane. A modulator: the
+--     cell is its track, the word `1>CUT`, the strip its wave as high as its
+--     depth with a dot that rides it. (Fields of M.MO: this file is at Lua's
+--     limit of 200 locals.)
 -- ============================================================================
--- MOTION's modulator rows (MOTION hosts the two LFOs): below the lanes, one
--- row each, selected by the same E2 walk. The name column says which one
--- and what it moves ("1>CUT", "2 OFF"); the row draws two cycles of its
--- wave, as tall as its depth (upside down for a negative depth), with a dot
--- where the wave is now. ENV draws the input's envelope as a bar, and PRESS
--- the keyboard's pressure. A
--- modulator that also goes out to other gear says where on the right (>CC
--- the MIDI CC, >CV crow, >OUT both). Dim and flat while it moves nothing.
 local LFO_N = 4
-local LFO_PID = {}
+M.MO = { Y = { 24, 34, 44 }, GX0 = 50, GX1 = 120, CELL = {}, LOOP = {},
+  TAG = { "1>", "2>", "3>", "4>" }, OFF = { "1 OFF", "2 OFF", "3 OFF", "4 OFF" },
+  NONE = "--", SHARED = "-", ARM = "MOVE A KNOB", EMPTY = "EMPTY - K2 ARM",
+  PID = {} }
 for k = 1, LFO_N do
-  LFO_PID[k] = { target = "lfo" .. k .. "_target", depth = "lfo" .. k .. "_depth",
-    shape = "lfo" .. k .. "_shape" }
+  M.MO.PID[k] = { target = "lfo" .. k .. "_target", depth = "lfo" .. k .. "_depth",
+    shape = "lfo" .. k .. "_shape", track = "lfo" .. k .. "_track" }
 end
-local LFO_TAG = { "1>", "2>", "3>", "4>" }
-local LFO_OFF = { "1 OFF", "2 OFF", "3 OFF", "4 OFF" }
-local LFO_NONE = "--"   -- a target its track does not have
-local LFO_GX1 = 110
-local function lfo_row(k, yb, selected, gx0)
+-- the cell of a lane: the track its knob belongs to, or - for a shared one
+-- (worked out once for each id)
+function M.MO.cell(id)
+  local c = M.MO.CELL[id]
+  if c then return c end
+  local n = id:match("^t(%d)_")
+  c = n or (params.lookup["t2_" .. id] and "1" or M.MO.SHARED)
+  M.MO.CELL[id] = c
+  return c
+end
+-- a modulator's row at text row y
+local function lfo_row(k, y, selected)
   local L = C.lfo
   if not L then return end
-  local P = LFO_PID[k]
+  local O = M.MO
+  local P = O.PID[k]
   local picked = L.TARGETS[floor(pget(P.target, 1) + 0.5) - 1]
   -- the knob it moves on its own track ("T2 CUT"): nil when that track has
   -- no such knob
   local tid = picked and L.target_of(k)
   local depth = pget(P.depth, 0)
   local live = tid ~= nil and abs(depth) >= 0.001
-  local lvl = selected and 11 or (live and 7 or 4)
+  U.row_cell(U.TRACK[clamp(floor(pget(P.track, 1) + 0.5), 1, 4)], y, selected, live)
+  local lvl = selected and U.VAL or (live and U.LAB + 1 or U.RAIL)
+  local gx0 = O.GX0
   if picked then
-    local word = tid and (SHORT[tid] or "?") or LFO_NONE
-    local x = 2 + text_w(LFO_TAG[k], 1) + 1
-    ptext(LFO_TAG[k], 2, yb - 6, 1, lvl)
-    ptext(word, x, yb - 6, 1, lvl)
-    -- a long name ("T2 DENS") pushes the wave to the right of it
+    local word = tid and (SHORT[tid] or "?") or O.NONE
+    local x = 12 + text_w(O.TAG[k], 1) + 1
+    ptext(O.TAG[k], 12, y, 1, lvl)
+    ptext(word, x, y, 1, lvl)
     gx0 = max(gx0, x + text_w(word, 1) + 3)
   else
-    ptext(LFO_OFF[k], 2, yb - 6, 1, lvl)
+    ptext(O.OFF[k], 12, y, 1, lvl)
   end
   -- does it also go out? The tag sits after the wave, and a wide one (>OUT)
-  -- ends at 125 and pulls the wave's end back: from LFO_GX1 + 3 it ran two
-  -- columns off the screen.
+  -- pulls the wave's end back
   local tag
   if floor(pget("out_src", 1) + 0.5) == k + 3 then
     local cc = pget("out_midi", 0) > 0
     local cv = pget("out_crow", 0) == 1
     if cc or cv then tag = cc and cv and ">OUT" or (cc and ">CC" or ">CV") end
   end
-  local tx = tag and min(LFO_GX1 + 3, 126 - text_w(tag, 1)) or nil
-  local w = (tx and min(LFO_GX1, tx - 3) or LFO_GX1) - gx0
-  local mid = yb - 4
+  local tx = tag and min(O.GX1 + 2, 124 - text_w(tag, 1)) or nil
+  local w = (tx and min(O.GX1, tx - 3) or O.GX1) - gx0
+  local mid = y + 2
   local shape = floor(pget(P.shape, 1) + 0.5)
   local m = L.mods[k]
   if not live then
-    screen.level(2)
-    screen.rect(gx0, mid, w, 1)
-    screen.fill()
+    U.R(gx0, mid, w, 1, U.HAIR)
   else
     local a = max(1, abs(depth) * 4)
     local sg = depth < 0 and -1 or 1
-    screen.level(selected and 11 or 6)
+    screen.level(selected and U.VAL or U.LAB + 1)
     local lv = shape == 6 and L.env or shape == 7 and L.press or nil
     if lv then                                -- ENV, PRESS: a level, as a bar
-      screen.rect(gx0, mid, max(1, floor(lv * w)), 1)
+      screen.rect(gx0, mid - 1, max(1, floor(lv * w)), 3)
     else
       for x = 0, w do
         local ph = (x / w * 2) % 1
@@ -2333,68 +2342,59 @@ local function lfo_row(k, yb, selected, gx0)
       end
     end
     screen.fill()
-    -- where it is now
+    -- the dot that rides it at its rate
     local v = lv and (lv * 2 - 1) or (m.out * 2 - 1)
     local dx = lv and gx0 + lv * w or gx0 + m.phase * w / 2
-    screen.level(15)
-    screen.rect(floor(dx) - 1, floor(mid - v * a * sg + 0.5) - 1, 3, 3)
-    screen.fill()
+    U.R(floor(dx) - 1, floor(mid - v * a * sg + 0.5) - 1, 3, 3, U.HAND)
   end
-  if tag then ptext(tag, tx, yb - 6, 1, 6) end
-  if selected then
-    screen.level(15)
-    screen.move(0, yb - 8) screen.line(0, yb + 2)
-    screen.stroke()
-    screen.rect(1, yb - 8, 1, 1)
-    screen.rect(1, yb + 2, 1, 1)
-    screen.fill()
-  end
+  if tag then ptext(tag, tx, y, 1, 6) end
 end
 
 local function body_MOTION(frame)
+  local O = M.MO
   local mo = C.motion
   local ll = mo.loop_len
   local ids = mo.lane_ids
   local nlane = #ids
   local armed = pget("motion_rec", 0) == 1
   local playing = pget("motion_play", 0) == 1
-  local top, rh = 15, 10
-  local gx0, gx1 = 33, 124
+  local gx0, gx1 = O.GX0, O.GX1
   -- the selection over every row: 0 none, 1..nlane the lanes, then the
   -- four modulators
   local focus = floor(pget("mod_focus", 1) + 0.5)
   local sel = focus > 1 and nlane + focus - 1
     or clamp(floor(pget("motion_lane", 0) + 0.5), 0, nlane)
+  -- the title row
+  U.title()
+  local bars = C.motion.BAR_NAMES[floor(pget("motion_bars", 1) + 0.5)] or "FREE"
   if nlane == 0 then
-    -- no lanes: the invitation in one line, the four modulator rows below
     if armed then
-      chip("REC", 2, 12)              -- steady: the header M is the blink
-      ptext_c("MOVE A KNOB", 64, 12, 1, 8)
+      U.t_chip("REC", false)
+      U.t_word(O.ARM, U.VAL)
+      U.t_state(bars, U.LAB)
     else
-      ptext_c("EMPTY - K2 ARM", 64, 12, 1, 10)
+      U.t_chip("STOP", false)
+      U.t_state(O.EMPTY, U.LAB)
     end
-    for k = 1, LFO_N do lfo_row(k, 26 + (k - 1) * 8, sel == k, gx0) end
-    return
-  end
-  if ll > 0 then
-    ptext_r(string.format("LOOP %.1fS", ll / FPS), 126, 9, 1, 5)
+  else
+    if armed then U.t_chip("REC", true)
+    elseif playing and ll > 0 then U.t_chip("PLAY", true)
+    else U.t_chip("STOP", false) end
+    U.t_word(bars)
+    if ll > 0 then U.t_state(O.LOOP[min(600, floor(ll / FPS * 10 + 0.5))] or "", U.LAB) end
   end
   local nrow = nlane + LFO_N
-  local VIS = 4
-  local shown = min(nrow, VIS)
-  -- scroll: the VIS-row window follows the selection so every row is
-  -- reachable (a scrollbar on the right edge shows where in the stack you are)
+  local VIS = 3
+  -- scroll: the window follows the selection so every row is reachable
   local off = 0
   if nrow > VIS then
     local fsel = sel > 0 and sel or 1
-    off = clamp(fsel - VIS, 0, nrow - VIS)     -- keep the selected row visible:
-    if fsel - 1 < off then off = fsel - 1 end  --   between the top and bottom row
+    off = clamp(fsel - VIS, 0, nrow - VIS)
+    if fsel - 1 < off then off = fsel - 1 end
   end
-  -- the lane rows in the window (the rails, the playhead and the armed frame
-  -- span these, not the modulators)
-  local lshown = clamp(nlane - off, 0, shown)
+  local lshown = clamp(nlane - off, 0, VIS)
   -- drawing length: the loop once set, else the furthest event so far
-  local dl = ll                          -- playhead / rails denominator (loop_len)
+  local dl = ll
   if dl == 0 then
     for i = 1, nlane do
       local L = mo.lanes[ids[i]]
@@ -2403,117 +2403,83 @@ local function body_MOTION(frame)
   end
   if dl < 1 then dl = 1 end
   -- events live in the rec_len timebase; plotting them against rec_len keeps
-  -- the step-curve aligned with the playhead when motion_len retimes the loop.
-  -- IDENTITY when not retimed (rec_len == loop_len == dl) or mid-first-pass.
+  -- the step-curve aligned with the playhead when motion_len retimes the loop
   local el = mo.rec_len or 0
   if el < 1 then el = dl end
-  -- quarter rails through the loop
-  if lshown > 0 then
-    screen.level(2)
-    for k = 0, 4 do
-      local x = gx0 + floor((gx1 - gx0) * k / 4)
-      for y = top - 2, top + lshown * rh - 2, 2 do screen.rect(x, y, 1, 1) end
-    end
-    screen.fill()
-  end
-  local phx = gx0 + (clamp(mo.playhead, 0, dl) / dl) * (gx1 - gx0)
-  for row = 1, shown do
-    local li = off + row                  -- the row index this row shows
+  local phx = floor(gx0 + (clamp(mo.playhead, 0, dl) / dl) * (gx1 - gx0) + 0.5)
+  for row = 1, VIS do
+    local li = off + row
+    local y = O.Y[row]
+    if li > nrow then break end
     if li > nlane then
-      lfo_row(li - nlane, top + (row - 1) * rh + 8, li == sel, gx0)
-      goto continue
-    end
-    local id = ids[li]
-    local L = mo.lanes[id]
-    local yb = top + (row - 1) * rh + 8   -- the lane's value baseline
-    local selected = li == sel
-    ptext(SHORT[id] or string.upper(id), 2, yb - 6, 1, selected and 11 or 5)
-    if selected then
-      screen.level(15)
-      screen.move(0, yb - 8) screen.line(0, yb + 2)
-      screen.stroke()
-      screen.rect(1, yb - 8, 1, 1)
-      screen.rect(1, yb + 2, 1, 1)
-      screen.fill()
-    end
-    -- the recorded motion as a STEP CURVE (hold value between events)
-    local n = L.n
-    local lp = lookup_p(id)               -- once per lane, not once per event
-    if n > 0 then
-      screen.level(selected and 11 or 7)
-      local py = yb - pnorm(lp, L.v[1]) * 8
-      screen.move(gx0, py)
-      if n <= gx1 - gx0 then
-        for e = 1, n do
-          local ex = gx0 + (L.f[e] / el) * (gx1 - gx0)
-          local ey = yb - pnorm(lp, L.v[e]) * 8
-          screen.line(ex, py)
-          screen.line(ex, ey)
-          py = ey
-        end
-      else
-        -- more events than pixel columns (a long continuous gesture: up to
-        -- 900 a lane). Drawing each one sent thousands of segments a frame
-        -- through the screen for the same pixels, so collapse each COLUMN to
-        -- one vertical over the values the curve visits there.
-        local col, ylo, yhi
-        for e = 1, n do
-          local c = floor(gx0 + (L.f[e] / el) * (gx1 - gx0))
-          local ey = yb - pnorm(lp, L.v[e]) * 8
-          if c ~= col then
-            if col then
-              screen.line(col, ylo); screen.line(col, yhi); screen.line(col, py)
-            end
-            screen.line(c, py)            -- the hold, up to this column
-            col, ylo, yhi = c, min(py, ey), max(py, ey)
-          else
-            if ey < ylo then ylo = ey end
-            if ey > yhi then yhi = ey end
+      lfo_row(li - nlane, y, li == sel)
+    else
+      local id = ids[li]
+      local L = mo.lanes[id]
+      local selected = li == sel
+      U.row_cell(O.cell(id), y, selected, playing)
+      ptext(SHORT[id] or string.upper(id), 12, y, 1, selected and U.VAL or U.LAB + 1)
+      local yb = y + 6                      -- the lane's value baseline
+      -- the recorded motion as a STEP CURVE (hold value between events)
+      local n = L.n
+      local lp = lookup_p(id)               -- once per lane, not once per event
+      if n > 0 then
+        screen.level(armed and selected and U.HAND or (selected and U.VAL or U.LAB + 1))
+        local py = yb - pnorm(lp, L.v[1]) * 7
+        screen.move(gx0, py)
+        if n <= gx1 - gx0 then
+          for e = 1, n do
+            local ex = gx0 + (L.f[e] / el) * (gx1 - gx0)
+            local ey = yb - pnorm(lp, L.v[e]) * 7
+            screen.line(ex, py)
+            screen.line(ex, ey)
+            py = ey
           end
-          py = ey
+        else
+          -- more events than pixel columns: one vertical for each column
+          local col, ylo, yhi
+          for e = 1, n do
+            local c = floor(gx0 + (L.f[e] / el) * (gx1 - gx0))
+            local ey = yb - pnorm(lp, L.v[e]) * 7
+            if c ~= col then
+              if col then
+                screen.line(col, ylo); screen.line(col, yhi); screen.line(col, py)
+              end
+              screen.line(c, py)
+              col, ylo, yhi = c, min(py, ey), max(py, ey)
+            else
+              if ey < ylo then ylo = ey end
+              if ey > yhi then yhi = ey end
+            end
+            py = ey
+          end
+          screen.line(col, ylo); screen.line(col, yhi); screen.line(col, py)
         end
-        screen.line(col, ylo); screen.line(col, yhi); screen.line(col, py)
+        -- (while a pass records, the curve is drawn only behind the head)
+        screen.line((armed and ll == 0) and phx or gx1, py)
+        screen.stroke()
+      else
+        U.R(gx0, yb - 1, gx1 - gx0, 1, U.HAIR)
       end
-      screen.line(gx1, py)
-      screen.stroke()
+      -- the value sounding right now, where the head crosses
+      if ll > 0 then
+        local vy = floor(yb - pnorm(lp, pget(id, 0)) * 7 + 0.5)
+        U.R(phx - 1, vy - 1, 3, 3, U.HAND)
+      end
     end
-    -- the value sounding right now, where the playhead crosses
-    if ll > 0 then
-      local vy = yb - pnorm(lp, pget(id, 0)) * 8
-      screen.level(15)
-      screen.rect(phx - 1, vy - 1, 3, 3)
-      screen.fill()
-    end
-    ::continue::
   end
-  -- one playhead crosses every lane
-  if lshown > 0 and ll > 0 then
-    screen.level(playing and 10 or 3)
-    screen.move(phx, top - 3)
-    screen.line(phx, top + lshown * rh - 3)
-    screen.stroke()
-  elseif lshown > 0 and armed then
-    screen.level(15)
-    screen.move(gx1, top - 3)
-    screen.line(gx1, top + lshown * rh - 3)
-    screen.stroke()
+  -- one needle, the loop's head, crosses every lane
+  if lshown > 0 and (ll > 0 or armed) then
+    local x = ll > 0 and phx or gx1
+    U.vl(x, O.Y[1] - 2, O.Y[lshown] + 6, (playing or armed) and U.HAND or U.RAIL)
   end
-  if armed and lshown > 0 then           -- armed frame, steady (header M blinks)
-    screen.level(15)
-    screen.rect(gx0 - 2.5, top - 4.5, gx1 - gx0 + 6, lshown * rh + 5)
-    screen.stroke()
-  end
-  -- scrollbar (right edge): the VIS-row window's place in the whole stack
+  -- the bar at x 126: the three rows' place in the whole stack
   if nrow > VIS then
-    local sy0, sy1 = top - 2, top + shown * rh - 3
-    screen.level(2)
-    screen.rect(127, sy0, 1, sy1 - sy0)
-    screen.fill()
-    local th0 = sy0 + (sy1 - sy0) * (off / nrow)
-    local th1 = sy0 + (sy1 - sy0) * ((off + VIS) / nrow)
-    screen.level(9)
-    screen.rect(127, th0, 1, max(1, th1 - th0))
-    screen.fill()
+    local sy0, sy1 = O.Y[1] - 2, O.Y[VIS] + 6
+    U.R(126, sy0, 1, sy1 - sy0 + 1, U.HAIR)
+    local th0 = sy0 + floor((sy1 - sy0) * (off / nrow) + 0.5)
+    local th1 = sy0 + floor((sy1 - sy0) * ((off + VIS) / nrow) + 0.5)
+    U.R(126, th0, 1, max(1, th1 - th0), U.LAB)
   end
 end
 
@@ -3125,7 +3091,9 @@ function M.init(ctx)
   for _, f in ipairs(HFLAGS) do f.w = text_w(f.ch, 1) end
   for i, ch in ipairs(RP_CH) do RP_W[i] = text_w(ch, 1) end
   layout_dots()
-  if U then for i = 0, 600 do M.TK.SAY[i] = "TAKE " .. U.SECS[i] end end
+  if U then
+    for i = 0, 600 do M.TK.SAY[i] = "TAKE " .. U.SECS[i]; M.MO.LOOP[i] = "LOOP " .. U.SECS[i] end
+  end
 end
 
 return M

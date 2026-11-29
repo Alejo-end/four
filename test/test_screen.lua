@@ -1306,4 +1306,58 @@ do
   params:set("fx_dly", 0); params:set("delay_mix", 0); params:set("fx_rev", 0); params:set("rev_mix", 0)
 end
 
+-- ============================================================================
+-- M · MOTION (the hundred and second change): a title row, three rows on
+-- the row law, one needle across the lanes
+-- ============================================================================
+do
+  local U = CTX.ui
+  T.goto_page("MOTION"); CTX.page_flash = nil
+  params:set("motion_rec", 0); params:set("motion_play", 0)
+  _h.run_ticks(2); redraw()
+  if #CTX.motion.lane_ids == 0 then
+    ok(px(2, 11) ~= 15, "MOTION empty: STOP is a dim tag")
+    params:set("motion_rec", 1); _h.run_ticks(1); redraw()
+    ok(px(2, 11) ~= 15, "armed with no move yet, REC is a tag")
+    local w = 0
+    for x = 20, 80 do if px(x, 13) == U.VAL then w = w + 1 end end
+    ok(w > 5, "...and the row says MOVE A KNOB")
+    for t = 1, 20 do
+      params:set("cutoff", 400 + 3000 * (1 + math.sin(t * 0.4)))
+      params:set("delay_mix", 0.5 + 0.35 * math.sin(t * 0.25))
+      _h.run_ticks(1)
+    end
+    redraw()
+    ok(px(2, 11) == 15, "a pass that records: REC is a white chip")
+    params:set("motion_rec", 0); _h.run_ticks(10); redraw()
+  end
+  local ids = CTX.motion.lane_ids
+  ok(#ids >= 2, "two lanes were recorded (" .. #ids .. ")")
+  -- the rows: text at y 24, 34, 44; a lane's cell is its knob's track
+  local function cell_ink(y)
+    local n = 0
+    for yy = y, y + 4 do for x = 3, 6 do if px(x, yy) > 0 and px(x, yy) ~= U.HAIR then n = n + 1 end end end
+    return n
+  end
+  params:set("motion_lane", 0); params:set("mod_focus", 1); redraw()
+  ok(cell_ink(24) > 0 and cell_ink(34) > 0 and cell_ink(44) > 0, "three rows on the row law, each with its cell")
+  ok(Mp.MO.cell("cutoff") == "1" and Mp.MO.cell("t3_cutoff") == "3" and Mp.MO.cell("delay_mix") == "-",
+    "a lane's cell is its knob's track, - for a shared knob")
+  -- one needle crosses every lane while the loop plays
+  params:set("motion_play", 1); _h.run_ticks(3); redraw()
+  local needle = false
+  for x = Mp.MO.GX0, Mp.MO.GX1 do
+    if px(x, 22) == 15 and px(x, 40) == 15 then needle = true end
+  end
+  ok(needle, "one needle, the loop's head, crosses the lanes")
+  ok(px(2, 11) == 15, "...and the chip PLAY is white")
+  -- the stack is taller than three rows: the bar at x 126 says where
+  ok(px(126, 30) > 0, "the bar at x 126 shows the three rows' place in the stack")
+  params:set("mod_focus", 5); redraw()
+  local sel = false
+  for _, y in ipairs(Mp.MO.Y) do if px(1, y - 2) == 15 then sel = true end end
+  ok(sel, "the selection scrolls into view: modulator 4's row is in the hand")
+  params:set("mod_focus", 1); params:set("motion_play", 0)
+end
+
 T.report("screen harness OK")
