@@ -74,12 +74,14 @@ voices and effects. Everything else works the same. To build the plugin yourself
 4. Go on to FILTER and EFFECT and turn things up.
 5. The delay and the reverb stay silent until a track sends to them. On TRACKS, hold K1,
    turn E2 to D or R and turn E3 up.
-6. Hold K1 and turn E1 to pick track 2. Record a second take there.
+6. Hold K1 and turn E1 two clicks to pick track 2 (the first click shows the mix). Record a
+   second take there.
 7. On SCENE, press K3 to capture the sound. Change things, then hold K1 and turn E3 to fade
    back to it.
 
-Two moves work on every page. K1 + K2 stops and starts everything. A tap of K1 + K3 turns
-every effect off.
+Three moves work on every page. K1 + K2 stops and starts everything. A tap of K1 + K3 turns
+every effect off. K1 + E1 shows the mix of the four tracks: there E1 picks a track, E3 sets
+its level and E2 its pan.
 
 The tempo is on SCENE (K1+E2), and `PARAMS > CLOCK > source` follows MIDI clock. Hold K1
 on MASTER to see where the input goes: the norns MONITOR and four's DRY/WET both pass it

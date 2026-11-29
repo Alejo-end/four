@@ -3872,13 +3872,77 @@ do
   params:set("track_sel", 1)
   T.goto_page("FILTER")
   local m0 = params:get("scene_morph_amt")
-  key(1, 1); enc(1, 2); key(1, 0)
+  key(1, 1); enc(1, 1)
+  ok(params:get("track_sel") == 1 and CTX.mix_pop == true,
+    "K1+E1's first detent opens the mix pop on the track in the focus")
+  enc(1, 2); key(1, 0)
   ok(params:get("track_sel") == 3 and params:get("scene_morph_amt") == m0,
-    "K1+E1 picks the track from any page (and no longer morphs)")
+    "...its later detents pick the track from any page (and no longer morph)")
   ok(Mp.page_title() == "FILTER" and CTX.enc_param(2) == "t3_cutoff",
     "...the page stays, now on track 3's filter")
   redraw()
   params:set("track_sel", 1)
+end
+
+-- ============================================================================
+-- THE MIX POP (the ninety-fourth change): K1 held, E1 turned, on every page
+-- but TRACKS. E3 the focused track's level, E2 its pan, or its send on DELAY
+-- and REVERB. K1's release closes it.
+-- ============================================================================
+do
+  params:set("track_sel", 1)
+  T.goto_page("VOICE")
+  local p0, s0 = params:get("pitch"), params:get("scan")
+  key(1, 1); enc(1, 1)
+  ok(CTX.mix_pop == true and params:get("track_sel") == 1, "the first detent opens the pop and keeps the focus")
+  enc(1, 1)
+  ok(params:get("track_sel") == 2, "the next detent picks track 2")
+  local l0 = params:get("t2_level")
+  enc(3, 1)
+  ok(params:get("t2_level") ~= l0 and params:get("pitch") == p0 and params:get("scan") == s0,
+    "E3 is track 2's level, and VOICE's own knobs stay")
+  ok(math.abs(CTX.level_db(params:get("t2_level")) - CTX.level_db(l0) - 0.5) < 0.01,
+    "...one detent is one 0.5 dB step")
+  params:set("t2_pan", 0)
+  enc(2, 5)
+  ok(params:get("t2_pan") > 0 and params:get("pitch") == p0 and params:get("scan") == s0,
+    "E2 is track 2's pan")
+  ok(CTX.enc_param(2) == "@trk_pan" and CTX.enc_target("@trk_pan") == "t2_pan", "...through one resolver")
+  key(1, 0)
+  ok(CTX.mix_pop == false, "K1's release closes the pop")
+  ok(CTX.enc_param(3) ~= "@trk_level", "...and K1+E3 is VOICE's own again")
+  _h.run_ticks(10)
+  -- a K1 tap after the pop is not half a double tap
+  local mr = params:get("motion_rec")
+  key(1, 1); enc(1, 1); key(1, 0); key(1, 1); key(1, 0)
+  ok(params:get("motion_rec") == mr, "K1 used with the pop is not half a double tap")
+  _h.run_ticks(10)
+  -- on DELAY and REVERB, E2 is the focused track's send into that effect
+  T.goto_page("DELAY")
+  params:set("t2_fx_dly", 0); params:set("t2_pan", 0)
+  key(1, 1); enc(1, 1)
+  ok(params:get("track_sel") == 2 and CTX.enc_param(2) == "@pop_send", "on DELAY the pop's E2 is the send")
+  enc(2, 5)
+  ok(params:get("t2_fx_dly") > 0 and params:get("t2_pan") == 0, "...it moves t2_fx_dly, not the pan")
+  key(1, 0)
+  T.goto_page("REVERB")
+  params:set("t2_fx_rev", 0)
+  key(1, 1); enc(1, 1); enc(2, 5); key(1, 0)
+  ok(params:get("t2_fx_rev") > 0, "on REVERB it moves t2_fx_rev")
+  params:set("t2_fx_dly", 0); params:set("t2_fx_rev", 0)
+  -- TRACKS keeps K1+E1 as the track: no pop there
+  T.goto_page("TRACKS")
+  key(1, 1); enc(1, -1)
+  ok(CTX.mix_pop ~= true and params:get("track_sel") == 1, "on TRACKS K1+E1 moves the track and opens no pop")
+  key(1, 0)
+  -- the meters run while the pop shows
+  T.goto_page("FILTER")
+  key(1, 1); enc(1, 1); _h.run_ticks(2)
+  ok(CTX.meters_on == true, "the meters run while the pop shows")
+  key(1, 0); _h.run_ticks(2)
+  ok(CTX.meters_on == false, "...and stop when it closes")
+  params:set("track_sel", 1); params:set("t2_pan", 0)
+  _h.run_ticks(10)
 end
 
 -- ============================================================================

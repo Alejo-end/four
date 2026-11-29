@@ -106,6 +106,10 @@ end
 -- round half away from 0
 local function rnd(x) return x < 0 and -floor(-x + 0.5) or floor(x + 0.5) end
 function M.pan(v) return M.PAN[max(-100, min(100, rnd(v * 100)))] end
+-- the same without its word, for a footer that already says PAN: C, L60, R60
+M.PANV = {}
+for i = -100, 100 do M.PANV[i] = M.PAN[i]:sub(5) end
+function M.panv(v) return M.PANV[max(-100, min(100, rnd(v * 100)))] end
 M.TRACK = { "1", "2", "3", "4" }
 
 -- ---- THE TITLE ROW (2.1, 2.4) -------------------------------------------

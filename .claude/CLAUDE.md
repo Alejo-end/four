@@ -28,7 +28,10 @@ Older text in this repository says 63, 65, 66, 173, 185, 197 or 198: each was tr
 day. The device runs 199 since 2026-11-21.
 
 **The instrument.**
-- Four tracks, each with its own material (four 60 s buffers). K1+E1 picks the track.
+- Four tracks, each with its own material (four 60 s buffers). K1+E1 opens THE MIX POP
+  (the ninety-fourth change): its first detent shows the four rows, the later ones pick
+  the track, E3 is the level, E2 the pan (the send on DELAY and REVERB). On TRACKS K1+E1
+  picks the track.
   A new take starts at the start of its track's buffer (the forty-ninth change), so four
   parts of up to 60 s each fit. An overdub writes where the track plays and loops in its
   window (`rec_align` ALIGN, the sixty-seventh change: `\four_dub`), or with FREE goes
@@ -214,6 +217,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 91st: THE KIT, `lib/mui.lua`: the shared objects of the new screen (doc/ui-design.md). No page calls it yet (Lua, test tools) | no | nothing to hear |
 | 92nd: THE CHROME: MASTER, THE SAY in the title row on every page, the page pop with its dots, the value pop's leave, the opening's flight (Lua, test tools) | no | nothing to hear |
 | 93rd: TRACKS and MASTER on the row law: the pan has a column, the sends keep the four rows, MASTER's four rows (Lua, test tools) | no | nothing to hear |
+| 94th: THE MIX POP: K1+E1 on any page but TRACKS shows the four rows, E3 the level, E2 the pan or the send (Lua, test tools) | no | nothing to hear |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody

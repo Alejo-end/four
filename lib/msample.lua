@@ -291,7 +291,9 @@ function M.tick()
   if r.on then
     if t < r.due then return end
     note_off(r)
-    r.off_at, r.quiet_at = t, nil
+    -- (a time kept for later is kept without the hair, or the next
+    -- comparison carries it on both sides and misses by a rounding again)
+    r.off_at, r.quiet_at = t - 1e-6, nil
     r.due = r.due + r.tail
     return
   end
@@ -314,7 +316,7 @@ function M.tick()
   r.dev:note_on(note, r.vel, r.ch)
   r.on = note
   r.sent[r.i] = t
-  r.due = t + r.hold
+  r.due = t - 1e-6 + r.hold
   say("AUTO " .. r.i .. "/" .. #r.notes .. " " .. note_name(note))
 end
 

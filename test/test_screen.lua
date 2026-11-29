@@ -938,4 +938,46 @@ do
   redraw()
 end
 
+-- ============================================================================
+-- P · THE MIX POP (the ninety-fourth change): the TRACKS rows over the page
+-- ============================================================================
+do
+  local U = CTX.ui
+  params:set("track_sel", 1)
+  T.goto_page("VOICE"); CTX.page_flash = nil
+  key(1, 1); enc(1, 1); redraw()
+  ok(px(1, U.ROW_Y[1] - 2) == 15 and px(0, 54) == U.LAB and px(127, 54) == U.LAB,
+    "the pop draws the rows with the focus's white cell, and a line at y 54")
+  local function tick_x(y)
+    for x = 125, 90, -1 do if px(x, y - 1) >= U.LAB and px(x, y) >= U.LAB and px(x, y + 5) >= U.LAB then return x end end
+  end
+  local a = tick_x(U.ROW_Y[1])
+  enc(3, -6); redraw()
+  local b = tick_x(U.ROW_Y[1])
+  ok(a and b and b < a, "E3 in the pop moves the focused row's level tick")
+  local hidden = false
+  for x = 90, 125 do if px(x, 41) == U.VAL or px(x, 40) == U.VAL then hidden = true end end
+  ok(not hidden, "...and no value pop covers track 4's bar")
+  local val = false
+  for x = 100, 126 do for y = 49, 53 do if px(x, y) == 15 then val = true end end end
+  ok(val, "...its value reads small under the bar column")
+  local keys = 0
+  for x = 2, 40 do if px(x, 60) > 0 then keys = keys + 1 end end
+  ok(keys > 6, "the footer's key words are still drawn")
+  -- the pan: a handle off the middle of the strip
+  params:set("pan", 0); redraw()
+  local mid = U.COL.STRIP + 15
+  ok(px(mid, U.ROW_Y[1] - 1) == 15, "a centred pan's handle stands in the middle of the strip")
+  local p0 = params:get("pan")
+  enc(2, 3)
+  ok(params:get("pan") > p0, "E2 in the pop moves the pan")
+  params:set("pan", 0.6); redraw()
+  ok(px(mid, U.ROW_Y[1] - 1) ~= 15 and px(mid + 9, U.ROW_Y[1] - 1) == 15 and px(mid + 3, U.ROW_Y[1] + 2) == U.VAL,
+    "...the handle stands off the middle by the pan, filled from the middle")
+  enc(3, 6)
+  key(1, 0); _h.run_ticks(1); redraw()
+  ok(px(0, 54) ~= U.LAB or px(127, 54) ~= U.LAB, "K1's release takes the pop away")
+  params:set("pan", 0)
+end
+
 T.report("screen harness OK")

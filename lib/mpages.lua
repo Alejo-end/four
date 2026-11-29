@@ -333,6 +333,7 @@ local SHORT = {
   -- the ROUTE page: its cursor and the selected send's amount
   route_sel = "SEND", ["@route_amt"] = "AMT",
   track_sel = "TRACK", ["@route_to"] = "TO", ["@trk_level"] = "LEVEL",
+  ["@trk_pan"] = "PAN", ["@pop_send"] = "SEND",
 }
 -- tracks 3 and 4 (four): track 2's words with the number changed, and the
 -- sends as "2>3" (from track 2 into track 3). Built once, at load.
@@ -456,6 +457,7 @@ local function fmt_value(id)
     if math.abs(db) < 0.05 then db = 0 end
     return string.format(db > 0 and "+%.1fDB" or "%.1fDB", db)
   end
+  if key == "pan" then return U.panv(params:get(id)) end
   if key == "route_sel" then                    -- the cell: from > to
     local r = C.route_cur and C.route_cur()
     return r and SHORT[r.id] or "-"
@@ -1376,6 +1378,49 @@ local function body_TRACKS(frame)
     end
     M.TR.tail(n, y, focus, sounds, audible)
   end
+end
+
+-- THE MIX POP (the ninety-fourth change; doc/ui-design.md 2.8, 3.5): K1
+-- held and E1 turned, on every page but TRACKS. The TRACKS rows over the
+-- page, a line at y 53. The strip shows what E2 turns: the pan (a handle
+-- off the middle), or on DELAY and REVERB the track's send into that effect.
+-- E3 is the level. The header and the footer stay.
+function M.draw_mix_pop()
+  local U = C.ui
+  local audible = (C.mix_gains()) > 0.001
+  local focus = cur_track()
+  local page = PAGES[C.page]
+  local send = page == "DELAY" or page == "REVERB"
+  local SX, SW = U.COL.STRIP, U.COL.STRIP_W
+  U.R(0, 8, 128, 46, 0)
+  for n = 1, 4 do
+    local y, sounds = M.TR.head(n, focus, audible)
+    if send then
+      local v = clamp(pget(M.TR.RID[n][page == "DELAY" and 5 or 6], 0), 0, 1)
+      U.R(SX, y + 1, SW, 3, U.HAIR)
+      if v > 0.001 then
+        U.R(SX, y + 1, max(1, floor(v * SW)), 3, sounds and U.VAL or U.LAB)
+        U.R(SX + min(floor(v * SW), SW - 1), y - 1, 1, 7, n == focus and U.HAND or U.VAL)
+      end
+    else
+      local v = clamp(pget(M.TR.PAN[n], 0), -1, 1)
+      local mid = SX + 15
+      U.R(SX, y + 2, SW, 1, U.RAIL)
+      U.R(mid, y, 1, 5, U.LAB)
+      local px = mid + floor(v * 15 + 0.5)
+      if px ~= mid then
+        U.R(min(px, mid), y + 1, abs(px - mid) + 1, 3, n == focus and U.VAL or U.LAB)
+      end
+      U.R(px, y - 1, 1, 7, n == focus and U.HAND or U.VAL)
+    end
+    M.TR.tail(n, y, focus, sounds, audible, not send)
+  end
+  -- the value of the knob that turns, small, under its own column: a
+  -- value pop would cover track 4's bar (doc/ui-design-review.md, 10)
+  local e2, e3 = C.enc_param(2), C.enc_param(3)
+  if is_turning(e3) then ptext_r(fmt_value(e3), 126, 49, 1, U.HAND)
+  elseif is_turning(e2) then ptext_r(fmt_value(e2), SX + SW, 49, 1, U.HAND) end
+  U.hl(0, 127, 54, U.LAB)
 end
 
 -- ============================================================================
@@ -2932,7 +2977,7 @@ function M.redraw()
   draw_body()
   U.draw_say()
   draw_footer()
-  draw_page_flash()
+  if C.mix_pop then M.draw_mix_pop() else draw_page_flash() end
   draw_notice()
   screen.update()
   screen.level = orig_level

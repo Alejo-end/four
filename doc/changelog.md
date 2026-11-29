@@ -5896,3 +5896,28 @@ documents)**. 2026-11-29. The third step of doc/ui-design.md (3.3, 3.6).
   MASTER off the new rows. doc/ui is rendered again.
 - Not on the norns. Nothing to hear. The design asks to look at HAIR against RAIL on the
   OLED after this step.
+
+four, ninety-fourth change: **THE MIX POP (Lua, test tools, documents)**. 2026-11-29. The
+fourth step of doc/ui-design.md (2.8, 3.5), section 2 of doc/s4-build-plan.md, with the
+review's fixes.
+- K1 held and E1 turned, on every page but TRACKS: the first detent opens the pop on the
+  track in the focus, and the later detents change the track (doc/ui-design-review.md,
+  finding 1). K1's release closes it, and so does the norns menu. On TRACKS K1+E1 moves
+  the track as before.
+- The pop is the TRACKS rows over the page (`Mpages.draw_mix_pop`, the 93rd change's
+  `TR.head` and `TR.tail`), with a line at y 54. The header and the footer stay.
+- While it shows, E3 is the focused track's level (0.5 dB steps) and E2 its pan
+  (`@trk_pan`). On DELAY and REVERB, E2 is the track's send into that effect
+  (`@pop_send`): the strip shows the send. Elsewhere the strip shows the pan as a handle
+  off the middle. The page's own K1 knobs are untouched until E1 turns.
+- No value pop in the pop: it would cover track 4's bar (finding 10). The turning knob's
+  value reads small under its own column, y 49.
+- The meters run while the pop shows.
+- `lib/msample.lua`: a time kept for later no longer keeps the hair (1e-6) that is added
+  to a comparison. With it kept, both sides of the next comparison carried it, and at a
+  large frame count AUTOSAMPLE's note held 4 frames for 0.2 s, not 3. The new tests
+  moved the frame count enough to show it.
+- The render suite has two more shots: the pop over VOICE and over DELAY. test_control has
+  a section for the pop (the first detent, the track, the level step, the pan, the send on
+  DELAY and REVERB, TRACKS, the double tap, the meters). test_screen has a section P.
+- Not on the norns. Nothing to hear.

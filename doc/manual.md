@@ -80,7 +80,7 @@ on only while you hold. A press on a key that is on turns it off.
 | E2, E3 | The two knobs of the page. The value shows while you turn. |
 | K1 | Hold for the second pair of knobs. |
 | K2, K3 | The two keys of the page. The foot of the screen names them. |
-| K1 + E1 | Pick track 1 to 4. |
+| K1 + E1 | The mix: the first click shows the four tracks over the page, the next ones pick track 1 to 4. While K1 is down, E3 is that track's level and E2 its pan (on DELAY and REVERB, its send into that effect). Let go of K1 to close it. On TRACKS, K1 + E1 picks the track. |
 | K1 + K2 | Stop or start everything. Every head resumes in its place. |
 | K1 + K3 | Tap: all effects off and every filter open (DRY). Tap again: the effects come back. Hold for a second: erase what the page holds. |
 

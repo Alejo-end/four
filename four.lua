@@ -388,6 +388,14 @@ function ctx.enc_target(id)
   if id == "@route_amt" then return ctx.route_cur().id end
   if id == "@route_to" then return "route_sel" end
   if id == "@trk_level" then return ctx.LEVEL_ID[ctx.tsel()] end
+  -- THE MIX POP's E2: the focused track's pan, or on DELAY and REVERB its
+  -- send into that effect (the ninety-fourth change)
+  if id == "@trk_pan" then return ctx.TRK_PAN[ctx.tsel()] end
+  if id == "@pop_send" then
+    local t = ctx.tsel()
+    local fx = PAGES[ctx.page] == "DELAY" and "fx_dly" or "fx_rev"
+    return t == 1 and fx or ("t" .. t .. "_" .. fx)
+  end
   if id == "@rec_src" then return "rec_source" end
   if id == "@tempo" then return "clock_tempo" end
   return id
@@ -687,6 +695,7 @@ ctx.MODE_ID, ctx.LEVEL_ID = MODE_ID, LEVEL_ID
 -- head runs on. ctx.solo is the track held alone (TRACKS K2 held), or nil:
 -- it is heard muted or not, and no other track is.
 ctx.MUTE_ID = { "mute_1", "mute_2", "mute_3", "mute_4" }
+ctx.TRK_PAN = { "pan", "t2_pan", "t3_pan", "t4_pan" }
 function ctx.track_gain(n)
   if ctx.solo then return n == ctx.solo and 1 or 0 end
   return pget(ctx.MUTE_ID[n], 0) == 1 and 0 or 1
@@ -1160,6 +1169,13 @@ end
 -- the param id addressed by encoder n (2 or 3), page + alt + mode aware
 local function enc_param(n)
   local page = PAGES[ctx.page]
+  -- THE MIX POP (K1 held, E1 turned): E3 the focused track's level, E2 its
+  -- pan, or its send on DELAY and REVERB
+  if ctx.mix_pop then
+    if n == 3 then return "@trk_level" end
+    if n == 2 then return (page == "DELAY" or page == "REVERB") and "@pop_send" or "@trk_pan" end
+    return nil
+  end
   if page == "MOTION" then
     local f = math.floor(pget("mod_focus", 1) + 0.5)
     local m = MOTION_LFO[f - 1]
@@ -1233,6 +1249,7 @@ function ctx.menu_keys()
     end
   end
   if ctx.solo then ctx.set_solo(nil) end
+  ctx.mix_pop = false   -- (the menu can take K1's release)
 end
 local function tick_keys()
   -- a key held to the arc on a def with a `hold` (TAKE K3 = UNDO) fires AT
@@ -4077,7 +4094,7 @@ function init()
     tick_take_strip()      -- repaint the strip once regen and erosion stop
     Mwav.load_tick()   -- fill a loaded/restored waveform a batch/frame
     -- the meters: read only while TRACKS shows them
-    local meters = PAGES[ctx.page] == "TRACKS"
+    local meters = PAGES[ctx.page] == "TRACKS" or ctx.mix_pop == true
     if meters ~= ctx.meters_on then
       ctx.meters_on = meters
       for _, p in ipairs(ctx.meter_polls) do
@@ -4202,8 +4219,20 @@ function enc(n, d)
       -- (four) K1+E1 picks the TRACK from any page, the S-4's track
       -- buttons on a knob: the badge in the header and the page name pop
       -- show where you landed. The scene morph lives on SCENE (E3).
-      params:delta("track_sel", d)
-      ctx.page_flash = ctx.frame + math.floor(FPS * 0.7)
+      -- THE MIX POP (the ninety-fourth change): on every page but TRACKS
+      -- the first detent opens the pop on the track in the focus, and the
+      -- later ones change the track (doc/ui-design-review.md, finding 1).
+      -- K1's release closes it.
+      if PAGES[ctx.page] == "TRACKS" then
+        params:delta("track_sel", d)
+        ctx.page_flash = ctx.frame + math.floor(FPS * 0.7)
+      elseif not ctx.mix_pop then
+        ctx.mix_pop, ctx.page_flash = true, nil
+        local more = d > 0 and d - 1 or d + 1
+        if more ~= 0 then params:delta("track_sel", more) end
+      else
+        params:delta("track_sel", d)
+      end
     else
       ctx.step_page(d)
     end
@@ -4235,7 +4264,7 @@ function enc(n, d)
       if k >= 1 and k <= #SRC_NAMES then params:set("rec_source", k) end
     -- these address whichever track or send is selected, so they resolve to a
     -- param id at turn time rather than being fixed in ENC_MAP
-    elseif id == "@route_amt" or id == "@trk_level" then
+    elseif id == "@route_amt" or id == "@trk_level" or id == "@trk_pan" or id == "@pop_send" then
       -- delta the REAL param, but keep `id` as the compound target: the footer
       -- matches its flash against the slot's id, and the resolver turns it back
       -- into a value for display. (@win_move works for exactly this reason.)
@@ -4286,6 +4315,7 @@ function key(n, z)
   if n ~= 1 and z == 1 and ctx.alt then k1_used = true end
   if n == 1 then
     ctx.alt = (z == 1)
+    if z == 0 then ctx.mix_pop = false end
     if z == 1 then
       k1_down, k1_used = ctx.frame, false
     elseif k1_down and not k1_used and ctx.frame - k1_down < TAP_FRAMES then

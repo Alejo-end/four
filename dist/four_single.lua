@@ -499,6 +499,10 @@ end
 -- round half away from 0
 local function rnd(x) return x < 0 and -floor(-x + 0.5) or floor(x + 0.5) end
 function M.pan(v) return M.PAN[max(-100, min(100, rnd(v * 100)))] end
+-- the same without its word, for a footer that already says PAN: C, L60, R60
+M.PANV = {}
+for i = -100, 100 do M.PANV[i] = M.PAN[i]:sub(5) end
+function M.panv(v) return M.PANV[max(-100, min(100, rnd(v * 100)))] end
 M.TRACK = { "1", "2", "3", "4" }
 
 -- ---- THE TITLE ROW (2.1, 2.4) -------------------------------------------
@@ -6827,6 +6831,7 @@ local SHORT = {
   -- the ROUTE page: its cursor and the selected send's amount
   route_sel = "SEND", ["@route_amt"] = "AMT",
   track_sel = "TRACK", ["@route_to"] = "TO", ["@trk_level"] = "LEVEL",
+  ["@trk_pan"] = "PAN", ["@pop_send"] = "SEND",
 }
 -- tracks 3 and 4 (four): track 2's words with the number changed, and the
 -- sends as "2>3" (from track 2 into track 3). Built once, at load.
@@ -6950,6 +6955,7 @@ local function fmt_value(id)
     if math.abs(db) < 0.05 then db = 0 end
     return string.format(db > 0 and "+%.1fDB" or "%.1fDB", db)
   end
+  if key == "pan" then return U.panv(params:get(id)) end
   if key == "route_sel" then                    -- the cell: from > to
     local r = C.route_cur and C.route_cur()
     return r and SHORT[r.id] or "-"
@@ -7870,6 +7876,49 @@ local function body_TRACKS(frame)
     end
     M.TR.tail(n, y, focus, sounds, audible)
   end
+end
+
+-- THE MIX POP (the ninety-fourth change; doc/ui-design.md 2.8, 3.5): K1
+-- held and E1 turned, on every page but TRACKS. The TRACKS rows over the
+-- page, a line at y 53. The strip shows what E2 turns: the pan (a handle
+-- off the middle), or on DELAY and REVERB the track's send into that effect.
+-- E3 is the level. The header and the footer stay.
+function M.draw_mix_pop()
+  local U = C.ui
+  local audible = (C.mix_gains()) > 0.001
+  local focus = cur_track()
+  local page = PAGES[C.page]
+  local send = page == "DELAY" or page == "REVERB"
+  local SX, SW = U.COL.STRIP, U.COL.STRIP_W
+  U.R(0, 8, 128, 46, 0)
+  for n = 1, 4 do
+    local y, sounds = M.TR.head(n, focus, audible)
+    if send then
+      local v = clamp(pget(M.TR.RID[n][page == "DELAY" and 5 or 6], 0), 0, 1)
+      U.R(SX, y + 1, SW, 3, U.HAIR)
+      if v > 0.001 then
+        U.R(SX, y + 1, max(1, floor(v * SW)), 3, sounds and U.VAL or U.LAB)
+        U.R(SX + min(floor(v * SW), SW - 1), y - 1, 1, 7, n == focus and U.HAND or U.VAL)
+      end
+    else
+      local v = clamp(pget(M.TR.PAN[n], 0), -1, 1)
+      local mid = SX + 15
+      U.R(SX, y + 2, SW, 1, U.RAIL)
+      U.R(mid, y, 1, 5, U.LAB)
+      local px = mid + floor(v * 15 + 0.5)
+      if px ~= mid then
+        U.R(min(px, mid), y + 1, abs(px - mid) + 1, 3, n == focus and U.VAL or U.LAB)
+      end
+      U.R(px, y - 1, 1, 7, n == focus and U.HAND or U.VAL)
+    end
+    M.TR.tail(n, y, focus, sounds, audible, not send)
+  end
+  -- the value of the knob that turns, small, under its own column: a
+  -- value pop would cover track 4's bar (doc/ui-design-review.md, 10)
+  local e2, e3 = C.enc_param(2), C.enc_param(3)
+  if is_turning(e3) then ptext_r(fmt_value(e3), 126, 49, 1, U.HAND)
+  elseif is_turning(e2) then ptext_r(fmt_value(e2), SX + SW, 49, 1, U.HAND) end
+  U.hl(0, 127, 54, U.LAB)
 end
 
 -- ============================================================================
@@ -9426,7 +9475,7 @@ function M.redraw()
   draw_body()
   U.draw_say()
   draw_footer()
-  draw_page_flash()
+  if C.mix_pop then M.draw_mix_pop() else draw_page_flash() end
   draw_notice()
   screen.update()
   screen.level = orig_level
@@ -9812,7 +9861,9 @@ function M.tick()
   if r.on then
     if t < r.due then return end
     note_off(r)
-    r.off_at, r.quiet_at = t, nil
+    -- (a time kept for later is kept without the hair, or the next
+    -- comparison carries it on both sides and misses by a rounding again)
+    r.off_at, r.quiet_at = t - 1e-6, nil
     r.due = r.due + r.tail
     return
   end
@@ -9835,7 +9886,7 @@ function M.tick()
   r.dev:note_on(note, r.vel, r.ch)
   r.on = note
   r.sent[r.i] = t
-  r.due = t + r.hold
+  r.due = t - 1e-6 + r.hold
   say("AUTO " .. r.i .. "/" .. #r.notes .. " " .. note_name(note))
 end
 
@@ -10002,6 +10053,14 @@ function ctx.enc_target(id)
   if id == "@route_amt" then return ctx.route_cur().id end
   if id == "@route_to" then return "route_sel" end
   if id == "@trk_level" then return ctx.LEVEL_ID[ctx.tsel()] end
+  -- THE MIX POP's E2: the focused track's pan, or on DELAY and REVERB its
+  -- send into that effect (the ninety-fourth change)
+  if id == "@trk_pan" then return ctx.TRK_PAN[ctx.tsel()] end
+  if id == "@pop_send" then
+    local t = ctx.tsel()
+    local fx = PAGES[ctx.page] == "DELAY" and "fx_dly" or "fx_rev"
+    return t == 1 and fx or ("t" .. t .. "_" .. fx)
+  end
   if id == "@rec_src" then return "rec_source" end
   if id == "@tempo" then return "clock_tempo" end
   return id
@@ -10301,6 +10360,7 @@ ctx.MODE_ID, ctx.LEVEL_ID = MODE_ID, LEVEL_ID
 -- head runs on. ctx.solo is the track held alone (TRACKS K2 held), or nil:
 -- it is heard muted or not, and no other track is.
 ctx.MUTE_ID = { "mute_1", "mute_2", "mute_3", "mute_4" }
+ctx.TRK_PAN = { "pan", "t2_pan", "t3_pan", "t4_pan" }
 function ctx.track_gain(n)
   if ctx.solo then return n == ctx.solo and 1 or 0 end
   return pget(ctx.MUTE_ID[n], 0) == 1 and 0 or 1
@@ -10774,6 +10834,13 @@ end
 -- the param id addressed by encoder n (2 or 3), page + alt + mode aware
 local function enc_param(n)
   local page = PAGES[ctx.page]
+  -- THE MIX POP (K1 held, E1 turned): E3 the focused track's level, E2 its
+  -- pan, or its send on DELAY and REVERB
+  if ctx.mix_pop then
+    if n == 3 then return "@trk_level" end
+    if n == 2 then return (page == "DELAY" or page == "REVERB") and "@pop_send" or "@trk_pan" end
+    return nil
+  end
   if page == "MOTION" then
     local f = math.floor(pget("mod_focus", 1) + 0.5)
     local m = MOTION_LFO[f - 1]
@@ -10847,6 +10914,7 @@ function ctx.menu_keys()
     end
   end
   if ctx.solo then ctx.set_solo(nil) end
+  ctx.mix_pop = false   -- (the menu can take K1's release)
 end
 local function tick_keys()
   -- a key held to the arc on a def with a `hold` (TAKE K3 = UNDO) fires AT
@@ -13691,7 +13759,7 @@ function init()
     tick_take_strip()      -- repaint the strip once regen and erosion stop
     Mwav.load_tick()   -- fill a loaded/restored waveform a batch/frame
     -- the meters: read only while TRACKS shows them
-    local meters = PAGES[ctx.page] == "TRACKS"
+    local meters = PAGES[ctx.page] == "TRACKS" or ctx.mix_pop == true
     if meters ~= ctx.meters_on then
       ctx.meters_on = meters
       for _, p in ipairs(ctx.meter_polls) do
@@ -13816,8 +13884,20 @@ function enc(n, d)
       -- (four) K1+E1 picks the TRACK from any page, the S-4's track
       -- buttons on a knob: the badge in the header and the page name pop
       -- show where you landed. The scene morph lives on SCENE (E3).
-      params:delta("track_sel", d)
-      ctx.page_flash = ctx.frame + math.floor(FPS * 0.7)
+      -- THE MIX POP (the ninety-fourth change): on every page but TRACKS
+      -- the first detent opens the pop on the track in the focus, and the
+      -- later ones change the track (doc/ui-design-review.md, finding 1).
+      -- K1's release closes it.
+      if PAGES[ctx.page] == "TRACKS" then
+        params:delta("track_sel", d)
+        ctx.page_flash = ctx.frame + math.floor(FPS * 0.7)
+      elseif not ctx.mix_pop then
+        ctx.mix_pop, ctx.page_flash = true, nil
+        local more = d > 0 and d - 1 or d + 1
+        if more ~= 0 then params:delta("track_sel", more) end
+      else
+        params:delta("track_sel", d)
+      end
     else
       ctx.step_page(d)
     end
@@ -13849,7 +13929,7 @@ function enc(n, d)
       if k >= 1 and k <= #SRC_NAMES then params:set("rec_source", k) end
     -- these address whichever track or send is selected, so they resolve to a
     -- param id at turn time rather than being fixed in ENC_MAP
-    elseif id == "@route_amt" or id == "@trk_level" then
+    elseif id == "@route_amt" or id == "@trk_level" or id == "@trk_pan" or id == "@pop_send" then
       -- delta the REAL param, but keep `id` as the compound target: the footer
       -- matches its flash against the slot's id, and the resolver turns it back
       -- into a value for display. (@win_move works for exactly this reason.)
@@ -13900,6 +13980,7 @@ function key(n, z)
   if n ~= 1 and z == 1 and ctx.alt then k1_used = true end
   if n == 1 then
     ctx.alt = (z == 1)
+    if z == 0 then ctx.mix_pop = false end
     if z == 1 then
       k1_down, k1_used = ctx.frame, false
     elseif k1_down and not k1_used and ctx.frame - k1_down < TAP_FRAMES then
