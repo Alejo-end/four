@@ -176,6 +176,11 @@ local MOTION_EXCLUDE = {
   "step_chance", "step_gate",
   -- the beat repeat: a hold you play live (a replayed one would stutter on its own)
   "beat_repeat", "repeat_div",
+  -- the throws (the 104th change): a hold you play, and the param is only a
+  -- view of its snapshot
+  "throw_open_1", "throw_open_2", "throw_open_3", "throw_open_4",
+  "throw_inf", "throw_kill", "throw_wash", "throw_bloom", "throw_eng",
+  "throw_tape", "throw_heal", "throw_dry",
   -- the modulation out: routing to other gear
   "out_src", "out_midi", "out_ch", "out_cc", "out_crow",
   -- the visuals link: routing to a computer, not sound

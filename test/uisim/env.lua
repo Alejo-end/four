@@ -498,6 +498,8 @@ function M.install(opts)
     padd({ id = id, name = name, value = path or "-" })
   end
   function params:lookup_param(id) return params.list[params.lookup[id]] end
+  -- norns' ParamSet:set_save: a param marked false is left out of a PSET
+  function params:set_save(id, state) self:lookup_param(id).save = state end
   function params:set_action(id, fn) self:lookup_param(id).action = fn end
   function params:get(id) return self:lookup_param(id).value end
   -- `silent` as norns has it (ParamSet:set(id, v, silent)): the value moves

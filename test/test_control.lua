@@ -5347,4 +5347,121 @@ do
   engine.mode, engine.pv_freeze = saved[1], saved[2]
 end
 
+
+-- ============================================================================
+-- THE THROWS AS PARAMS (the 104th change)
+-- ============================================================================
+-- Every throw a key holds is a momentary param that reads 1 exactly while its
+-- snapshot exists: MIDI and PARAMS reach it from any page, and the key, the
+-- grid pad and the param go one way.
+do
+  local IDS = { "throw_open_1", "throw_open_2", "throw_open_3", "throw_open_4",
+    "throw_inf", "throw_kill", "throw_wash", "throw_bloom", "throw_eng",
+    "throw_tape", "throw_heal", "throw_dry" }
+  local grp
+  for _, g in ipairs(params.groups) do if g.id == "grp_throws" then grp = g end end
+  ok(grp and grp.n == #IDS, "the throws are one group of twelve")
+  for k, id in ipairs(IDS) do
+    local p = params:lookup_param(id)
+    ok(p and p.behavior == "momentary" and p.save == false and p.value == 0,
+      id .. " is a momentary param, off, and kept out of a PSET")
+    ok(params.list[grp.at + k] == p, id .. " sits in the group in order")
+  end
+  params:set("track_sel", 1)
+  T.goto_page("TAKE")
+  -- 1. from TAKE, each throw does what its key does, and 0 puts it back
+  local cases = {
+    { "throw_inf", "delay_fb", 0.3, 1 },
+    { "throw_kill", "delay_mix", 0.4, 0 },
+    { "throw_wash", "rev_decay", 3, 30 },
+    { "throw_bloom", "shimmer", 0.2, 0.6 },
+    { "throw_eng", "mix", 0.5, 0 },
+    { "throw_tape", "mix", 0.5, 1 },
+    { "throw_open_1", "cutoff", 800, 20000 },
+    { "throw_open_2", "t2_cutoff", 700, 20000 },
+    { "throw_heal", "erode", 0.5, 0 },
+  }
+  for _, c in ipairs(cases) do
+    params:set(c[2], c[3])
+    params:set(c[1], 1)
+    near(params:get(c[2]), c[4], 1e-6, c[1] .. " 1 sets " .. c[2])
+    ok(CTX.THROWS[c[1]].lit(), "...and the key's pill is lit")
+    params:set(c[1], 0)
+    near(params:get(c[2]), c[3], 1e-6, "...and 0 puts it back")
+  end
+  -- a throw from a page that does not show its key says so
+  CTX.say_text = nil
+  params:set("throw_wash", 1)
+  ok(CTX.say_text == "WASH" and CTX.say_page == CTX.page, "WASH from TAKE says WASH there")
+  params:set("throw_wash", 0)
+  ok(CTX.say_text == "WASH OFF", "...and WASH OFF")
+  -- 2. the key goes through the param
+  T.goto_page("REVERB")
+  params:set("rev_decay", 4)
+  CTX.say_text = nil
+  key(2, 1); key(2, 0)
+  ok(params:get("throw_wash") == 1 and params:get("rev_decay") == 30,
+    "REVERB K2 tapped: throw_wash reads 1")
+  ok(CTX.say_text == nil, "...and on its own page nothing is said")
+  key(2, 1); key(2, 0)
+  ok(params:get("throw_wash") == 0 and params:get("rev_decay") == 4, "...tapped again: 0, decay back")
+  key(2, 1); CTX.frame = CTX.frame + CTX.TAP_FRAMES + 1; key(2, 0)
+  ok(params:get("throw_wash") == 0 and params:get("rev_decay") == 4, "a hold rides it and comes back")
+  -- 3. two throws of one knob: the second takes the first's back
+  params:set("mix", 0.5)
+  params:set("throw_eng", 1)
+  params:set("throw_tape", 1)
+  ok(params:get("throw_eng") == 0 and params:get("throw_tape") == 1 and params:get("mix") == 1,
+    "throw_tape after throw_eng: eng reads 0, mix is 1")
+  params:set("throw_tape", 0)
+  near(params:get("mix"), 0.5, 1e-6, "...and tape's 0 brings mix home")
+  -- 4. a recall forgets the throw and its param
+  params:set("rev_decay", 4)
+  params:set("scene_slot", 6); T.pulse("scene_capture")
+  params:set("throw_wash", 1)
+  params:set("scene_slot", 6); T.pulse("scene_recall")
+  _h.run_ticks(2)
+  ok(params:get("throw_wash") == 0, "a scene recall while WASH holds: the param reads 0")
+  local d = params:get("rev_decay")
+  params:set("throw_wash", 1); params:set("throw_wash", 0)
+  near(params:get("rev_decay"), d, 1e-6, "...and a later throw comes back to the recalled decay")
+  CTX.scene.slots[6] = nil
+  -- 5. DRY: the param both ways, and the tap and the grid's pad through it
+  params:set("delay_mix", 0.4); params:set("t3_drive", 0.3)
+  params:set("throw_dry", 1)
+  ok(CTX.dry_lit() and params:get("delay_mix") == 0 and params:get("t3_drive") == 0,
+    "throw_dry 1 is DRY")
+  params:set("throw_dry", 0)
+  ok(not CTX.dry_lit() and math.abs(params:get("delay_mix") - 0.4) < 1e-9
+    and math.abs(params:get("t3_drive") - 0.3) < 1e-9, "...and 0 gives every id back")
+  CTX.fx_dry()
+  ok(params:get("throw_dry") == 1, "the K1+K3 tap's DRY sets the param")
+  CTX.fx_dry()
+  ok(params:get("throw_dry") == 0 and math.abs(params:get("delay_mix") - 0.4) < 1e-9,
+    "...and its second tap clears it")
+  if _h.grid and _h.grid.key then
+    _h.grid.key(7, 2, 1); _h.grid.key(7, 2, 0)
+    ok(params:get("throw_dry") == 1, "the grid's DRY pad sets the param")
+    _h.grid.key(7, 2, 1); _h.grid.key(7, 2, 0)
+    ok(params:get("throw_dry") == 0, "...and clears it")
+  end
+  params:set("throw_wash", 1)
+  CTX.fx_dry()
+  ok(params:get("throw_wash") == 0 and params:get("throw_dry") == 1,
+    "DRY forgets a held WASH, and keeps its own param")
+  CTX.fx_dry()
+  params:set("delay_mix", 0); params:set("t3_drive", 0)
+  -- 6. one track's OPEN, whatever the focus
+  params:set("track_sel", 1)
+  params:set("cutoff", 900); params:set("t3_cutoff", 600); params:set("t3_resonance", 0.4)
+  params:set("throw_open_3", 1)
+  ok(params:get("t3_cutoff") > 19999 and params:get("t3_resonance") == 0
+    and params:get("cutoff") == 900, "throw_open_3 with the focus on track 1 opens track 3 alone")
+  ok(CTX.say_text == "OPEN", "...and says OPEN")
+  params:set("throw_open_3", 0)
+  near(params:get("t3_cutoff"), 600, 1e-6, "...and closes it")
+  params:set("cutoff", 20000); params:set("t3_cutoff", 20000); params:set("t3_resonance", 0)
+  T.goto_page("TAKE")
+end
+
 T.report("control harness OK")

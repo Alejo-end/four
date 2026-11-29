@@ -535,14 +535,27 @@ local throw_mem = {}
 -- over the top of it — silently undoing the recall. Drop the snapshots
 -- instead. The pill goes dark, which is the honest signal: there is no longer
 -- a "back" to come back to.
+-- EVERY THROW IS A PARAM (the 104th change): `throw_<word>` is 1 exactly while
+-- its snapshot exists. ctx.THROWS[pid] is the def, ctx.THROW_KEY[key] its pid.
+-- A key, a grid pad, MIDI and PARAMS all go through the param; whatever drops
+-- a snapshot sets the param back to 0 silently, so the law holds.
+ctx.THROWS, ctx.THROW_KEY = {}, {}
+function ctx.throw_param_off(key)
+  local pid = ctx.THROW_KEY[key]
+  if pid and params.lookup[pid] then params:set(pid, 0, true) end
+end
 function ctx.throws_forget()
-  for k in pairs(throw_mem) do throw_mem[k] = nil end
+  for k in pairs(throw_mem) do
+    throw_mem[k] = nil
+    ctx.throw_param_off(k)
+  end
 end
 
 local function throw_restore(label)
   local mem = throw_mem[label]
   if not mem then return end
   throw_mem[label] = nil
+  ctx.throw_param_off(label)
   for id, v in pairs(mem) do params:set(id, v) end
 end
 
@@ -560,12 +573,18 @@ end
 -- future.
 -- `key` (optional) names the snapshot when two throws share a word (OPEN on
 -- either track); it defaults to the label.
-local function throw(label, ids, apply, key)
+-- `pid` is the throw's param, `page` (and `n`, a track) where its key lives: a
+-- throw engaged while another page shows says so in THE SAY.
+local function throw(label, ids, apply, key, pid, page, n)
   key = key or label
-  return {
-    label = label,
+  local def
+  def = {
+    label = label, pid = pid, page = page, n = n,
+    say_on = label, say_off = label .. " OFF",
     lit = function() return throw_mem[key] ~= nil end,
-    pon = function()
+    pon = function() params:set(pid, 1) end,
+    poff = function() params:set(pid, 0) end,
+    engage = function()
       for other, mem in pairs(throw_mem) do
         if other == "DRY" and key ~= "DRY" then
           -- DRY holds the whole wet path: another throw takes only its own
@@ -582,9 +601,26 @@ local function throw(label, ids, apply, key)
       for k = 1, #ids do mem[ids[k]] = params:get(ids[k]) end
       throw_mem[key] = mem
       apply()
+      ctx.throw_say(def, true)
     end,
-    poff = function() throw_restore(key) end,
+    release = function()
+      if throw_mem[key] == nil then return end
+      throw_restore(key)
+      ctx.throw_say(def, false)
+    end,
   }
+  ctx.THROWS[pid] = def
+  ctx.THROW_KEY[key] = pid
+  return def
+end
+-- a throw from a page that does not show its key says what it did
+function ctx.throw_say(def, on)
+  if not def.page then return end
+  local here = PAGES[ctx.page] == def.page
+  if here and def.n then
+    here = math.floor(pget("track_sel", 1) + 0.5) == def.n
+  end
+  if not here then ctx.say(on and def.say_on or def.say_off, false) end
 end
 
 -- pulse a momentary param (the footswitch-shaped SCENE binaries: their
@@ -913,7 +949,7 @@ for n = 1, NTRACKS do
         k2 = throw("OPEN", { pre .. "cutoff", pre .. "resonance" }, function()
           params:set(pre .. "cutoff", filter_open_cutoff(pget(pre .. "filt_type", 1)))
           params:set(pre .. "resonance", 0)
-        end, "OPEN" .. n),
+        end, "OPEN" .. n, "throw_open_" .. n, "FILTER", n),
         k3 = ctx.type_k3("FILTER", n, function() cycle_type(pre .. "filt_type") end),
       },
       EFFECT = effect_keys(n),
@@ -1033,7 +1069,7 @@ local KEYS = {
     k2 = throw("OPEN", { "cutoff", "resonance" }, function()
       params:set("cutoff", filter_open_cutoff(pget("filt_type", 1)))
       params:set("resonance", 0)
-    end),
+    end, "OPEN", "throw_open_1", "FILTER", 1),
     k3 = ctx.type_k3("FILTER", 1, function() cycle_type("filt_type") end),
   },
   EFFECT = effect_keys(1),
@@ -1042,16 +1078,16 @@ local KEYS = {
     -- both round-trip: tap latches, tap again restores the prior value.
     k2 = throw("INF", { "delay_fb" }, function()   -- dub grab: pin the loop
       params:set("delay_fb", 1)   -- knob max -> ~0.98 fb, a self-sustaining hold
-    end),
+    end, nil, "throw_inf", "DELAY"),
     k3 = throw("KILL", { "delay_mix" }, function()  -- cut the echo send
       params:set("delay_mix", 0)
-    end),
+    end, nil, "throw_kill", "DELAY"),
   },
   REVERB = {
     -- WASH swells the tail to a near-infinite hall; BLOOM surges shimmer.
     k2 = throw("WASH", { "rev_decay" }, function()  -- freeze the space
       params:set("rev_decay", 30)
-    end),
+    end, nil, "throw_wash", "REVERB"),
     -- BLOOM always INCREASES: it read a `ctx.shimmer_mem` that nothing in the
     -- codebase ever wrote, so it was permanently the 0.6 fallback — and pulling
     -- shimmer DOWN whenever it already sat above that, which is the opposite of
@@ -1059,7 +1095,7 @@ local KEYS = {
     k3 = throw("BLOOM", { "shimmer" }, function() -- shimmer surge
       local now = pget("shimmer", 0)
       params:set("shimmer", math.min(1, math.max(0.6, now * 2)))
-    end),
+    end, nil, "throw_bloom", "REVERB"),
   },
   MIX = {
     -- ENG and TAPE are two throws of the same `mix`, so engaging one restores
@@ -1068,10 +1104,10 @@ local KEYS = {
     -- out here by hand; the throw engine now does it for any shared param.
     k2 = throw("ENG", { "mix" }, function()   -- crossfade stab to the engine
       params:set("mix", 0)
-    end),
+    end, nil, "throw_eng", "MIX"),
     k3 = throw("TAPE", { "mix" }, function()
       params:set("mix", 1)
-    end),
+    end, nil, "throw_tape", "MIX"),
   },
   PADS = {
     -- a pad under the punch law: hold = gate the slice, tap = fire it
@@ -1154,7 +1190,7 @@ local ALT_DRY = { label = "DRY", dryerase = true }
 -- throw-to-full, retired to the erode knob itself (VOICE K1+E2 in PLAY).
 local VOICE_HEAL = throw("HEAL", { "erode", "regen" }, function()
   params:set("erode", 0)
-end)
+end, nil, "throw_heal", "VOICE", 1)
 
 local function key_def(n)
   if ctx.alt then
@@ -2995,7 +3031,13 @@ for n = 1, NTRACKS do
 end
 ctx.DRY_IDS = DRY_IDS
 function ctx.dry_lit() return throw_mem.DRY ~= nil end
+-- DRY's param is `throw_dry` (the 104th change). The K1+K3 tap and the grid's
+-- DRY pad set it to the other value; its action calls ctx.dry_apply.
+ctx.THROW_KEY.DRY = "throw_dry"
 function ctx.fx_dry()
+  params:set("throw_dry", throw_mem.DRY and 0 or 1)
+end
+function ctx.dry_apply()
   if throw_mem.DRY then
     throw_restore("DRY")
     print("four: DRY again: the wet path is back")
@@ -3785,6 +3827,35 @@ local function init_params()
     if pget("beat_repeat", 0) ~= 1 then return end
     if repeat_on then engine.beat_repeat(repeat_secs()) else repeat_start() end
   end)
+
+  -- THE THROWS (the 104th change): every throw a key holds is a momentary
+  -- param, 1 exactly while its snapshot exists, so MIDI and PARAMS reach
+  -- it from any page. None rides a PSET: a latched throw saved as 1 would
+  -- fire at a load.
+  params:add_group("grp_throws", "throws", 12)
+  local throws = {
+    { "throw_open_1", "open t1" }, { "throw_open_2", "open t2" },
+    { "throw_open_3", "open t3" }, { "throw_open_4", "open t4" },
+    { "throw_inf", "delay inf" }, { "throw_kill", "delay kill" },
+    { "throw_wash", "reverb wash" }, { "throw_bloom", "reverb bloom" },
+    { "throw_eng", "mix engine" }, { "throw_tape", "mix tape" },
+    { "throw_heal", "heal" }, { "throw_dry", "dry" },
+  }
+  for _, t in ipairs(throws) do
+    local id = t[1]
+    params:add_binary(id, t[2], "momentary", 0)
+    if params.set_save then params:set_save(id, false) end
+    if id == "throw_dry" then
+      params:set_action(id, function(v)
+        if (v == 1) ~= ctx.dry_lit() then ctx.dry_apply() end
+      end)
+    else
+      params:set_action(id, function(v)
+        local d = ctx.THROWS[id]
+        if v == 1 then d.engage() else d.release() end
+      end)
+    end
+  end
 
   -- polyphonic voices: the per-note/per-pad layer that coexists with the
   -- drone. `pad_input` reroutes MIDI + grid note-pads to voices instead of

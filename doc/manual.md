@@ -504,6 +504,15 @@ WET, eng <> tape and the master out. A fader takes its knob over only when it re
 passes the knob's value, so nothing jumps (pickup). After a scene or a hand moves the
 knob, the fader picks it up again the same way.
 
+PARAMS > throws holds every throw a key makes, so a MIDI button reaches it from any page:
+`open t1` to `open t4` (FILTER K2 on that track), `delay inf`, `delay kill`, `reverb
+wash`, `reverb bloom`, `mix engine`, `mix tape`, `heal` and `dry` (K1+K3). Each reads 1
+while its throw holds, and the key's word lights for a MIDI press as for a key. A button
+that sends 127 while held and 0 at the release rides the throw and comes back; to latch
+one, tap its key. A throw engaged from another page says its name, and its name and OFF
+when it lets go. A scene recall, a fade or DRY forgets a throw, and its param goes to 0.
+No throw is saved in a PSET.
+
 PARAMS > modulation out sends the scene morph, the input envelope or a modulator's wave to
 other gear. It goes out as a MIDI CC, and as 0 to 5 volts on crow output 1.
 

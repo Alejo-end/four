@@ -6153,3 +6153,27 @@ last step of doc/ui-design.md (3.9). Every page is now on the new screen.
   redraw are left on every page, 2 to 9 under Lua 5.5 and 30 to 110 under Lua 5.3 (the
   norns's). No string function runs in them: their source is not found yet.
 - Not on the norns. Nothing to hear.
+
+four, hundred and fourth change: **EVERY THROW IS A PARAM (Lua, test tools, documents)**.
+2026-11-29. Section 3 of doc/s4-build-plan.md (the plan's 92nd change).
+- A new group in PARAMS, `throws`: twelve momentary params, `throw_open_1` to
+  `throw_open_4` (FILTER's OPEN on that track), `throw_inf`, `throw_kill`, `throw_wash`,
+  `throw_bloom`, `throw_eng`, `throw_tape`, `throw_heal` and `throw_dry`. A MIDI button
+  reaches each from any page (CHOICE 3: all twelve, DRY, ENG, TAPE and HEAL included).
+- The law: a throw's param is 1 exactly while its snapshot exists. A key press sets the
+  param and its action engages the throw; a release, a second tap or a 0 from MIDI lets it
+  go. Whatever drops a snapshot (a scene recall, a fade, DRY, another throw on the same
+  knob) sets the param back to 0 silently. The pills light from the same snapshot as before.
+- DRY's K1+K3 tap and the grid's DRY pad set `throw_dry` to the other value
+  (`ctx.fx_dry`); its action runs DRY (`ctx.dry_apply`).
+- A throw engaged while its page is not shown (or another track is in focus) says its name
+  in THE SAY, and its name and OFF when it lets go.
+- No throw rides a PSET (`params:set_save(id, false)`), so a latched throw never fires at
+  a load. The offscreen norns has `set_save`.
+- All twelve are in SCENE_EXCLUDE and MOTION_EXCLUDE. No page draws anything new: the
+  renders are byte for byte as before.
+- test_control has a section for the throws: each param against its key's values, the say
+  from another page, REVERB's K2 both ways, ENG then TAPE, a recall while WASH holds, DRY
+  from the param, the tap and the grid, `throw_open_3` with the focus elsewhere.
+- Not on the norns. Not heard. Open: whether a nanoKONTROL2 button held rides a throw or
+  latches it (section 9 of the plan).
