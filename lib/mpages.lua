@@ -335,7 +335,7 @@ local SHORT = {
   -- the ROUTE page: its cursor and the selected send's amount
   route_sel = "SEND", ["@route_amt"] = "AMT",
   track_sel = "TRACK", ["@route_to"] = "TO", ["@trk_level"] = "LEVEL",
-  ["@trk_pan"] = "PAN", ["@pop_send"] = "SEND",
+  ["@trk_pan"] = "PAN", ["@pop_send"] = "SEND", ["@pick"] = "VOICE",
 }
 -- tracks 3 and 4 (four): track 2's words with the number changed, and the
 -- sends as "2>3" (from track 2 into track 3). Built once, at load.
@@ -372,7 +372,7 @@ local FULL = {
   ["@rec_src"] = "SOURCE", rec_source = "SOURCE",
   ["@tempo"] = "TEMPO", clock_tempo = "TEMPO",
   density = "DENSITY",
-  warp_window = "WINDOW", warp_rand = "RANDOM",
+  warp_window = "WIN", warp_rand = "RANDOM",   -- (WIN: WINDOW met K3's VOICE)
   cut_source = "SOURCE",
   cutoff = "CUTOFF", resonance = "RESO", drive = "DRIVE",
   delay_fb = "FEEDBACK",
@@ -604,7 +604,8 @@ local function arc_start()
   end
   if not C.hold_frame then return end
   local hf, def = C.hold_frame(3)   -- (an `and` here would keep one value)
-  if hf then return hf, def.hold_label or "HOLD" end
+  -- (the picker's hold has no arc: its word is a white pill while held)
+  if hf and not def.pick then return hf, def.hold_label or "HOLD" end
 end
 local function fkey_draw(n, x)
   local def = C.key_def(n)
@@ -1040,14 +1041,8 @@ local function body_TAKE(frame)
 end
 
 -- ============================================================================
--- 2 · VOICE — how the take plays (mode rail + the mode's own texture)
+-- 2 · VOICE — how the take plays: the window, and each voice's picture
 -- ============================================================================
-local VOICE_RAIL = { { "PLAY", 5 }, { "GRAIN", 2 }, { "WARP", 3 }, { "PV", 4 }, { "CLOUD", 6 },
-  { "LIVE", 7 } }
-
-local function voice_wy(x, ph, rate)
-  return 33 + sin((x + ph) * 0.35 * rate) * 8
-end
 
 -- EROSION state: how aged the take is. The generation counter counts
 -- completed loop passes while eroding; drawn inside VOICE's PLAY texture
@@ -1085,170 +1080,246 @@ function M.erosion_reset() eros_gen, eros_acc = 0, 0 end
 
 -- GRAIN: the cloud the knobs make. Each grain is a short tick: DENSITY sets
 -- how many (3 to 40), SIZE how long each one is and how long it lives, and
--- grain JITTER how much the lengths differ. The x axis is the buffer, as the
--- window bar below it says, so the cloud sits on the play head and position
--- JITTER widens it over the window. The y axis is the stereo field, left at
--- the top: PAN moves the cloud and SPREAD scatters it. A grain fades in and
--- out over its life and drifts the way SPEED reads, except while a freeze
--- holds the read point (FREEZE, or the PV freeze that Clouds takes as its
--- own). The randoms come from `hash` on the frame, never from math.random,
--- so the orbit keeps its own sequence and a shot repeats. `pairs` (GRAIN):
--- the grains are stereo pairs, so half sit toward the left and half toward
--- the right, 1 - SPREAD from the middle (the engine's law); CLOUD scatters
--- each grain around the pan.
-local GR_MAX, GR_MID, GR_HALF = 40, 34, 11
-local function grain_cloud(frame, scan, pairs)
+-- grain JITTER how much the lengths differ. The x axis is the window, as the
+-- stage shows it, so the cloud sits on the play head and position JITTER
+-- widens it over the window. The y axis is the stereo field, left at the
+-- top: PAN moves the cloud and SPREAD scatters it. A grain fades in and out
+-- over its life and drifts the way SPEED reads, except while a freeze holds
+-- the read point (FREEZE, or the PV freeze that Clouds takes as its own).
+-- The randoms come from `hash` on the frame, never from math.random, so the
+-- orbit keeps its own sequence and a shot repeats. `pairs` (GRAIN): the
+-- grains are stereo pairs, so half sit toward the left and half toward the
+-- right, 1 - SPREAD from the middle (the engine's law); CLOUD scatters each
+-- grain around the pan. `blobs` (CLOUD): soft blocks of 1 to 4 px that swell
+-- and fade. `dim`: the old voice under a voice change.
+local GR_MAX, GR_MID, GR_HALF = 40, 33, 10
+local function grain_cloud(frame, scan, pairs, cx, reach0, blobs, dim)
   local sn = value_norm("size", tp("size", 0.1))
   local dn = value_norm("density", tp("density", 20))
   local spread = clamp(tp("spread", 0.5), 0, 1)
   local pan = clamp(tp("pan", 0), -1, 1)
   local pj = clamp(tp("pos_jitter", 0), 0, 1)
   local gj = clamp(tp("grain_jitter", 0), 0, 1)
-  local lo, hi = track_window()
   local n = 3 + floor(dn * (GR_MAX - 3) + 0.5)
   local life = 2 + floor(sn * 14 + 0.5)
-  local reach = 3 + pj * (hi - lo) * 127
-  local cx = clamp(track_phase(), 0, 1) * 127
+  local reach = reach0 or (3 + pj * 123)
   local held = pget("freeze", 0) == 1 or tp("pv_freeze", 0) == 1
   local drift = held and 0 or scan * 0.6
   for k = 1, n do
     local t = frame + floor(k * life / n)     -- the births are staggered
     local e = floor(t / life)                 -- this grain's generation
     local age = t - e * life
-    local len = max(1, floor((1 + sn * 10) * (1 + gj * (hash(k, e, 3) * 2 - 1)) + 0.5))
-    local x = (cx + (hash(k, e, 1) * 2 - 1) * reach + age * drift) % 128
+    local x = 2 + (cx - 2 + (hash(k, e, 1) * 2 - 1) * reach + age * drift) % 124
     local side = pairs and (k % 2 == 0 and 1 or -1) * (1 - spread) or 0
     local y = GR_MID + floor(clamp(pan + side + (hash(k, e, 2) * 2 - 1) * spread, -1, 1)
       * GR_HALF + 0.5)
-    screen.level(3 + floor(sin(PI * (age + 0.5) / life) * 12 + 0.5))
-    screen.rect(floor(x - len / 2), y, len, 1)
-    screen.fill()
+    local sw = sin(PI * (age + 0.5) / life)
+    local l = dim and (U.RAIL + 1) or (4 + floor(sw * 11 + 0.5))
+    if blobs then
+      local sz = max(1, floor((1 + hash(k, e, 3) * 3) * sw + 0.5))
+      U.R(floor(x - sz / 2), y - floor(sz / 2), sz, sz, l)
+    else
+      local len = max(1, floor((1 + sn * 10) * (1 + gj * (hash(k, e, 3) * 2 - 1)) + 0.5))
+      U.R(floor(x - len / 2), y, len, 1, l)
+    end
   end
 end
 
--- the mode rail: the active word inverted; OFF dims the whole rail
-local function mode_rail(mode)
-  -- five words on 128px: the gap is what the words leave, at most 8
-  local tw = 0
-  for i = 1, #VOICE_RAIL do tw = tw + text_w(VOICE_RAIL[i][1], 1) end
-  local gap = min(8, floor((122 - tw) / (#VOICE_RAIL - 1)))
-  local x = 3
-  for _, m in ipairs(VOICE_RAIL) do
-    local w = text_w(m[1], 1)
-    if m[2] == mode then
-      screen.level(15)
-      screen.rect(x - 2, 11, w + 5, 9)
-      screen.fill()
-      ptext(m[1], x, 13, 1, 0)
-    else
-      ptext(m[1], x, 13, 1, mode == 1 and 2 or 5)
+-- VOICE (doc/ui-design.md, 3.2): the stage is the WINDOW, drawn from the real
+-- take, and each voice draws how it reads it. (Fields of M.VO: this file is
+-- at Lua's limit of 200 locals.)
+M.VO = { A = {}, X0 = 2, X1 = 125, prev = nil, from = nil, at = -99,
+  NAME = { "OFF", "GRAIN", "WARP", "PV", "PLAY", "CLOUD", "LIVE" } }
+for x = 0, 127 do M.VO.A[x] = 0 end
+M.VO.GEN = {}
+for g = 0, 99 do M.VO.GEN[g] = "GEN " .. g end
+-- the window's loudness for each column of the stage, into M.VO.A
+function M.VO.fill(lo, hi)
+  local A, n = M.VO.A, #wave
+  local span = max(hi - lo, 0.0001)
+  local per = span * n / 123
+  for x = 2, 125 do
+    local i0 = floor((lo + (x - 2) / 123 * span) * n) + 1
+    local a = wave[i0] or 0
+    for i = i0 + 1, min(n, floor(i0 + per)) do
+      if wave[i] > a then a = wave[i] end
     end
-    x = x + w + gap
+    A[x] = a > 0.002 and clamp(floor(sqrt(min(a * 2, 1)) * 9 + 0.5), 1, 9) or 0
   end
+end
+-- the take in the window, at one level (a voice's ground)
+function M.VO.ground(l, x0, x1, half)
+  local A = M.VO.A
+  for x = max(2, x0 or 2), min(125, x1 or 125) do
+    local a = A[x]
+    if half then a = min(a, half) end
+    if a > 0 then U.R(x, 33 - a, 1, 2 * a, l) end
+  end
+end
+-- PLAY: the take solid at VAL, and a comet behind the needle as long as the
+-- speed, on the side the head came from. With erosion the take loses pieces.
+function M.VO.play(frame, hx, scan, dim)
+  local A = M.VO.A
+  M.VO.ground(dim and (U.RAIL + 1) or U.VAL)
+  if dim then return end
+  local n = floor(4 + min(abs(scan), 2) * 6)
+  local dir = scan < 0 and -1 or 1
+  for d = 1, n do
+    local x = hx - d * dir
+    if x >= 2 and x <= 125 and A[x] > 0 then
+      U.R(x, 33 - A[x], 1, 2 * A[x], U.HAND - floor(d * 5 / n))
+    end
+  end
+  local e = on_t2() and 0 or clamp(pget("erode", 0), 0, 1)   -- track 1 only
+  if e > 0 then
+    for x = 2, 125 do
+      if hash(x, 7, eros_gen) < e * 0.7 then
+        U.R(x, 33 - floor(hash(x, 3, 1) * 9), 1, 2 + floor(hash(x, 5, 1) * 5), 0)
+      end
+    end
+  end
+end
+-- a lens-shaped window of WARP, w px each way of cx
+function M.VO.lens(cx, w, l)
+  for x = max(2, cx - w), min(125, cx + w) do
+    local a = floor(9 * cos((x - cx) / w * PI / 2) + 0.5)
+    U.R(x, 33 - a, 1, 1, l)
+    U.R(x, 33 + a, 1, 1, l)
+  end
+end
+-- WARP: four windows overlap round the head. The one that reads is at HAND
+-- and holds its piece of the take at VAL. WINDOW is their width, RANDOM
+-- their scatter.
+function M.VO.warp(frame, hx, dim)
+  if not dim then M.VO.ground(U.RAIL) end
+  local w = 6 + floor(value_norm("warp_window", tp("warp_window", 0.1)) * 22 + 0.5)
+  local rnd = clamp(tp("warp_rand", 0), 0, 1)
+  local hop = w / 2
+  local base = floor((hx - 2) / hop) * hop + 2
+  for k = -2, 1 do
+    local cx = floor(base + k * hop + hop / 2 + (hash(k + base, 9, 1) - 0.5) * rnd * 14)
+    if not dim and k == 0 then M.VO.ground(U.VAL, cx - w + 2, cx + w - 2, 7) end
+    M.VO.lens(cx, w, dim and (U.RAIL + 1) or (k == 0 and U.HAND or U.LAB))
+  end
+end
+-- PV: the take as columns 4 px apart. The columns at the head are bright
+-- and restless; a held head keeps them restless (the sound goes on).
+function M.VO.pv(frame, hx, dim)
+  local A = M.VO.A
+  for x = 3, 125, 4 do
+    local d = abs(x - hx)
+    local wob = (d < 6 and not dim) and floor(hash(x, frame, 3) * 4) or 0
+    local a = max(2, min(20, A[x] * 2 + wob))
+    U.R(x, 44 - a, 2, a, dim and (U.RAIL + 1) or (d < 3 and U.HAND or (d < 10 and U.VAL or U.LAB)))
+  end
+end
+-- one voice's picture; `dim` draws it under a voice change
+function M.VO.tex(mode, frame, hx, scan, dim)
+  if mode == 5 then M.VO.play(frame, hx, scan, dim)
+  elseif mode == 3 then M.VO.warp(frame, hx, dim)
+  elseif mode == 4 then M.VO.pv(frame, hx, dim)
+  elseif mode == 2 or mode == 6 then
+    if not dim then M.VO.ground(U.RAIL) end
+    grain_cloud(frame, scan, mode == 2, hx, nil, mode == 6, dim)
+  end
+end
+-- LIVE: the ring. The flag writes round the window, the fresh input bright
+-- behind it, and the POS line from the grains to the flag. Locked: the flag
+-- is hollow and the ring is a take.
+function M.VO.ring(frame, rx, scan, locked)
+  local secs = C.BUF_SECS or 60
+  local lo, hi = track_window()
+  local span = max(hi - lo, 0.0001)
+  local pos = clamp(tp("clouds_pos", 0.5), 0, 1)
+  local dist = min(floor(pos * pos * 4 / secs / span * 123 + 0.5), 120)
+  local wx = 2 + (rx - 2 + dist) % 124
+  M.VO.ground(U.RAIL)
+  if not locked then
+    local A = M.VO.A
+    for i = 1, 30 do
+      local x = wx - i
+      if x >= 2 and A[x] > 0 then U.R(x, 33 - A[x], 1, 2 * A[x], max(U.RAIL + 1, 10 - floor(i / 4))) end
+    end
+  end
+  -- POS: how far behind the flag the grains read
+  if wx > rx + 3 then
+    U.hl(rx, wx - 3, 23, U.LAB)
+    U.vl(rx, 22, 24, U.LAB)
+  end
+  U.flag(wx, not locked, U.VAL)
+  if locked then U.vl(wx, 26, 44, U.LAB) end
+  grain_cloud(frame, scan, true, rx, 7)
 end
 
 local function body_VOICE(frame)
-  local mode = tp("mode", 5)
+  local V = M.VO
+  local mode = clamp(floor(tp("mode", 5) + 0.5), 1, 7)
   local held_pv = tp("pv_freeze", 0) == 1
-  mode_rail(mode)
-  -- HELD: the PV freeze is heard in PV, in GRAIN (the head stops, the
-  -- grains go on) and in CLOUD (the Clouds freeze). In PLAY and WARP it
-  -- waits, dim. In LIVE it is the lock: LOCKED, the ring writes nothing.
-  -- (under the rail's right end: the words fill its row)
-  if mode == 1 then ptext_r("OFF", 126, 22, 1, 8)
-  elseif mode == 7 then
-    ptext_r(held_pv and "LOCKED" or "WRITING", 126, 22, 1, held_pv and 12 or 6)
-  elseif held_pv then
-    ptext_r("HELD", 126, 22, 1, (mode == 4 or mode == 2 or mode == 6) and 12 or 4)
-  end
-  -- the texture IS the mode, drawn from the playing motion (drifts with
-  -- scan, stands still frozen, lies flat when the voice is freed/silent)
   local scan = tp("scan", 1)
-  local rate = max(abs(scan), 0.05)
-  local ph = (held_pv and mode == 4) and 0 or frame * 0.8 * scan
-  -- silent = nothing recorded, OR the engine deck is choked (STOP, or MIX
-  -- thrown fully to tape): the engine halts the read head then, so the
-  -- texture lies flat and the playhead goes, as everywhere else
-  -- (an open LIVE ring writes its own material: it is never empty)
-  local silent = (not C.wave_any and not (mode == 7 and not held_pv))
-    or (C.mix_gains()) <= 0.001
-    or (on_t2() and pget(TK[cur_track()].level, 1) <= 0.001)
-  if mode == 1 or silent then
-    screen.level(1)
-    screen.move(0, 33) screen.line(128, 33)
-    screen.stroke()
-    -- nothing to play: the invitation, in TAKE's voice (K2 here is a freeze)
-    if not C.wave_any then ptext_c("EMPTY - REC ON TAKE", 64, 24, 1, 10) end
-  elseif mode == 2 or mode == 6 or mode == 7 then   -- GRAIN, CLOUD, LIVE: the cloud
-    grain_cloud(frame, scan, mode ~= 6)
-  elseif mode == 3 then        -- WARP: an overlapped window ghosts behind
-    local off = 9 + sin(frame * 0.9) * 6 * tp("warp_rand", 0)
-    screen.level(2)
-    for gx = 0, 127 do
-      screen.rect(gx, voice_wy(gx + off, ph, rate), 1, 1)
-    end
-    screen.fill()
-    screen.level(8)
-    for gx = 0, 127 do
-      screen.rect(gx, voice_wy(gx, ph, rate), 1, 1)
-    end
-    screen.fill()
-  elseif mode == 4 then        -- PV: spectral columns under the same curve
-    screen.level(6)
-    for gx = 0, 127, 4 do
-      local h = abs(sin((gx + ph) * 0.35 * rate)) * 14 + 1
-      screen.rect(gx, 45 - h, 2, h)
-    end
-    screen.fill()
-  else                         -- PLAY: one unbroken wave — the exact sample,
-    -- aged by EROSION when it runs (PLAY is the only mode that erodes; the
-    -- controls are this page's alt pair). two passes so every pixel fills at
-    -- its own level: the base wave dims as erosion deepens, then the fuzz
-    -- flecks eat into it. dormant at erode 0 — the wave is untouched.
-    local e = on_t2() and 0 or clamp(pget("erode", 0), 0, 1)   -- track 1 only
-    screen.level(9 - floor(e * 5))
-    for gx = 0, 127 do
-      if e <= 0 or hash(gx, frame % 8, 3) >= e * 0.7 then
-        screen.rect(gx, voice_wy(gx, ph, rate), 1, 1)
-      end
-    end
-    screen.fill()
-    if e > 0 then
-      screen.level(2)
-      for gx = 0, 127 do
-        if hash(gx, frame % 8, 3) < e * 0.7 then
-          screen.rect(gx, voice_wy(gx, ph, rate), 1, 1)
-        end
-      end
-      screen.fill()
-      -- generation counter + progress through the current pass. the mode
-      -- rail runs nearly to the right edge, so the counter sits below it in
-      -- its own pocket (the footer's swelling-value rule).
-      local gtxt = "GEN " .. eros_gen
-      local tw = text_w(gtxt, 1)
-      screen.level(0)
-      screen.rect(124 - tw, 21, tw + 4, 7)
-      screen.fill()
-      ptext(gtxt, 126 - tw, 22, 1, 12)
-      screen.level(5)
-      screen.rect(0, 46, floor(clamp(eros_acc, 0, 1) * 128), 1)
-      screen.fill()
-    end
-  end
-  -- window bar + the playhead (nothing moves that can't be heard)
   local lo, hi = track_window()
-  screen.level(2)
-  screen.move(0, 48) screen.line(128, 48)
-  screen.stroke()
-  screen.level(6)
-  screen.move(lo * 127, 48) screen.line(hi * 127, 48)
-  screen.stroke()
-  if mode ~= 1 and not silent then
-    screen.level(15)
-    local phx = clamp(track_phase(), 0, 1) * 127
-    screen.move(phx, 24) screen.line(phx, 50)
-    screen.stroke()
+  -- a voice change is drawn as it sounds: the old picture fades under the
+  -- new one for 5 frames
+  if V.prev and V.prev ~= mode then V.from, V.at = V.prev, frame end
+  V.prev = mode
+  -- silent = nothing recorded, OR the engine deck is choked (STOP, or MASTER
+  -- thrown fully to tape): the engine halts the read head then, so the
+  -- picture lies dim and the needle goes, as everywhere else (an open LIVE
+  -- ring writes its own material: it is never empty)
+  local ring_open = mode == 7 and not held_pv
+  local empty = not C.wave_any and not ring_open
+  local silent = empty or (C.mix_gains()) <= 0.001
+    or (on_t2() and pget(TK[cur_track()].level, 1) <= 0.001)
+  -- the title row: the voice as a chip (a dim tag where nothing sounds),
+  -- quiet words, one state word
+  U.title()
+  U.t_chip(V.NAME[mode], mode ~= 1 and not silent)
+  if mode == 5 and not on_t2() and pget("erode", 0) > 0 then U.t_word("ERODE") end
+  if mode == 7 then
+    U.t_state(held_pv and "LOCKED" or "WRITING", held_pv and U.HAND or U.VAL)
+  elseif held_pv and (mode == 4 or mode == 2 or mode == 6) then
+    U.t_state("HELD", U.HAND)
+  elseif mode == 5 and not on_t2() and pget("erode", 0) > 0 then
+    U.t_state(M.VO.GEN[min(eros_gen, 99)], U.VAL)
   end
+  if empty then
+    U.hl(2, 125, 33, U.HAIR)
+    U.invite("EMPTY - REC ON TAKE")
+    U.map(nil, nil, nil, nil)
+    return
+  end
+  V.fill(lo, hi)
+  local ph = clamp(track_phase(), 0, 1)
+  local hx = 2 + floor(clamp((ph - lo) / max(hi - lo, 0.0001), 0, 1) * 123 + 0.5)
+  if mode == 1 or silent then
+    -- OFF, or nothing heard: the take lies flat and dim, nothing white
+    V.ground(U.RAIL, nil, nil, 5)
+  elseif mode == 7 then
+    V.ring(frame, hx, scan, held_pv)
+  else
+    if V.from and frame - V.at < 5 and V.from ~= 1 and V.from ~= 7 then
+      V.tex(V.from, frame, hx, scan, true)
+    end
+    V.tex(mode, frame, hx, scan, false)
+    U.needle(hx)
+  end
+  U.map(M.TK.mat_hi(wave), lo, hi, (mode ~= 1 and not silent) and ph or nil, mode == 1 or silent)
+end
+
+-- THE PICKER's words for each voice (by engine mode): what the voice is, in
+-- two lines of 11 letters at most. The knobs it brings are its VOICE face.
+M.PICK_DESC = {
+  { "SILENT", "FREES CPU" }, { "A CLOUD OF", "SMALL BITS" }, { "ANY SPEED", "SAME PITCH" },
+  { "SPECTRAL", "STRETCH" }, { "CLEAN LOOP", "EXACT PITCH" }, { "CLOUDS", "SOFT GRAINS" },
+  { "GRAINS OF", "THE INPUT" },
+}
+function M.draw_pick()
+  local p = C.pick
+  local P = C.PICK[p.kind]
+  local v = P.vals[p.sel]
+  local d = M.PICK_DESC[v]
+  local face = v ~= 1 and C.VOICE_FACE and C.VOICE_FACE[v]
+  U.picker(P.words, p.sel, d[1], d[2],
+    face and label_for(face[1], true), face and label_for(face[2], true))
 end
 
 -- ============================================================================
@@ -2988,6 +3059,7 @@ function M.redraw()
   screen.clear()
   draw_header()
   draw_body()
+  if C.pick and C.pick.page == C.page then M.draw_pick() end
   U.draw_say()
   draw_footer()
   if C.mix_pop then M.draw_mix_pop() else draw_page_flash() end

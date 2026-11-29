@@ -92,8 +92,8 @@ the code.
 | Page | What it does | K2 | K3 |
 |---|---|---|---|
 | TAKE | Record a sound and set its loop | record | snap the loop, hold: undo |
-| VOICE | How the track plays the take | freeze (heal in PLAY) | next voice |
-| TRACKS | The four tracks: level, mute, solo and sends | tap mute, hold solo | tap next voice, hold off |
+| VOICE | How the track plays the take | freeze (heal in PLAY) | next voice, hold: the picker |
+| TRACKS | The four tracks: level, mute, solo and sends | tap mute, hold solo | next voice, hold: the picker |
 | TAPE | A loop deck that records what four plays, or the input alone | record | reverse |
 | FILTER | Low-pass, high-pass or band-pass, with drive and crush | open | type |
 | EFFECT | Two effects in series for the track | on | type |
@@ -113,6 +113,17 @@ turns shows its value big at the bottom right while it turns. E1 shows the page'
 with a row of twelve dots, this page as a block.
 
 ### VOICE
+
+The voice's name is the box at the top left (dim when the track is silent). The picture is
+the window of the take, and each voice draws how it reads it: PLAY the take with a comet
+behind the head, GRAIN the grains over a dim take, WARP its overlapping windows, PV the
+take as spectral columns, CLOUD soft blocks. The line at the bottom is the window in the
+60 seconds. A change of voice shows the old picture fading under the new one.
+
+K3 steps to the next voice. Hold K3 for the picker: the voices as a wheel, with what each
+one is and the knobs it brings. Turn E3 to choose, and let go of K3 to change the voice
+once. K1 (or E1) closes the picker with no change. The same picker is on TRACKS, where
+OFF is in the wheel.
 
 | | |
 |---|---|
@@ -163,8 +174,9 @@ number in the header is dim. A scene and the motion loop leave the mutes alone. 
 keeps them. A new pass of REC on a muted track takes its mute off. Each mute is a param
 (PARAMS > tracks), so a MIDI button reaches it.
 
-K3 picks the next voice. Hold K3 to turn a track OFF: this is how you save CPU. K2 on a
-track that is off turns it on.
+K3 picks the next voice. Hold K3 for the picker, the same as on VOICE: turn E3 to OFF and
+let go to turn a track off. This is how you save CPU. K2 on a track that is off turns it
+on again, with the voice it had.
 
 With K1 held the same rows show the sends: a column for each track, D for the delay and R
 for the reverb, with the column names under the rows. The white frame is the cell that

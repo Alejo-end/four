@@ -47,14 +47,14 @@ modes, and VOICE draws HELD dim.
 | Page | E2 | E3 | K1+E2 | K1+E3 | K2 | K3 | Erase |
 |---|---|---|---|---|---|---|---|
 | TAKE | START `pos_start` | END `pos_end` | MOVE `@win_move` | SRC `@rec_src` | REC* | SNAP, hold UNDO | yes |
-| VOICE (PLAY) | SPEED `scan` | PITCH `pitch` | ERODE `erode` | WEAR `wear` | HEAL* | MODE, hold TRK 2 | no |
-| VOICE (GRAIN) | SIZE `size` | DENSITY `density` | JITTER `pos_jitter` | DTUN `grain_pitch_spread` | FRZ* | MODE, hold TRK 2 | no |
-| VOICE (WARP) | WINDOW `warp_window` | RANDOM `warp_rand` | SPEED `scan` | PITCH `pitch` | FRZ* | MODE, hold TRK 2 | no |
-| VOICE (PV) | SPEED `scan` | PITCH `pitch` | SPEED `scan` | PITCH `pitch` | FRZ* | MODE, hold TRK 2 | no |
-| VOICE (CLOUD) | SIZE `size` | DENSITY `density` | SPEED `scan` | PITCH `pitch` | FRZ* | MODE, hold TRK 2 | no |
-| VOICE (LIVE) | POS `clouds_pos` | SIZE `size` | SPEED `scan` | PITCH `pitch` | FRZ* | MODE, hold TRK 2 | no |
-| VOICE (OFF) | SPEED `scan` | PITCH `pitch` | SPEED `scan` | PITCH `pitch` | FRZ* | MODE, hold TRK 2 | no |
-| TRACKS | TRACK `track_sel` | LEVEL `@trk_level` | TO `@route_to` | AMT `@route_amt` | MUTE, hold SOLO | VOICE, hold OFF | no |
+| VOICE (PLAY) | SPEED `scan` | PITCH `pitch` | ERODE `erode` | WEAR `wear` | HEAL* | VOICE, hold VOICE | no |
+| VOICE (GRAIN) | SIZE `size` | DENSITY `density` | JITTER `pos_jitter` | DTUN `grain_pitch_spread` | FRZ* | VOICE, hold VOICE | no |
+| VOICE (WARP) | WIN `warp_window` | RANDOM `warp_rand` | SPEED `scan` | PITCH `pitch` | FRZ* | VOICE, hold VOICE | no |
+| VOICE (PV) | SPEED `scan` | PITCH `pitch` | SPEED `scan` | PITCH `pitch` | FRZ* | VOICE, hold VOICE | no |
+| VOICE (CLOUD) | SIZE `size` | DENSITY `density` | SPEED `scan` | PITCH `pitch` | FRZ* | VOICE, hold VOICE | no |
+| VOICE (LIVE) | POS `clouds_pos` | SIZE `size` | SPEED `scan` | PITCH `pitch` | FRZ* | VOICE, hold VOICE | no |
+| VOICE (OFF) | SPEED `scan` | PITCH `pitch` | SPEED `scan` | PITCH `pitch` | FRZ* | VOICE, hold VOICE | no |
+| TRACKS | TRACK `track_sel` | LEVEL `@trk_level` | TO `@route_to` | AMT `@route_amt` | MUTE, hold SOLO | VOICE, hold VOICE | no |
 | TAPE | RATE `tape_rate` | LOOP `loop_end` | PRE `tape_pre` | SOURCE `cut_source` | REC* | REV* | yes |
 | FILTER | CUTOFF `cutoff` | RESO `resonance` | DRIVE `drive` | CRUSH `crush` | OPEN* | TYPE, hold TRK 2 | no |
 | EFFECT | AMOUNT `effect_amt` | RATE `effect_rate` | AMT 2 `effect2_amt` | RATE 2 `effect2_rate` | ON* | TYPE, hold TRK 2 | no |
@@ -75,4 +75,4 @@ on K1 and FRZ on K2.
 
 | Page | E2 | E3 | K1+E2 | K1+E3 | K2 | K3 | Erase |
 |---|---|---|---|---|---|---|---|
-| VOICE 2 (PLAY) | SPEED `t2_scan` | PITCH `t2_pitch` | SPEED `t2_scan` | PITCH `t2_pitch` | FRZ* | MODE, hold TRK 3 | no |
+| VOICE 2 (PLAY) | SPEED `t2_scan` | PITCH `t2_pitch` | SPEED `t2_scan` | PITCH `t2_pitch` | FRZ* | VOICE, hold VOICE | no |

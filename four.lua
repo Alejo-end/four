@@ -804,6 +804,43 @@ local function fit_new_track(n)
     if h1 - l1 < 0.999 then Mdeck.set_pair(a, b, l1, h1) end
   end
 end
+-- THE PICKER (the ninety-sixth change; doc/ui-design.md 2.8): K3 held past
+-- a tap on VOICE and TRACKS. E3 turns the wheel, nothing moves while it
+-- turns, and the choice lands ONCE, at the release. K1 closes it with no
+-- change, and so do E1 and the norns menu. (Fields of ctx: this chunk is at
+-- Lua's limit of 200 locals.)
+ctx.PICK = {
+  VOICE = { words = { "OFF", "PLAY", "GRAIN", "WARP", "PV", "CLOUD", "LIVE" },
+    vals = { 1, 5, 2, 3, 4, 6, 7 } },
+}
+function ctx.pick_open(kind, id, n)
+  local P = ctx.PICK[kind]
+  local cur, sel = math.floor(pget(id, 1) + 0.5), 1
+  for i, v in ipairs(P.vals) do if v == cur then sel = i end end
+  ctx.pick = { kind = kind, id = id, n = n, sel = sel, page = ctx.page }
+end
+function ctx.pick_close(commit)
+  local p = ctx.pick
+  ctx.pick = nil
+  if not (commit and p) then return end
+  local v = ctx.PICK[p.kind].vals[p.sel]
+  if math.floor(pget(p.id, 1) + 0.5) == v then return end
+  -- OFF remembers the voice, so K2 (ON) brings it back
+  if v == 1 and p.n and ctx.T_ON then ctx.T_ON[p.n].poff(); return end
+  if pget(p.id, 1) == 1 and p.n then fit_new_track(p.n) end
+  params:set(p.id, v)
+end
+-- the def of K3 on VOICE and TRACKS for track n: a tap steps the voice, a
+-- hold is the picker
+function ctx.voice_k3(n)
+  local mid = MODE_ID[n]
+  return { label = "VOICE", tap = function()
+      if pget(mid, 1) == 1 then fit_new_track(n) end
+      cycle_mode(mid)
+    end,
+    hold = function() ctx.pick_open("VOICE", mid, n) end, hold_at = TAP_FRAMES,
+    hold_label = "VOICE", release = function() ctx.pick_close(true) end, pick = true }
+end
 local TAKE_REC = pk("REC", "rec")
 local TAKE_UNDO = function() ctx.take_undo() end
 -- per track: TAKE, VOICE and FILTER keys on track n, and the TRACKS page's
@@ -825,10 +862,7 @@ for n = 1, NTRACKS do
       },
       VOICE = {
         k2 = pk("FRZ", pre .. "pv_freeze"),
-        k3 = { label = "MODE", tap = function()
-            if pget(mid, 1) == 1 then fit_new_track(n) end
-            cycle_mode(mid)
-          end, hold = switch_track, hold_label = nxt },
+        k3 = ctx.voice_k3(n),
       },
       FILTER = {
         k2 = throw("OPEN", { pre .. "cutoff", pre .. "resonance" }, function()
@@ -857,10 +891,9 @@ for n = 1, NTRACKS do
   }
   -- MODE's tap cycles the voices and skips OFF; held, it turns the track
   -- OFF (K2 mutes a track that is on: the head runs on, and no CPU is saved)
-  T_MODE[n] = { label = "VOICE", tap = function()
-    if pget(mid, 1) == 1 then fit_new_track(n) end
-    cycle_mode(mid)
-  end, hold = function() T_ON[n].poff() end, hold_label = "OFF" }
+  -- (TRACKS's K3: the same picker as VOICE's, OFF in its wheel; K2 turns a
+  -- track that is off back on. doc/ui-design-review.md, finding 2)
+  T_MODE[n] = ctx.voice_k3(n)
   -- K2 on a track that is on: MUTE on a tap, SOLO while it is held (from the
   -- frame a tap is over). key_def picks this, or T_ON for a track that is off.
   local function solo_on() ctx.set_solo(n) end
@@ -871,6 +904,8 @@ for n = 1, NTRACKS do
   T_SOLO[n] = { label = "SOLO", lit = function() return true end,
     tap = mute, hold = solo_on, hold_label = "SOLO", hold_at = TAP_FRAMES, release = solo_off }
 end
+
+ctx.T_ON = T_ON   -- (the picker's OFF goes through ON's memory)
 
 -- ---- the routing (four) -------------------------------------------------
 -- The S-4's sends: each track's filtered output can feed any other track's
@@ -923,9 +958,8 @@ local KEYS = {
   },
   VOICE = {
     k2 = pk("FRZ", "pv_freeze"),
-    -- tap = MODE (cycle_mode), hold to the arc = the track switch
-    k3 = { label = "MODE", tap = function() cycle_mode("mode") end,
-      hold = switch_track, hold_label = "TRK 2" },
+    -- tap = the next voice (cycle_mode), hold = THE PICKER
+    k3 = ctx.voice_k3(1),
   },
   -- (TRACKS's keys follow the focus: key_def picks T_ON / T_MODE; these
   -- are track 1's, the shape doc/controls.md documents)
@@ -1152,6 +1186,7 @@ local VOICE_FACE = {
   { "size", "density" },          -- CLOUD
   { "clouds_pos", "size" },       -- LIVE
 }
+ctx.VOICE_FACE = VOICE_FACE
 -- GRAIN's K1 pair: SPRAY (how far grains land from the head) and the pitch
 -- spread. scan and pitch stay on K1 in every other mode.
 local GRAIN_ALT = { "pos_jitter", "grain_pitch_spread" }
@@ -1171,6 +1206,10 @@ local function enc_param(n)
   local page = PAGES[ctx.page]
   -- THE MIX POP (K1 held, E1 turned): E3 the focused track's level, E2 its
   -- pan, or its send on DELAY and REVERB
+  if ctx.pick and ctx.pick.page == ctx.page then
+    if n == 3 then return "@pick" end
+    return nil
+  end
   if ctx.mix_pop then
     if n == 3 then return "@trk_level" end
     if n == 2 then return (page == "DELAY" or page == "REVERB") and "@pop_send" or "@trk_pan" end
@@ -1250,6 +1289,7 @@ function ctx.menu_keys()
   end
   if ctx.solo then ctx.set_solo(nil) end
   ctx.mix_pop = false   -- (the menu can take K1's release)
+  ctx.pick = nil        -- (and K3's, with the picker open)
 end
 local function tick_keys()
   -- a key held to the arc on a def with a `hold` (TAKE K3 = UNDO) fires AT
@@ -4214,6 +4254,19 @@ local k1_down, k1_used, k1_last_tap = nil, false, nil
 function enc(n, d)
   ctx.last_input = ctx.frame
   if ctx.alt then k1_used = true end
+  if ctx.pick then
+    -- THE PICKER: E3 turns the wheel one row a detent, and moves no param
+    if n == 1 or ctx.pick.page ~= ctx.page then
+      ctx.pick_close(false)
+    else
+      if n == 3 then
+        local P = ctx.PICK[ctx.pick.kind]
+        ctx.pick.sel = clamp(ctx.pick.sel + d, 1, #P.words)
+      end
+      redraw()
+      return
+    end
+  end
   if n == 1 then
     if ctx.alt then
       -- (four) K1+E1 picks the TRACK from any page, the S-4's track
@@ -4316,6 +4369,7 @@ function key(n, z)
   if n == 1 then
     ctx.alt = (z == 1)
     if z == 0 then ctx.mix_pop = false end
+    if z == 1 and ctx.pick then ctx.pick_close(false) end
     if z == 1 then
       k1_down, k1_used = ctx.frame, false
     elseif k1_down and not k1_used and ctx.frame - k1_down < TAP_FRAMES then

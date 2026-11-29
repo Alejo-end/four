@@ -5953,3 +5953,39 @@ step of doc/ui-design.md (3.1).
   flag, the say and the landing) and the erase's hatch that grows. test_control finds the
   flag where the next pass writes.
 - Not on the norns. Nothing to hear.
+
+four, ninety-sixth change: **VOICE and THE PICKER (Lua, test tools, documents)**.
+2026-11-29. The sixth step of doc/ui-design.md (3.2, 2.8), with the review's finding 2.
+- VOICE's title row: the voice as a chip, white while it sounds and a dim tag where
+  nothing sounds (OFF, an empty track, STOP). The quiet word `ERODE` and the state words
+  `GEN 3`, `HELD`, `LOCKED` and `WRITING` (from tables: no allocation). The mode rail is
+  gone (`VOICE_RAIL` and `mode_rail` with it).
+- The stage is the window, drawn from the real take, and each voice has its picture:
+  PLAY the take at VAL with a comet behind the needle, as long as the speed and on the
+  side the head came from, and with erosion the take loses pieces. GRAIN the take at
+  RAIL under the grains (`grain_cloud` keeps its law on the window). WARP four lenses
+  round the head, the one that reads at HAND with its piece of the take at VAL; WINDOW
+  is their width and RANDOM their scatter. PV the take as columns 4 px apart, bright and
+  restless at the head. CLOUD soft blocks that swell and fade. LIVE the ring: the flag
+  writes, the fresh input behind it, the POS line to the grains, a hollow flag when
+  locked. The needle crosses the stage once a loop, and the floor is THE MAP.
+- A voice change is drawn as it sounds: the old picture dim under the new one for 5
+  frames.
+- OFF and an empty track have no white on the page. An empty track says
+  `EMPTY - REC ON TAKE` in the kit's invitation.
+- THE PICKER: K3 held past a tap on VOICE and on TRACKS (the review: the same picker on
+  both, OFF in the wheel). The body is a wheel: the choice at 2x, two neighbours each way,
+  what it is in two lines and the knobs it brings (no encoder names, finding 3). E3 turns
+  it one row a detent and moves no param. The voice changes once, at the release
+  (`ctx.pick_close`). K1, E1 and the norns menu close it with no change. A tap still
+  steps the voice. The hold no longer moves the focus: K1+E1 does. OFF picked on TRACKS
+  goes through ON's memory, so K2 brings the voice back.
+- The picker's hold has no arc in the footer: its word VOICE stays.
+- K3's word on VOICE is VOICE (it was MODE). WARP's E2 word is `WIN`.
+- The render suite has a shot of the picker. test_screen's section 3 counts the cloud on
+  the window's stage, and a new section V: the chip, the window across the stage, the
+  map, OFF and an empty track with nothing white, the cross, WARP's lens, the picker's
+  word before and after `TAP_FRAMES`, its wheel, E3 moving nothing, K1. test_control has
+  a section for the picker (one mode call at the release, K1, E1, track 2) and the track
+  switch and TRACKS's OFF rewritten for it.
+- Not on the norns. Nothing to hear.

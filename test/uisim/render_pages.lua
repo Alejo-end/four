@@ -777,4 +777,13 @@ if not VARIANT then
   export(string.format("%s_00_MIX_POP_SEND", PREFIX))
   enc(2, -4); key(1, 0)
   run_ticks(2)
+  -- THE PICKER: K3 held on VOICE, the wheel turned to GRAIN
+  goto_page("VOICE")
+  local m0 = params:get("mode")
+  key(3, 1); run_ticks(6); enc(3, 1)
+  redraw()
+  export(string.format("%s_00_PICK_VOICE", PREFIX))
+  key(1, 1); key(1, 0); key(3, 0)       -- K1 closes it with no change
+  params:set("mode", m0)
+  run_ticks(2)
 end

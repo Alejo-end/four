@@ -185,16 +185,16 @@ end
 -- ============================================================================
 -- 3 · VOICE: the GRAIN cloud follows its knobs
 -- ============================================================================
--- the cloud's pixels in the body, the play head's column left out (it is the
--- only thing on row 50). Every case is drawn on the SAME frame, so only the
--- knob differs.
+-- the cloud's pixels on the stage: brighter than the take's ground (RAIL),
+-- THE NEEDLE's column left out (the one line from y 23 to 43 at HAND). Every
+-- case is drawn on the SAME frame, so only the knob differs.
 local function cloud()
   redraw()
   local n, x0, x1, y0, y1 = 0, 999, -1, 999, -1
   for x = 0, 127 do
-    if px(x, 50) == 0 then
-      for y = 21, 47 do
-        if px(x, y) > 0 then
+    if not (px(x, 23) == 15 and px(x, 43) == 15 and px(x, 33) == 15) then
+      for y = 22, 45 do
+        if px(x, y) > CTX.ui.RAIL then
           n = n + 1
           x0, x1 = math.min(x0, x), math.max(x1, x)
           y0, y1 = math.min(y0, y), math.max(y1, y)
@@ -212,6 +212,7 @@ do
   local function set(t)
     for id, v in pairs(BASE) do params:set(id, v) end
     for id, v in pairs(t or {}) do params:set(id, v) end
+    redraw(); Mp.VO.from = nil      -- (no voice change crosses under the cloud)
   end
   set()
   _h.run_ticks(30)                    -- the page-name pop has gone
@@ -234,7 +235,8 @@ do
   -- CLOUD scatters each grain around the pan: SPREAD 0 is one row
   BASE.mode = 6
   _, _, y0, y1 = (function() set({ spread = 0 }); return cloud() end)()
-  ok(y0 == y1, "CLOUD at SPREAD 0 puts every grain in the middle of the stereo field (rows "
+  -- (CLOUD's grains are soft blocks of 1 to 4 px round their row)
+  ok(y0 >= 31 and y1 <= 35, "CLOUD at SPREAD 0 puts every grain in the middle of the stereo field (rows "
     .. y0 .. ".." .. y1 .. ")")
   set({ spread = 1 })
   _, _, y0, y1 = cloud()
@@ -1044,6 +1046,57 @@ do
   key(1, 0); _h.run_ticks(1); redraw()
   ok(px(0, 54) ~= U.LAB or px(127, 54) ~= U.LAB, "K1's release takes the pop away")
   params:set("pan", 0)
+end
+
+-- ============================================================================
+-- V · VOICE and THE PICKER (the ninety-sixth change)
+-- ============================================================================
+do
+  local U = CTX.ui
+  local function white(y0, y1)
+    for y = y0, y1 do for x = 0, 127 do if px(x, y) == 15 then return true end end end
+    return false
+  end
+  params:set("track_sel", 1)
+  T.goto_page("VOICE"); CTX.page_flash = nil
+  params:set("mode", 5); params:set("pos_start", 0.02); params:set("pos_end", 0.1)
+  _h.run_ticks(8); Mp.VO.from = nil; redraw()
+  ok(px(2, 11) == 15, "VOICE's chip is white while the voice sounds")
+  -- the stage is the window, drawn from the take, and the needle crosses it
+  local ink = 0
+  for x = 2, 125 do if px(x, 33) >= U.VAL then ink = ink + 1 end end
+  ok(ink > 60, "PLAY draws the window's take across the stage (" .. ink .. " columns)")
+  ok(px(U.map_x(0.06), 49) == U.VAL, "...and the map shows the window in the 60 s")
+  -- OFF: no white on the page's body or title
+  params:set("mode", 1); _h.run_ticks(1); Mp.VO.from = nil; redraw()
+  ok(not white(10, 54), "VOICE OFF has nothing white: the chip is a dim tag, the take flat")
+  params:set("mode", 5); redraw()
+  -- a voice change crosses: the old picture is under the new one for 5 frames
+  params:set("mode", 3); redraw()
+  ok(Mp.VO.from == 5, "a voice change keeps the old voice to draw under the new one")
+  _h.run_ticks(6); redraw()
+  -- WARP: the lens that reads is at HAND
+  local lens = false
+  for x = 2, 125 do if px(x, 24) == 15 or px(x, 42) == 15 then lens = true end end
+  ok(lens, "WARP draws the window that reads at HAND")
+  params:set("mode", 5); _h.run_ticks(6)
+  -- THE PICKER: the footer's word is VOICE before and after TAP_FRAMES
+  local TAP = CTX.TAP_FRAMES
+  key(3, 1); _h.run_ticks(TAP - 1); redraw()
+  ok(Mp.FOOT.k3 == "VOICE" and CTX.pick == nil, "K3 held " .. (TAP - 1) .. " frames on VOICE: no picker yet, the word is VOICE")
+  _h.run_ticks(1); redraw()
+  ok(CTX.pick ~= nil and Mp.FOOT.k3 == "VOICE", "...at " .. TAP .. " frames the picker opens under the same word")
+  ok(px(0, 30) == 15 and px(64, 30) == U.RAIL, "the picker's wheel: a white bar at its choice, a rail beside it")
+  ok(Mp.FOOT.arc == nil, "...and no arc: the picker is not a hold that fires")
+  enc(3, 1); redraw()
+  ok(params:get("mode") == 5 and CTX.pick.sel == 3, "E3 turns the wheel and moves nothing")
+  key(1, 1); key(1, 0); key(3, 0); _h.run_ticks(1); redraw()
+  ok(CTX.pick == nil and params:get("mode") == 5, "K1 closes it with no change")
+  -- an empty track: the chip is a dim tag and the page invites
+  params:set("track_sel", 4); _h.run_ticks(1); CTX.page_flash = nil; redraw()
+  ok(not white(10, 54), "VOICE on an empty track has nothing white")
+  params:set("track_sel", 1); _h.run_ticks(1)
+  params:set("pos_start", 0); params:set("pos_end", 1)
 end
 
 T.report("screen harness OK")

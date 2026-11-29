@@ -3349,10 +3349,14 @@ do
   key(3, 1); _h.run_ticks(1); key(3, 0)
   ok(params:get("mode") == 3 and params:get("t2_mode") == 1,
     "VOICE K3 tapped cycles track 1's mode, not track 2's")
-  -- a hold to the arc switches the track and keeps the mode
+  -- a hold is THE PICKER now (the ninety-sixth change): with the wheel
+  -- left where it was, the release changes nothing. K1+E1 picks the track.
   key(3, 1); _h.run_ticks(20); key(3, 0)
+  ok(params:get("track_sel") == 1 and params:get("mode") == 3,
+    "VOICE K3 held and let go with the wheel unturned changes no mode and no track")
+  key(1, 1); enc(1, 1); enc(1, 1); key(1, 0)
   ok(params:get("track_sel") == 2 and params:get("mode") == 3,
-    "VOICE K3 held to the arc switches to track 2 and changes no mode")
+    "K1+E1 (the pop, then a detent) switches to track 2 and changes no mode")
   ok(Mp and Mp.page_title() == "VOICE" and CTX.tsel() == 2, "...and the title reads VOICE 2")
   -- on track 2 the tap cycles track 2's mode: OFF lands on PLAY
   key(3, 1); _h.run_ticks(1); key(3, 0)
@@ -3465,12 +3469,17 @@ do
   params:set("pos_start", 0); params:set("pos_end", 1)
   key(3, 1); key(3, 0)
   ok(params:get("t2_mode") == 2, "K3 cycles its mode (PLAY to GRAIN)")
-  -- K3 held is OFF, and K2 on a track that is OFF is ON (the punch law)
-  key(3, 1); _h.run_ticks(CTX.ERASE_FRAMES + 2); key(3, 0)
-  ok(params:get("t2_mode") == 1, "K3 held turns it off")
+  -- K3 held is THE PICKER, OFF in its wheel, and K2 on a track that is OFF
+  -- is ON (the punch law)
+  key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1)
+  enc(3, -10)
+  ok(params:get("t2_mode") == 2 and CTX.pick and CTX.pick.sel == 1,
+    "K3 held on TRACKS opens the picker, and the wheel turns to OFF with nothing moved")
+  key(3, 0)
+  ok(params:get("t2_mode") == 1, "...the release turns the track off")
   key(2, 1); key(2, 0)
   ok(params:get("t2_mode") == 2, "...and K2 brings back GRAIN")
-  key(3, 1); _h.run_ticks(CTX.ERASE_FRAMES + 2); key(3, 0)
+  key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1); enc(3, -10); key(3, 0)
   key(2, 1); _h.run_ticks(10); key(2, 0)
   ok(params:get("t2_mode") == 1, "K2 held on a track that is off plays it only while held")
   -- MUTE AND SOLO (the seventy-third change)
@@ -3943,6 +3952,50 @@ do
   ok(CTX.meters_on == false, "...and stop when it closes")
   params:set("track_sel", 1); params:set("t2_pan", 0)
   _h.run_ticks(10)
+end
+
+-- ============================================================================
+-- THE PICKER (the ninety-sixth change): K3 held on VOICE and TRACKS
+-- ============================================================================
+do
+  params:set("track_sel", 1)
+  params:set("mode", 5)
+  T.goto_page("VOICE")
+  _h.run_ticks(2)
+  local calls = 0
+  local real = engine.mode
+  engine.mode = function(...) calls = calls + 1; if real then return real(...) end end
+  -- a tap still steps the voice
+  key(3, 1); _h.run_ticks(1); key(3, 0)
+  ok(params:get("mode") == 2 and calls == 1, "a K3 tap on VOICE still steps the voice (PLAY to GRAIN)")
+  params:set("mode", 5); calls = 0
+  -- a hold opens the picker; E2 and E3 move no param while it is open
+  local sz, sc, p0 = params:get("size"), params:get("scan"), params:get("pitch")
+  key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1)
+  ok(CTX.pick ~= nil and params:get("track_sel") == 1, "K3 held opens the picker, and the focus stays")
+  enc(3, 1); enc(3, 1); enc(3, -1); enc(2, 3)
+  ok(calls == 0 and params:get("mode") == 5 and params:get("size") == sz
+    and params:get("scan") == sc and params:get("pitch") == p0,
+    "E2 and E3 under a held K3 move no param and send no mode")
+  ok(CTX.enc_param(3) == "@pick", "...E3 is the wheel")
+  key(3, 0)
+  ok(params:get("mode") == 2 and calls == 1, "the release commits GRAIN once (" .. calls .. " mode calls)")
+  -- K1 aborts
+  calls = 0
+  key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1); enc(3, 2)
+  key(1, 1); key(3, 0); key(1, 0)
+  ok(params:get("mode") == 2 and calls == 0 and CTX.pick == nil, "K1 closes the picker with no change")
+  -- E1 closes it too, and the page moves
+  key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1); enc(3, 2); enc(1, 1); key(3, 0)
+  ok(params:get("mode") == 2 and CTX.pick == nil, "E1 closes the picker with no change")
+  -- on track 2 the picker sets track 2's voice
+  T.goto_page("VOICE")
+  params:set("track_sel", 2); params:set("t2_mode", 1); calls = 0
+  key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1); enc(3, 3); key(3, 0)
+  ok(params:get("t2_mode") == 3 and params:get("mode") == 2, "on track 2 it picks track 2's voice (OFF to WARP)")
+  params:set("t2_mode", 1); params:set("track_sel", 1); params:set("mode", 5)
+  engine.mode = real
+  _h.run_ticks(2)
 end
 
 -- ============================================================================
