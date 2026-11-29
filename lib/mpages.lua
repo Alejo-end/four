@@ -78,7 +78,6 @@ local function paint_bins(bins, last, bin, amp, pre)
 end
 local M = {}
 M.paint_bins = paint_bins   -- a deck paints its own picture (lib/mdeck.lua)
-M.DECK_BINS = DECK_BINS
 
 -- track the buffer's contents as the write head passes over it. STOP holds
 -- the record head (an arm under STOP waits for START), so it holds the
@@ -814,7 +813,6 @@ local function track_live(n)
   return pget(TK[n].mode, 1) ~= 1 and pget(TK[n].level, 1) > 0.001
     and C.track_gain(n) > 0
 end
-M.on_t2 = on_t2
 
 -- ============================================================================
 -- 1 · TAKE — the material (doc/ui-design.md, 3.1). The stage is the take,
@@ -983,6 +981,7 @@ local function body_TAKE(frame)
   end
   -- the material, one column for each x: the loudest of its bins
   local per = span * n / w
+  local cur
   for x = X0, X1 do
     local f0 = (x - X0) / w * span
     local i0 = floor(f0 * n) + 1
@@ -998,15 +997,23 @@ local function body_TAKE(frame)
         if d >= 0 and d < 10 then l = U.HAND - floor(d / 2) end   -- fresh
       end
       if x <= hatch then
+        if cur then screen.fill(); cur = nil end
         -- the hatch: every other pixel on a diagonal
         for y = MID - h, MID + h do
           if (x + y) % 3 == 0 then U.R(x, y, 1, 1, U.LAB) end
         end
       else
-        U.R(x, MID - h, 1, 2 * h + 1, l)
+        -- one fill for each run of columns at one level
+        if l ~= cur then
+          if cur then screen.fill() end
+          screen.level(l)
+          cur = l
+        end
+        screen.rect(x, MID - h, 1, 2 * h + 1)
       end
     end
   end
+  if cur then screen.fill() end
   -- the rest of the stage: a hair line
   local mx = M.take_x(mat)
   if mx < X1 then U.hl(max(X0, mx + 1), X1, MID, U.HAIR) end
@@ -1193,11 +1200,13 @@ end
 -- the take in the window, at one level (a voice's ground)
 function M.VO.ground(l, x0, x1, half)
   local A = M.VO.A
+  screen.level(l)
   for x = max(2, x0 or 2), min(125, x1 or 125) do
     local a = A[x]
     if half then a = min(a, half) end
-    if a > 0 then U.R(x, 33 - a, 1, 2 * a, l) end
+    if a > 0 then screen.rect(x, 33 - a, 1, 2 * a) end
   end
+  screen.fill()
 end
 -- the take in the window as its outline: the top and the bottom edge, 1 px,
 -- joined from column to column (a voice that is off, a track that is silent)
@@ -1500,7 +1509,6 @@ local function track_sounds(n)
   end
   return track_live(n)
 end
-M.track_sounds = track_sounds
 -- the focused track is heard now: it sounds, and STOP and the MASTER throw
 -- leave the engine heard (THE SIGNAL runs the chain only then)
 function M.flows()
@@ -3405,15 +3413,21 @@ local function draw_header()
   if M.dot_page ~= page then M.dot_from, M.dot_page, M.dot_at = M.dot_page, page, frame end
   local ga = frame - (M.dot_at or -99)
   M.dot_live_read(frame)
+  -- one fill for each run of dots at one level (the dots never touch)
+  local cur
   for i = 1, #PAGES do
     local dx = dx0 + DOT_OFF[i]
     local l = M.DOT_LV[i]
     if i == page then l = 15
     elseif i == M.dot_from and ga >= 0 and ga < 4 then l = max(l, U.tween(2, 15, 3 - ga)) end
-    screen.level(l)
+    if l ~= cur then
+      if cur then screen.fill() end
+      screen.level(l)
+      cur = l
+    end
     screen.rect(dx, 4, 2, 2)
-    screen.fill()
   end
+  if cur then screen.fill() end
 end
 
 -- idle dim: after two minutes without a key or encoder touch every level is

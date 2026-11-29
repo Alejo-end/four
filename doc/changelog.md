@@ -6736,3 +6736,34 @@ Lua only, with the manual's pictures.
   footer's fades, the dots). Primitive calls: FILTER 985 (983), DELAY 466 (462), REVERB 738
   (735), SCENE 550 (546), the others the same. No page allocates more in 30 redraws.
 - Not on the norns. Nothing to hear.
+
+## The 124th change: lighter text and less dead code (2026-11-29)
+
+Lua and test tools only. Every page draws the same pixels: the five render variants (base,
+empty, grain, filter, track2), 135 PGMs, are byte for byte the same before and after with
+Lua 5.3.
+- lib/mfont.lua: each glyph is a list of rectangles, built once at load (a run of lit pixels
+  in a row, carried down while the next rows repeat it). `ptext` draws those instead of one
+  rect for each pixel.
+- lib/mpages.lua: one fill for each run of columns at one level in `body_TAKE` and in
+  `M.VO.ground`, and one fill for each run of page dots at one level in the header (the
+  dots never touch, so THE LIVE DOTS and the afterglow keep every pixel).
+- Unused exports removed (each one grepped again in four.lua, lib, test, visuals and data):
+  lib/mui.lua `M.TITLE_Y`, `M.STAGE_Y0/Y1/YM`, `M.FLOOR_Y`, `M.X0/X1` and `M.stereo` (a
+  meter nothing drew); lib/mlfo.lua `M.on_track`, `M.track_of`; lib/mscenes.lua the
+  `M.chain_cancel` wrapper; lib/mgrid.lua `M.repeat_key`; lib/mpages.lua `M.DECK_BINS`,
+  `M.on_t2`, `M.track_sounds`. The local functions they exported stay.
+- `ctx.play_phase2` is gone: it was `ctx.play_phases[2]` again, and lib/mosc.lua's
+  `t2_play` reads `play_phases[2]`.
+- `ctx.live_sync_tick` returns at once while no track's `live_sync` is above FREE: it read
+  eight params and the tempo through a pcall every frame. `ctx.live_synced` is counted again
+  by every `live_sync` action (the forced tick) and after a PSET read, which can be silent.
+  With a track synced it does what it did.
+- test_screen's garbage check: the 30 to 110 bytes a redraw under Lua 5.3 (2 to 9 under 5.5)
+  were the Lua stack growing back after the test's own full collect. One redraw now runs
+  between the collect and the first count, and the bound is 0 on both Luas.
+- The cost, the audit's bench (`NOOP=1`, Lua 5.3, the least of three runs): the twelve pages'
+  mean frame 216.8 us against 150.5 (redraw alone 162.6 against 97.8). The most: MOTION 238
+  to 138, TRACKS 235 to 148, DELAY 207 to 133, SCENE 191 to 120. Primitive calls: TAKE 631
+  to 338, FILTER 1028 to 785.
+- Not on the norns. Nothing to hear.

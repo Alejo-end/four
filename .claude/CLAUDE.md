@@ -8,7 +8,7 @@ block current, and add a change-log entry for every change.
 
 ---
 
-## STATUS (2026-11-29, after the 123rd change; the 110th is deployed, the 111th to the 123rd are not)
+## STATUS (2026-11-29, after the 124th change; the 110th is deployed, the 111th to the 124th are not)
 
 This block is the one record of the device, the fingerprint and what nobody has heard.
 doc/plan.md points here. Keep it current. When you change it, date it.
@@ -284,6 +284,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 121st: THE FADE (a thing that starts, stops, appears or leaves climbs or falls over the greys in four frames, on every page) and THE SIGNAL (a light runs the chain on the beat, D and R a step lower, the sends flow, SCENE's bar) (Lua, test tools) | no | nothing to hear |
 | 122nd: THE SEND: K3 held on DELAY and REVERB, E2 a track's send at once, E3 the track, the focus at the release; a turn while K3 is down opens any picker at once; `NO SEND - K3+E2`; D and R 1 px lower (Lua, test tools) | no | no |
 | 123rd: THE LIVE DOTS (a page's dot glows while its part works, read every 8 frames), THE SEND's sentence over the say, doc/ui rendered again with `delay-send.png` (Lua, test tools, documents) | no | nothing to hear |
+| 124th: lighter text and less dead code: each glyph drawn from its rectangles, one fill for each run of one level (TAKE, a voice's ground, the page dots), fifteen unused exports and `ctx.play_phase2` gone, `live_sync_tick` idle while no track is synced, test_screen's garbage bound at 0 (Lua, test tools). The same pixels; the bench's frame 217 to 151 us | no | nothing to hear |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody

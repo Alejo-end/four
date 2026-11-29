@@ -415,7 +415,6 @@ local function repeat_key(x, z)
     params:set("beat_repeat", 0)
   end
 end
-M.repeat_key = repeat_key
 -- the grid went away mid-hold: its releases will never come, so forget the
 -- held pads and end a repeat the grid started
 function M.repeat_drop()

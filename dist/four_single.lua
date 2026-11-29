@@ -226,8 +226,7 @@ local ctx = {
   flash_until = 0,
   -- engine/system signals
   play_phase = 0,            -- engine poll: normalized playhead in the buffer
-  play_phase2 = 0,           -- the same for tracks 2 to 4 (four)
-  play_phases = { 0, 0, 0, 0 },
+  play_phases = { 0, 0, 0, 0 },  -- the same for tracks 2 to 4 (four)
   rec_phase = 0,             -- engine poll: normalized write-head position
   rec_arm_phase = 0,         -- write-head position when rec was armed
   rec_reset_at = nil,        -- the frame a new take put the write head at 0 (see head_poll)
@@ -328,11 +327,35 @@ local FONT = {
 -- byte-indexed glyph + advance tables, built once: text draws every frame,
 -- and a byte walk allocates nothing (per-char gmatch/sub costs an iterator
 -- or a string per call). lua patterns are byte-based, so bytes match them.
+-- each glyph as rectangles, built once: a run of lit pixels in a row, carried
+-- down while the next row repeats it. half the rect calls of one per pixel,
+-- and at whole-pixel corners their union is the same pixels.
+local function glyph_rects(g)
+  local out, open = {}, {}
+  for r = 1, 5 do
+    local row, now, c = g[r], {}, 1
+    while c <= #row do
+      if sbyte(row, c) == 49 then
+        local s = c
+        while c <= #row and sbyte(row, c) == 49 do c = c + 1 end
+        local key = s * 8 + (c - s)
+        local rc = open[key]
+        if rc then rc[4] = rc[4] + 1
+        else rc = { s - 1, r - 1, c - s, 1 }; out[#out + 1] = rc end
+        now[key] = rc
+      else
+        c = c + 1
+      end
+    end
+    open = now
+  end
+  return out
+end
 local FONT_B, FONT_ADV = {}, {}
 for b = 0, 255 do
   local ch = string.char(b)
   local g = FONT[ch] or FONT[ch:upper()] or FONT[" "]
-  FONT_B[b] = g
+  FONT_B[b] = glyph_rects(g)
   FONT_ADV[b] = #g[1] + 1
 end
 
@@ -349,13 +372,9 @@ local function ptext(str, x, y, sc, lvl)
   for i = 1, #str do
     local b = sbyte(str, i)
     local g = FONT_B[b]
-    for r = 1, 5 do
-      local row = g[r]
-      for c = 1, #row do
-        if sbyte(row, c) == 49 then  -- 49 = "1"
-          screen.rect(cx + (c - 1) * sc, y + (r - 1) * sc, sc, sc)
-        end
-      end
+    for k = 1, #g do
+      local rc = g[k]
+      screen.rect(cx + rc[1] * sc, y + rc[2] * sc, rc[3] * sc, rc[4] * sc)
     end
     cx = cx + FONT_ADV[b] * sc
   end
@@ -393,9 +412,9 @@ end)()
 local Mui = (function()  -- inlined lib/mui.lua
 -- mui: THE KIT (doc/ui-design.md, section 2). The shared objects of every
 -- page: the five greys, the chip, the tag and the quiet word of the title
--- row, the say, the map, the needle, the flag, the stereo meter, the level
--- bar, the row law, the chain, the sends row, the picker, the ease tables
--- and the string tables.
+-- row, the say, the map, the needle, the flag, the level bar, the row law,
+-- the chain, the sends row, the picker, the ease tables and the string
+-- tables.
 -- Nothing here allocates in the redraw path: every string a page shows is
 -- built once, below.
 -- `include` has no module cache: four.lua includes this module once, hands
@@ -412,12 +431,6 @@ local M = {}
 -- dark room (doc/ui-design-review.md, finding 9).
 local HAND, VAL, LAB, RAIL, HAIR = 15, 10, 5, 3, 1
 M.HAND, M.VAL, M.LAB, M.RAIL, M.HAIR = HAND, VAL, LAB, RAIL, HAIR
-
--- THE GRID (2.1)
-M.TITLE_Y = 13        -- the title row's text (its chip is y 11 to 19)
-M.STAGE_Y0, M.STAGE_Y1, M.STAGE_YM = 22, 44, 33
-M.FLOOR_Y = 49        -- the floor's line
-M.X0, M.X1 = 2, 125   -- the left margin and the right edge of a stage
 
 -- ---- primitives --------------------------------------------------------
 local function R(x, y, w, h, l)
@@ -693,16 +706,6 @@ function M.flag(x, solid, l)
     R(x - 2, 21, 5, 5, 0)
     frame(x - 2, 21, 5, 5, l or VAL)
   end
-end
-
--- ---- THE STEREO METER: two 2 px bars with peak pips ----------------------
-function M.stereo(x, y, w, l, r, pl, pr)
-  R(x, y, w, 2, HAIR)
-  R(x, y + 3, w, 2, HAIR)
-  if l > 0 then R(x, y, floor(min(l, 1) * w), 2, VAL) end
-  if r > 0 then R(x, y + 3, floor(min(r, 1) * w), 2, VAL) end
-  if pl and pl > 0 then R(x + floor(min(pl, 0.99) * w), y, 1, 2, HAND) end
-  if pr and pr > 0 then R(x + floor(min(pr, 0.99) * w), y + 3, 1, 2, HAND) end
 end
 
 -- ---- THE ROW LAW (2.6) ------------------------------------------------------
@@ -2302,7 +2305,6 @@ local function repeat_key(x, z)
     params:set("beat_repeat", 0)
   end
 end
-M.repeat_key = repeat_key
 -- the grid went away mid-hold: its releases will never come, so forget the
 -- held pads and end a repeat the grid started
 function M.repeat_drop()
@@ -4061,14 +4063,12 @@ local function on_track(n, id)
   end
   return r or nil
 end
-M.on_track = on_track
 
 -- the track modulator i sits on (1 to 4)
 local function track_of(i)
   local n = floor(pget(PID[i].track, 1) + 0.5)
   return n < 1 and 1 or (n > NTRACKS and NTRACKS or n)
 end
-M.track_of = track_of
 
 -- the param id modulator i moves (on its track), or nil when it is OFF or
 -- its track has no such knob
@@ -4481,7 +4481,7 @@ add("t2_on", function()
 end)
 add("t2_mode", "t2_mode")
 add("t2_level", "t2_level")
-add("t2_play", function() return C.play_phase2 or 0 end)
+add("t2_play", function() return C.play_phases[2] or 0 end)
 add("t2_win_start", "t2_pos_start")
 add("t2_win_end", "t2_pos_end")
 add("t2_size", "t2_size", true)
@@ -5448,7 +5448,6 @@ local function chain_pick(rule, from)
   if #filled == 0 then return M.slots[from] and from or nil end
   return filled[math.random(#filled)]
 end
-M.chain_cancel = function() chain_cancel() end
 local capture_free   -- defined below capture, which it calls
 
 -- ===========================================================================
@@ -7006,7 +7005,6 @@ local function paint_bins(bins, last, bin, amp, pre)
 end
 local M = {}
 M.paint_bins = paint_bins   -- a deck paints its own picture (lib/mdeck.lua)
-M.DECK_BINS = DECK_BINS
 
 -- track the buffer's contents as the write head passes over it. STOP holds
 -- the record head (an arm under STOP waits for START), so it holds the
@@ -7742,7 +7740,6 @@ local function track_live(n)
   return pget(TK[n].mode, 1) ~= 1 and pget(TK[n].level, 1) > 0.001
     and C.track_gain(n) > 0
 end
-M.on_t2 = on_t2
 
 -- ============================================================================
 -- 1 · TAKE — the material (doc/ui-design.md, 3.1). The stage is the take,
@@ -7911,6 +7908,7 @@ local function body_TAKE(frame)
   end
   -- the material, one column for each x: the loudest of its bins
   local per = span * n / w
+  local cur
   for x = X0, X1 do
     local f0 = (x - X0) / w * span
     local i0 = floor(f0 * n) + 1
@@ -7926,15 +7924,23 @@ local function body_TAKE(frame)
         if d >= 0 and d < 10 then l = U.HAND - floor(d / 2) end   -- fresh
       end
       if x <= hatch then
+        if cur then screen.fill(); cur = nil end
         -- the hatch: every other pixel on a diagonal
         for y = MID - h, MID + h do
           if (x + y) % 3 == 0 then U.R(x, y, 1, 1, U.LAB) end
         end
       else
-        U.R(x, MID - h, 1, 2 * h + 1, l)
+        -- one fill for each run of columns at one level
+        if l ~= cur then
+          if cur then screen.fill() end
+          screen.level(l)
+          cur = l
+        end
+        screen.rect(x, MID - h, 1, 2 * h + 1)
       end
     end
   end
+  if cur then screen.fill() end
   -- the rest of the stage: a hair line
   local mx = M.take_x(mat)
   if mx < X1 then U.hl(max(X0, mx + 1), X1, MID, U.HAIR) end
@@ -8121,11 +8127,13 @@ end
 -- the take in the window, at one level (a voice's ground)
 function M.VO.ground(l, x0, x1, half)
   local A = M.VO.A
+  screen.level(l)
   for x = max(2, x0 or 2), min(125, x1 or 125) do
     local a = A[x]
     if half then a = min(a, half) end
-    if a > 0 then U.R(x, 33 - a, 1, 2 * a, l) end
+    if a > 0 then screen.rect(x, 33 - a, 1, 2 * a) end
   end
+  screen.fill()
 end
 -- the take in the window as its outline: the top and the bottom edge, 1 px,
 -- joined from column to column (a voice that is off, a track that is silent)
@@ -8428,7 +8436,6 @@ local function track_sounds(n)
   end
   return track_live(n)
 end
-M.track_sounds = track_sounds
 -- the focused track is heard now: it sounds, and STOP and the MASTER throw
 -- leave the engine heard (THE SIGNAL runs the chain only then)
 function M.flows()
@@ -10333,15 +10340,21 @@ local function draw_header()
   if M.dot_page ~= page then M.dot_from, M.dot_page, M.dot_at = M.dot_page, page, frame end
   local ga = frame - (M.dot_at or -99)
   M.dot_live_read(frame)
+  -- one fill for each run of dots at one level (the dots never touch)
+  local cur
   for i = 1, #PAGES do
     local dx = dx0 + DOT_OFF[i]
     local l = M.DOT_LV[i]
     if i == page then l = 15
     elseif i == M.dot_from and ga >= 0 and ga < 4 then l = max(l, U.tween(2, 15, 3 - ga)) end
-    screen.level(l)
+    if l ~= cur then
+      if cur then screen.fill() end
+      screen.level(l)
+      cur = l
+    end
     screen.rect(dx, 4, 2, 2)
-    screen.fill()
   end
+  if cur then screen.fill() end
 end
 
 -- idle dim: after two minutes without a key or encoder touch every level is
@@ -15107,6 +15120,7 @@ local function init_params()
     -- PSET saved while the tape recorded opened a pass against the OLD
     -- session; its disarm then re-cut the loop just restored.
     tape_arm_phase, tape_arm_was = nil, nil
+    ctx.live_sync_count()   -- a silent read fires no live_sync action
     -- norns saves a momentary binary like any other, so a PSET saved while
     -- a footswitch held the repeat loads it held, with no release to come
     if pget("beat_repeat", 0) == 1 then params:set("beat_repeat", 0) end
@@ -15148,7 +15162,20 @@ for n = 1, NTRACKS do
   ctx.LIVE_SYNC_ID[n], ctx.LIVE_POS_ID[n] = pre .. "live_sync", pre .. "clouds_pos"
   ctx.LIVE_MODE_ID[n] = n == 1 and "mode" or (pre .. "mode")
 end
+-- ctx.live_synced: some track's live_sync is above FREE. The live_sync
+-- actions (through the forced tick) and a PSET read count it again, so the
+-- frame tick costs nothing while no track is synced (the 124th change).
+ctx.live_synced = false
+function ctx.live_sync_count()
+  local any = false
+  for n = 1, NTRACKS do
+    if math.floor(pget(ctx.LIVE_SYNC_ID[n], 1) + 0.5) > 1 then any = true end
+  end
+  ctx.live_synced = any
+end
 function ctx.live_sync_tick(force)
+  if force then ctx.live_sync_count() end
+  if not ctx.live_synced then return end
   local t = ctx.tempo()
   if not (t and t > 0) then return end
   for n = 1, NTRACKS do
@@ -15240,7 +15267,7 @@ function init()
     end
   end
   watch("play_phase", function(v) ctx.play_phase = v end)
-  watch("play_phase2", function(v) ctx.play_phase2 = v; ctx.play_phases[2] = v end)
+  watch("play_phase2", function(v) ctx.play_phases[2] = v end)
   watch("play_phase3", function(v) ctx.play_phases[3] = v end)
   watch("play_phase4", function(v) ctx.play_phases[4] = v end)
   watch("rec_phase", ctx.head_poll)

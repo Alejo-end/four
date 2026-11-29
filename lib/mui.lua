@@ -1,8 +1,8 @@
 -- mui: THE KIT (doc/ui-design.md, section 2). The shared objects of every
 -- page: the five greys, the chip, the tag and the quiet word of the title
--- row, the say, the map, the needle, the flag, the stereo meter, the level
--- bar, the row law, the chain, the sends row, the picker, the ease tables
--- and the string tables.
+-- row, the say, the map, the needle, the flag, the level bar, the row law,
+-- the chain, the sends row, the picker, the ease tables and the string
+-- tables.
 -- Nothing here allocates in the redraw path: every string a page shows is
 -- built once, below.
 -- `include` has no module cache: four.lua includes this module once, hands
@@ -19,12 +19,6 @@ local M = {}
 -- dark room (doc/ui-design-review.md, finding 9).
 local HAND, VAL, LAB, RAIL, HAIR = 15, 10, 5, 3, 1
 M.HAND, M.VAL, M.LAB, M.RAIL, M.HAIR = HAND, VAL, LAB, RAIL, HAIR
-
--- THE GRID (2.1)
-M.TITLE_Y = 13        -- the title row's text (its chip is y 11 to 19)
-M.STAGE_Y0, M.STAGE_Y1, M.STAGE_YM = 22, 44, 33
-M.FLOOR_Y = 49        -- the floor's line
-M.X0, M.X1 = 2, 125   -- the left margin and the right edge of a stage
 
 -- ---- primitives --------------------------------------------------------
 local function R(x, y, w, h, l)
@@ -300,16 +294,6 @@ function M.flag(x, solid, l)
     R(x - 2, 21, 5, 5, 0)
     frame(x - 2, 21, 5, 5, l or VAL)
   end
-end
-
--- ---- THE STEREO METER: two 2 px bars with peak pips ----------------------
-function M.stereo(x, y, w, l, r, pl, pr)
-  R(x, y, w, 2, HAIR)
-  R(x, y + 3, w, 2, HAIR)
-  if l > 0 then R(x, y, floor(min(l, 1) * w), 2, VAL) end
-  if r > 0 then R(x, y + 3, floor(min(r, 1) * w), 2, VAL) end
-  if pl and pl > 0 then R(x + floor(min(pl, 0.99) * w), y, 1, 2, HAND) end
-  if pr and pr > 0 then R(x + floor(min(pr, 0.99) * w), y + 3, 1, 2, HAND) end
 end
 
 -- ---- THE ROW LAW (2.6) ------------------------------------------------------

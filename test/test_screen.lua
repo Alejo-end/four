@@ -1454,14 +1454,16 @@ do
     T.goto_page(name); CTX.page_flash = nil; _h.run_ticks(20)
     redraw()
     collectgarbage("collect"); collectgarbage("stop")
+    -- a full collect shrinks the Lua stack, and the next call grows it back:
+    -- those bytes are the stack's, not the page's. One redraw before the
+    -- first count takes them (they were 30 to 110 bytes a redraw under Lua
+    -- 5.3 and 2 to 9 under 5.5 before the 124th change).
+    redraw()
     local k0 = collectgarbage("count")
     for _ = 1, 30 do redraw() end
     local k1 = collectgarbage("count")
     collectgarbage("restart")
-    -- (some bytes a redraw are left on every page: 2 to 9 under Lua 5.5, 30
-    -- to 110 under Lua 5.3, the norns's. Their source is not found yet: no
-    -- string function runs. The bound holds them where they are.)
-    ok(k1 - k0 < 4, name .. ": 30 redraws allocate under 4 KB (" .. string.format("%.2f", k1 - k0) .. ")")
+    ok(k1 - k0 == 0, name .. ": 30 redraws allocate nothing (" .. string.format("%.3f", k1 - k0) .. " KB)")
   end
   for k, f in pairs(saved) do screen[k] = f end
 end

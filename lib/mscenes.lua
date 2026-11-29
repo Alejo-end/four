@@ -654,7 +654,6 @@ local function chain_pick(rule, from)
   if #filled == 0 then return M.slots[from] and from or nil end
   return filled[math.random(#filled)]
 end
-M.chain_cancel = function() chain_cancel() end
 local capture_free   -- defined below capture, which it calls
 
 -- ===========================================================================

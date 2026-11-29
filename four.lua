@@ -216,8 +216,7 @@ local ctx = {
   flash_until = 0,
   -- engine/system signals
   play_phase = 0,            -- engine poll: normalized playhead in the buffer
-  play_phase2 = 0,           -- the same for tracks 2 to 4 (four)
-  play_phases = { 0, 0, 0, 0 },
+  play_phases = { 0, 0, 0, 0 },  -- the same for tracks 2 to 4 (four)
   rec_phase = 0,             -- engine poll: normalized write-head position
   rec_arm_phase = 0,         -- write-head position when rec was armed
   rec_reset_at = nil,        -- the frame a new take put the write head at 0 (see head_poll)
@@ -4442,6 +4441,7 @@ local function init_params()
     -- PSET saved while the tape recorded opened a pass against the OLD
     -- session; its disarm then re-cut the loop just restored.
     tape_arm_phase, tape_arm_was = nil, nil
+    ctx.live_sync_count()   -- a silent read fires no live_sync action
     -- norns saves a momentary binary like any other, so a PSET saved while
     -- a footswitch held the repeat loads it held, with no release to come
     if pget("beat_repeat", 0) == 1 then params:set("beat_repeat", 0) end
@@ -4483,7 +4483,20 @@ for n = 1, NTRACKS do
   ctx.LIVE_SYNC_ID[n], ctx.LIVE_POS_ID[n] = pre .. "live_sync", pre .. "clouds_pos"
   ctx.LIVE_MODE_ID[n] = n == 1 and "mode" or (pre .. "mode")
 end
+-- ctx.live_synced: some track's live_sync is above FREE. The live_sync
+-- actions (through the forced tick) and a PSET read count it again, so the
+-- frame tick costs nothing while no track is synced (the 124th change).
+ctx.live_synced = false
+function ctx.live_sync_count()
+  local any = false
+  for n = 1, NTRACKS do
+    if math.floor(pget(ctx.LIVE_SYNC_ID[n], 1) + 0.5) > 1 then any = true end
+  end
+  ctx.live_synced = any
+end
 function ctx.live_sync_tick(force)
+  if force then ctx.live_sync_count() end
+  if not ctx.live_synced then return end
   local t = ctx.tempo()
   if not (t and t > 0) then return end
   for n = 1, NTRACKS do
@@ -4575,7 +4588,7 @@ function init()
     end
   end
   watch("play_phase", function(v) ctx.play_phase = v end)
-  watch("play_phase2", function(v) ctx.play_phase2 = v; ctx.play_phases[2] = v end)
+  watch("play_phase2", function(v) ctx.play_phases[2] = v end)
   watch("play_phase3", function(v) ctx.play_phases[3] = v end)
   watch("play_phase4", function(v) ctx.play_phases[4] = v end)
   watch("rec_phase", ctx.head_poll)

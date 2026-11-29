@@ -131,14 +131,12 @@ local function on_track(n, id)
   end
   return r or nil
 end
-M.on_track = on_track
 
 -- the track modulator i sits on (1 to 4)
 local function track_of(i)
   local n = floor(pget(PID[i].track, 1) + 0.5)
   return n < 1 and 1 or (n > NTRACKS and NTRACKS or n)
 end
-M.track_of = track_of
 
 -- the param id modulator i moves (on its track), or nil when it is OFF or
 -- its track has no such knob
