@@ -8,7 +8,7 @@ block current, and add a change-log entry for every change.
 
 ---
 
-## STATUS (2026-11-30, after the 129th change, deployed)
+## STATUS (2026-11-30, after the 131st change, deployed)
 
 This block is the one record of the device, the fingerprint and what nobody has heard.
 doc/plan.md points here. Keep it current. When you change it, date it.
@@ -154,7 +154,7 @@ offline DSP check with one verdict (see the workflow). Invariant 3 below is out 
 stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 
 **On the device.** A norns shield on a Pi 4: `norns.local`, user `we`.
-- Since 2026-11-30 (evening) it runs the 129th change from branch `words` (Lua only, loaded with no error). Before that, from the morning, the 128th change. Before that, from 2026-11-30, it ran the 124th change with the new effects (branch `live`, cbbbf29) at
+- Since 2026-11-30 (late evening) it runs the 131st change (`main`, Lua only, loaded with no error). Before that, from the evening, the 129th change from branch `words` (Lua only, loaded with no error). Before that, from the morning, the 128th change. Before that, from 2026-11-30, it ran the 124th change with the new effects (branch `live`, cbbbf29) at
   `count: 211`, after a RESTART: `four: FourStretch on`, `four: CLOUD is FourCloud`. The plugin
   is the one built on 2026-11-29. Before that, from 2026-11-29, it ran the 110th change at `count: 211`, with the plugin built
   there that day (`four: FourStretch on`, `four: CLOUD is FourCloud`, no warning of an older
@@ -293,7 +293,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 128th: THE TEN MACHINES on EFFECT (an 84 px stage for the hand's slot, a machine for each type, names and numbers), THE LIVE DOTS off, the title chip's fade slot fixed (Lua, test tools) | yes, 2026-11-30, loaded, not walked | nothing to hear |
 | 129th: full words at rest on VOICE (DETUNE, FEED), doc/plan.md brought up to date (Lua, test tools, documents) | yes, 2026-11-30, loaded (branch `words`), not walked | nothing to hear |
 | 130th: the website's clips: the opening hands off to TAKE, EFFECT's nine types, `voice_live`, the captions (test tools) | nothing on the device changes | nothing to hear |
-| 131st: the opening's flight lights the focused track's cell, not always track 1 (Lua); the clips loop with no seam: no ghost of the page pop, no held frame, a real 6 s take, EFFECT's wrap crossfades, `voice_live` lands settled (test tools) | no | nothing to hear |
+| 131st: the opening's flight lights the focused track's cell, not always track 1 (Lua); the clips loop with no seam: no ghost of the page pop, no held frame, a real 6 s take, EFFECT's wrap crossfades, `voice_live` lands settled (test tools) | yes, 2026-11-30, loaded, the opening not looked at | nothing to hear |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody
