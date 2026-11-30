@@ -586,6 +586,68 @@ int main() {
         expect(rb.cmax == shortest && shortest < Room::CHUNK, "500 Hz: the chunk is the shortest late line", rb.cmax);
         diff = same(500, 0.002, 2.0, 0.5, 4000, noise, true);
         expect(diff == 0, "...and process() is tick(): samples that differ", (double)diff);
+        // 6. the loss filter's pole. A short decay with a dark colour asks
+        // for a pole at 1 (as a float it WAS 1 on all 8 lines at 0.1 s and
+        // colour 0.15), and a filter with its pole at 1 holds its last output
+        // for good. Every place the UGen can send: 3 rates, 3 sizes, decay
+        // 0.05 to 60 s, colour 0.05 to 1.
+        {
+            double worst = 0, reach = 0; long atOne = 0;
+            for (double fs : {44100.0, 48000.0, 96000.0})
+                for (double size : {0.002, 0.005, 0.0105}) {
+                    rb.init(mem2.data(), fs, size);
+                    for (int di = 0; di <= 40; di++)
+                        for (int ci = 0; ci <= 19; ci++) {
+                            const float decay = (float)(0.05 * std::pow(1200.0, di / 40.0)), colour = 0.05f + 0.05f * ci;
+                            rb.setDecay(decay, colour);
+                            for (int c = 0; c < Room::CH; c++) {
+                                if (!(rb.a1[c] > -1.f)) atOne++;
+                                const double ratio = rb.poleT60(c) / decay;
+                                worst = std::fmax(worst, ratio);
+                                // from 1 s up, in the engine's range (colour 0.15 to 1), no line
+                                // is at the floor: its middle is at 4 kHz, where the loss in dB
+                                // is the mean of the loss at 0 Hz and at the top
+                                if (decay >= 1.f && ci >= 2) {
+                                    const double want = 2.0 / (1.0 / decay + 1.0 / ((double)colour * decay));
+                                    reach = std::fmax(reach, std::fabs(rb.designT60(c, 4000) / want - 1));
+                                }
+                            }
+                        }
+                }
+            expect(atOne == 0, "the loss filter, every knob place: lines with a pole at 1", (double)atOne);
+            expect(worst < 1.001, "...and the pole's own 60 dB time against the decay, at most", worst);
+            expect(reach < 1e-4, "...and from 1 s up no line is at the floor: T60 at 4 kHz, largest error", reach);
+            // the floor moves the pole and nothing else: the gain at 0 Hz is the decay's
+            rb.init(mem2.data(), 48000, 0.005); rb.setDecay(0.1f, 0.15f);
+            double e0 = 0;
+            for (int c = 0; c < Room::CH; c++) e0 = std::fmax(e0, std::fabs(rb.designT60(c, 0.001) / 0.1 - 1));
+            expect(e0 < 0.01, "decay 0.1 s, colour 0.15: designed T60 at 0 Hz, largest error", e0);
+            // the fault as it was found: noise at 0.1, the knobs go from 4 s and
+            // colour 0.7 to the corner in 20 ms (15 blocks, as the engine's glide
+            // moves them), the noise stops 2 s later. One second after that the
+            // room must be silent. It held 0.0045 for good.
+            auto left = [&](double d1, double c1) {
+                rb.init(mem2.data(), 48000, 0.005);
+                std::mt19937 r2(3); std::normal_distribution<float> n2(0, 0.1f);
+                float iL[64], iR[64], pL[64], pR[64], peak = 0;
+                for (long b = 0; b < 48000 * 6 / 64; b++) {
+                    const double t = b * 64 / 48000.0;
+                    double u = (t - 1.0) / 0.02; u = u < 0 ? 0 : u > 1 ? 1 : u;
+                    rb.setDecay((float)(4.0 + (d1 - 4.0) * u), (float)(0.7 + (c1 - 0.7) * u));
+                    for (int i = 0; i < 64; i++) { iL[i] = t < 3 ? n2(r2) : 0.f; iR[i] = t < 3 ? n2(r2) : 0.f; }
+                    rb.process(iL, iR, pL, pR, 64);
+                    if (t >= 4) for (int i = 0; i < 64; i++) peak = std::max(peak, std::max(std::fabs(pL[i]), std::fabs(pR[i])));
+                }
+                return (double)peak;
+            };
+            const double h1 = left(0.1, 0.15), h3 = left(0.3, 0.15);
+            expect(h1 < 1e-9, "into decay 0.1 s, colour 0.15, then silence: what is left after 1 s, dB", db(h1));
+            expect(h3 < 1e-9, "...and into decay 0.3 s, dB", db(h3));
+            // and process() is tick() there too, with the knobs moving
+            diff = same(48000, 0.005, 0.1, 0.15, 48000 * 2, noise, true);
+            diff += same(48000, 0.0105, 0.1, 0.15, 48000 * 2, noise, true);
+            expect(diff == 0, "process() against tick() at decay 0.1 s, colour 0.15: samples that differ", (double)diff);
+        }
         {
             rb.init(mem2.data(), 48000, 0.005); rb.setDecay(2.0, 0.5);
             float iL[64], iR[64], pL[64], pR[64]; long den = 0;
@@ -718,6 +780,78 @@ int main() {
             expect(fin && restDb < -110, "AGE 1, silence in: the noise at the output, dBFS", restDb);
             expect(behindDb > restDb + 20 && behindDb < -55, "AGE 1, behind a loud note: the noise above 2 kHz, dBFS", behindDb);
         }
+    }
+    std::printf("GRAINS: each grain's gain (the 108th change)\n");
+    {
+        // a stereo noise take of 1 s, grains of 50 ms at 40 a second, block 64.
+        // run(amp at each sample) gives the output of 0.5 s.
+        const int F = 48000, N = 24000;
+        std::vector<float> L(F), R(F);
+        std::mt19937 rng(7);
+        std::uniform_real_distribution<float> u(-0.5f, 0.5f);
+        for (int i = 0; i < F; i++) { L[i] = u(rng); R[i] = u(rng); }
+        Buf bl{L.data(), F}, br{R.data(), F};
+        auto run = [&](const std::function<float(int)>* gain, std::vector<float>& oL, std::vector<float>& oR) {
+            static Grains g; g.init();
+            oL.assign(N, 0); oR.assign(N, 0);
+            float trig[64], dur[64], rate[64], pos[64], pl[64], pr[64], amp[64];
+            for (int b = 0; b < N / 64; b++) {
+                for (int i = 0; i < 64; i++) {
+                    const int t = b * 64 + i;
+                    trig[i] = (t % 1200) == 0 ? 1.f : 0.f;
+                    dur[i] = 0.05f; rate[i] = 1.f; pos[i] = (float)((t % 7919) / 48000.0);
+                    pl[i] = -0.5f; pr[i] = 0.5f;
+                    if (gain) amp[i] = (*gain)(t);
+                }
+                g.process(oL.data() + b * 64, oR.data() + b * 64, 64, trig, dur, rate, pos, pl, pr,
+                          bl, br, nullptr, 0, 64, 48000.0, 1.0, gain ? amp : nullptr);
+            }
+        };
+        std::vector<float> aL, aR, bL, bR;
+        run(nullptr, aL, aR);
+        const std::function<float(int)> one = [](int) { return 1.f; };
+        run(&one, bL, bR);
+        int diff = 0;
+        for (int i = 0; i < N; i++) if (aL[i] != bL[i] || aR[i] != bR[i]) diff++;
+        expect(diff == 0, "no gain and a gain of 1: samples that differ", (double)diff);
+        const std::function<float(int)> half = [](int) { return 0.5f; };
+        run(&half, bL, bR);
+        double worst = 0, peak = 0;
+        for (int i = 0; i < N; i++) {
+            worst = std::max(worst, (double)std::fabs(bL[i] - 0.5f * aL[i]));
+            worst = std::max(worst, (double)std::fabs(bR[i] - 0.5f * aR[i]));
+            peak = std::max(peak, (double)std::fabs(aL[i]));
+        }
+        expect(peak > 0.1 && worst <= 1e-7 * peak, "a gain of 0.5: largest difference from half, x 1e9", worst * 1e9);
+        const std::function<float(int)> zero = [](int) { return 0.f; };
+        run(&zero, bL, bR);
+        double z = 0;
+        for (int i = 0; i < N; i++) z = std::max(z, (double)std::max(std::fabs(bL[i]), std::fabs(bR[i])));
+        expect(z == 0, "a gain of 0: the largest sample", z);
+        // the gain moves to 0.25 after the third trigger (sample 2400) and
+        // back to 1 in the middle of the fourth grain: only the grain whose
+        // trigger read 0.25 changes, and it keeps 0.25 to its end
+        const std::function<float(int)> step = [](int t) { return (t >= 3600 && t < 3700) ? 0.25f : 1.f; };
+        run(&step, bL, bR);
+        double before = 0, other = 0;
+        for (int i = 0; i < 3600; i++) before = std::max(before, (double)std::fabs(bL[i] - aL[i]));
+        for (int i = 3600 + 2400; i < N; i++) other = std::max(other, (double)std::fabs(bL[i] - aL[i]));
+        // the grain from 3600 to 6000 alone: its part of the sum is a quarter
+        // (the grain before it, born at 2400, ends at 4800: subtract it, read
+        // from the plain run)
+        std::vector<float> sL, sR;
+        const std::function<float(int)> only = [](int t) { return (t >= 3600 && t < 3700) ? 1.f : 0.f; };
+        run(&only, sL, sR);
+        double wq = 0;
+        for (int i = 3600; i < 6000; i++) wq = std::max(wq, (double)std::fabs((aL[i] - bL[i]) - 0.75f * sL[i]));
+        expect(before == 0 && other == 0 && wq <= 1e-6,
+               "a gain read at a trigger changes that grain alone, x 1e6", (before + other + wq) * 1e6);
+        // an amp of 3 is held to 2, and NaN is 0
+        const std::function<float(int)> big = [](int) { return 3.f; };
+        run(&big, bL, bR);
+        double w2 = 0;
+        for (int i = 0; i < N; i++) w2 = std::max(w2, (double)std::fabs(bL[i] - 2.f * aL[i]));
+        expect(w2 <= 1e-6, "a gain of 3 is held to 2: largest difference, x 1e6", w2 * 1e6);
     }
     std::printf("CLOUD core (Clouds, vendor/, as FourCloud runs it)\n");
     {

@@ -5718,3 +5718,1193 @@ under the address sanitizer, and clang and g++ at every level of optimisation.
 - Found and not changed (it changes the sound): at decay 0.1 s with damp 1, `a1` rounds to
   -1.0 on every line, so the loss filters hold a DC offset (a mean of 0.003 on the left in the
   review's run, not falling). Waits for the user.
+
+On 2026-11-28 doc/plan.md was brought up to the merge: its next steps listen to what is on `main`, and the performance list names the eighty-first to the eighty-sixth change.
+
+four, eighty-seventh change: **THE ROOM keeps no DC at short decays (plugin, test tools)**.
+2026-11-28, as doc/room-dc-plan.md recommends (the user said yes the same day).
+- `Room::setDecay` puts a floor under q, so each loss filter's pole stays inside the circle of
+  the room's own 0 Hz decay, `10^(-3 / (fs decay))`. What a filter remembers falls 60 dB in
+  `decay` seconds or sooner. Before, a short decay with a dark colour put the pole at 1 as a
+  float (all 8 lines at 0.1 s and colour 0.15), and a fast knob move left a DC offset in the
+  room for good (0.0045 in the plan's run). The gains at 0 Hz and at the top do not move.
+  `poleT60` reads a line's pole for the test.
+- The sound changes only at short decays: no sample changes from 0.83 s up at any size, or
+  from 0.5 s up at the default size, and the largest change is -62.7 dB, below 125 Hz
+  (doc/room-dc-plan.md, section 5). Not heard.
+- test_core, section 6 of THE ROOM: no pole at 1 at any knob place (3 rates, 3 sizes, decay
+  0.05 to 60 s, colour 0.05 to 1), no pole slower than the decay, no line at the floor from
+  1 s up, the 0 Hz decay at the corner, silence 1 s after the knobs reach 0.1 s and 0.3 s,
+  and `process` against `tick` there. With the floor taken out 5 rows fail. All pass on the
+  Mac, also without NEON.
+- On the norns (2026-11-28, later): plugin built there, its proof `all passed` with the new
+  rows, RESTART, `count: 199`, `four: FourStretch on`. `measure.py budget` unchanged: the
+  dense set 56.0%, the supported set 48.6%, no xruns. The plugin before it is
+  `~/fourstretch-backup/FourStretch-2026-11-28c.so`. The fault was never captured on the
+  device itself, and nobody listened.
+
+On 2026-11-29 the user answered four of the plan's decisions: the local folder becomes `four`, the `../mangler2` worktree is removed (done), the MIDI controller is a Korg nanoKONTROL, and DELAY and REVERB stay two pages.
+
+four, eighty-eighth change: **a map for the Korg nanoKONTROL2 (data, documents)**. 2026-11-29.
+The user's controller. `data/nanokontrol2.pmap`: the knobs are the four cutoffs, the delay
+feedback, the reverb decay, the delay into the reverb and the scene fade; the M buttons the
+four mutes; PLAY, STOP, REC and CYCLE the scene recall, stop all, record and freeze. The
+faders are the fader block (fader channel 1, first CC 0), which picks up. Read off norns's
+source: a pmap on a binary param toggles it when the CC is above 0 and ignores the release,
+so the controller's momentary buttons toggle. doc/nanokontrol2-midi.md says how to set it up.
+test_control finds every id of it (a wrong id fails). Never run with the controller.
+
+four, eighty-ninth change: **LIVE, a granulator on the line input (engine, Lua, test tools,
+documents)**. 2026-11-29, item 2 of doc/s4-plan.md (the user: "go with the recommended").
+- A seventh voice, LIVE (engine mode 6, `\four_live`). The track writes the line input
+  round its own window (`\four_live_w`), and grains read behind the write head. `clouds_pos`
+  is the distance (its square times 4 s, 1 s at the default), `scan` the read's speed
+  against the write head: 1 follows (DELAY), 0 stands (POSITION), between them it stretches
+  and comes back a ring later (STRETCH). A grain never reads across the place where the
+  newest sample meets the oldest, now or while it plays, and it stays inside the window.
+  A cloud holds 24 pairs at most. No command is added: `count: 199`.
+- The lock is `pv_freeze` (VOICE K2). The writer lives only while the track is LIVE and
+  open, and frees itself 10 ms after its gate falls (`updateLive`). It starts where it
+  stopped. A track that holds a take enters LIVE locked (the lock is sent before the mode),
+  and leaves it unlocked again. Opening a locked ring on the focused track keeps an UNDO
+  copy first and waits until it is on the card (`LIVE - KEEPING UNDO`). A locked ring is a
+  take: PLAY, WARP and PV play it.
+- VOICE: LIVE is on the rail after CLOUD, E2 is POS and E3 SIZE, K1 keeps scan and pitch.
+  The page says LOCKED or WRITING. The cloud picture is GRAIN's.
+- probe11 and its rows in check_dsp: over a tone whose ring holds no whole number of
+  cycles, no step above 2.5 kHz at the head at pitch 1 (-57.8 dB), pitch 2 (-33.7 dB, the
+  grains' own, the same far from the head), STRETCH round the ring and a locked ring.
+  Without the guard pitch 2 reads -7.2 dB. A locked ring holds its level within 0.3 dB, an
+  open one empties. `\four_live` has 116 UGens with the plugin (119 without), the writer 43.
+  check_dsp now starts its sclangs a second apart: eleven at once lost a UDP port.
+- The offscreen norns honours `params:set`'s `silent`, as norns does.
+- Not on the norns yet: it left the network before the deploy. Not heard. The cost is not
+  measured (the plan's estimate: about 1 point for a track at the default knobs).
+
+four, ninetieth change: **LIVE's review fixes (engine, Lua, test tools, documents)**.
+2026-11-29. A review of the eighty-ninth change found nine faults. All are fixed here, and
+each has a test.
+- A voice change that waits for its crossfade (`whenFree`) no longer gets a writer while
+  the old voice is still LIVE. The script sends the unlock right after the mode, and the
+  engine made a writer then: it wrote the input over the take for up to 0.4 s, with no
+  UNDO copy. The engine keeps the voice each track was asked for (`liveReq`). It makes a
+  writer only when the voice asked for and the voice playing are both LIVE, and a writer
+  stops as soon as another voice is asked for.
+- After a lock the read is at the grain position's delay again. The drift went on while
+  the ring was locked, and nothing set it back: at POS 1 s a lock of 1.3 s left the read
+  3.7 s behind for good. The drift starts at 0 each time the writer starts. The writer's
+  run flag reads over 0.2 of its envelope, not 0.5, so a start and a stop each cost 2 ms,
+  not 5.
+- A short ring with a dense cloud reads no grain from the wrong place where the ring
+  wraps. The write head came from a control bus, and any operator that mixes a control
+  value with an audio signal ramps it over the block (SuperCollider's `_ak` operators,
+  not only `K2A`). In the block where the ring wraps the ramp swept back through the
+  whole ring. The drone now carries the head on at the writer's speed from the bus's
+  place at each block's start. A grain that would run past the window's end moves back
+  to end there, or on to the window's start when moving back would cross the head. The
+  margin is three blocks.
+- `liveBus` is freed with the engine.
+- Script: an open ring is a writer, like regen. The strip repaints a second after it locks,
+  and that marks the state UNDO goes back from. UNDO, a file, a PSET take, REC and a clear
+  lock an open ring first (`ctx.live_lock`), and UNDO and REC mark what it left. An opening
+  ring drops a job in flight for the old take, and a save writes at least its window.
+  A track whose UNDO state is empty marks it before its ring opens.
+- A K3 cycle through LIVE on an empty track leaves it EMPTY: a ring is material once it
+  ran a second, or when the track held a take.
+- Another track's ring that holds a take does not open from a scene, MIDI or OSC
+  (`LIVE T2 KEPT - OPEN IT THERE`): its UNDO copy is kept only in focus.
+- A read in `clear_recording` and `read_into_buffer` of `FOCUS` would have read a global:
+  FOCUS is declared further down. They use `ctx.focus()`.
+- probe12 and its rows in check_dsp: the writer over six voice changes, the delay after a
+  lock (0.036 s off 1.0 s, a grain's half is 0.025; was 2.7 s) and after a first open at
+  1.5 s, and a ring of 0.5 s at densities 113.7 and 131.1 (-45.1 and -40.9 dB off the
+  sweep; -3.4 and -2.9 dB before the head fix). test_control has the cases of the script.
+  `\four_live` has 124 UGens with the plugin and 127 without (116 and 119 before).
+- Left as they are: two writers can share the bus for 10 ms when a lock and an unlock come
+  within 10 ms (only MIDI or a modulator is that fast). The writer keeps writing at STOP,
+  at level 0 and on a muted track. A window edge moved while the ring is open leaves steps
+  in the ring. `\four_live` reads `pitch`, `pan` and `density` without a glide. VOICE's
+  footer says FRZ in LIVE. An older engine reads mode 6 as nothing: the deploy ritual
+  covers that, the count does not.
+- Not on the norns yet. Not heard.
+
+four, ninety-first change: **THE KIT, the shared objects of the new screen (Lua, test tools)**.
+2026-11-29. The first step of doc/ui-design.md, with the fixes of doc/ui-design-review.md.
+The steps are built in the review's order, so the numbers differ from the design's table:
+the kit (91st), the chrome (92nd), TRACKS and MASTER (93rd), the mix pop (94th), TAKE
+(95th), VOICE and the picker (96th), the fold of LIVE (97th), FILTER and EFFECT (98th),
+DELAY and REVERB (99th), TAPE (100th), PADS (101st), MOTION (102nd), SCENE (103rd).
+- A new module, `lib/mui.lua`. It holds the five greys (HAND 15, VAL 10, LAB 5, RAIL 3,
+  HAIR 1), the chip, the tag, the title row, the say, the map, the needle, the flag, the
+  stereo meter, the level bar, the row law's cell, pan and mark, the chain, the sends row,
+  the picker, the invitation, the two ease tables and the string tables (seconds, percent,
+  milliseconds, dB in half steps, the pan in words).
+- RAIL is 3, not 2 (the review's finding 9): it must separate from HAIR in a dark room.
+- four.lua includes it once and hands it ctx (`Mui.init`). lib/mpages.lua receives it as
+  `ctx.ui` and binds it as `U`. `REC_THEN` and `REC_LAST` became one table to free the
+  local: a chunk-level local also counts under the nested loops further down.
+- No page calls the kit yet. The renders do not change (103 shots).
+- test_screen has a new section K: the chip, the tag, the title row, every string table
+  over its whole range, the map, the two heads, the level bar, the ease tables, the picker.
+- The single-file build inlines 16 modules.
+- Not on the norns. Nothing to hear.
+
+four, ninety-second change: **THE CHROME (Lua, test tools, documents)**. 2026-11-29. The
+second step of doc/ui-design.md: what every page shares.
+- The page MIX is titled MASTER (`Mpages.TITLE`). `PAGES`, the key and encoder maps and
+  every param id still say MIX.
+- THE SAY: `ctx.say(msg, detail)` (the kit's `say`) puts one sentence in the title row,
+  a RAIL band with the words at HAND, for 1.2 s. Its last frame is at LAB. It belongs to
+  the page that said it. `take_say` goes through it, and the two pops that told the tempo
+  and MOTION REC are says now. The pages' own message places move to the say step by step.
+- THE VALUE POP is there on the first detent and stays 0.7 s after the last (it was 1.2 s).
+  It leaves in 2 frames: dim, then gone. Its frame ends at x 126.
+- THE PAGE POP: the name at 2x (with the track on a track page) and under it the twelve
+  dots at twice the header's size, this page as a block. It leaves the same way.
+- The header: a track that sounds is at VAL, one that does not at RAIL + 1.
+- The erase's ring in the footer is eight pips that fill.
+- THE OPENING: the four bars fly up in 4 frames (the kit's ease) and become the four track
+  cells of the header. The name fades as they fly. 22 frames, it was 24.
+- The render suite has two more shots: the opening at 17 and 19 (one at 21 is gone) and
+  the page pop over FILTER.
+- test_screen has a section H: MASTER, the say's band, its last frame and its page, the
+  value pop's three frames, the page pop's dots and its leave, the bars in the cells.
+- Not on the norns. Nothing to hear.
+
+four, ninety-third change: **TRACKS and MASTER on the row law (Lua, test tools,
+documents)**. 2026-11-29. The third step of doc/ui-design.md (3.3, 3.6).
+- TRACKS: four rows at y 12, 22, 32 and 42. The cell is white for the focus, on a hair
+  band. Then the voice, the window on the take with the head (31 px), the mark of a
+  modulator, the pan (a pip on a 7 px rail, at LAB in the middle) and the level bar (36
+  px: travel, meter, knob, 0 dB). The pan had no place on any page before.
+- TRACKS with K1 held keeps the four rows. The strip, pan and bar become six cells: 1 2 3
+  4, a hairline, D R. The column heads sit on the floor, the cursor's at HAND, and the
+  cursor is a white frame. A send into an effect whose WET is 0 is hollow, and opening one
+  says so in THE SAY. The words on the right are gone: the footer reads the amount at rest
+  (`AMT.40%`), and its turn has no value pop, so nothing covers the heads.
+- K3's word on TRACKS is VOICE (it was MODE). Its hold is still OFF.
+- MASTER (the page MIX): four rows. IN with MON and DRY as words and a stereo meter. ENG
+  and TAPE with what each holds at its real gain, a head, and a gain bar each, and the
+  crossfade handle between the two bars. OUT with a stereo meter and the level bar. The
+  meters' peak pips fall slowly, as before. K1 held: MON and DRY as two wide rows with a
+  bar each, `BOTH UP: HEARD TWICE` and `NO FILTER OR FX ON EITHER`.
+- The rows are `Mpages.TR.head` and `Mpages.TR.tail`, for the mix pop of the next change.
+  The old grid's locals are fields of `Mpages.TR` now, which freed seven locals.
+- test_screen: C11 is rewritten for the rows and the say (the say covers row 1 while it
+  lives), and a new section T: the focus band, the pan's pip, the level's tick, MUTE in
+  the bar's place, MASTER's handle and bars, K1's two rows. test_control reads K1 held on
+  MASTER off the new rows. doc/ui is rendered again.
+- Not on the norns. Nothing to hear. The design asks to look at HAIR against RAIL on the
+  OLED after this step.
+
+four, ninety-fourth change: **THE MIX POP (Lua, test tools, documents)**. 2026-11-29. The
+fourth step of doc/ui-design.md (2.8, 3.5), section 2 of doc/s4-build-plan.md, with the
+review's fixes.
+- K1 held and E1 turned, on every page but TRACKS: the first detent opens the pop on the
+  track in the focus, and the later detents change the track (doc/ui-design-review.md,
+  finding 1). K1's release closes it, and so does the norns menu. On TRACKS K1+E1 moves
+  the track as before.
+- The pop is the TRACKS rows over the page (`Mpages.draw_mix_pop`, the 93rd change's
+  `TR.head` and `TR.tail`), with a line at y 54. The header and the footer stay.
+- While it shows, E3 is the focused track's level (0.5 dB steps) and E2 its pan
+  (`@trk_pan`). On DELAY and REVERB, E2 is the track's send into that effect
+  (`@pop_send`): the strip shows the send. Elsewhere the strip shows the pan as a handle
+  off the middle. The page's own K1 knobs are untouched until E1 turns.
+- No value pop in the pop: it would cover track 4's bar (finding 10). The turning knob's
+  value reads small under its own column, y 49.
+- The meters run while the pop shows.
+- `lib/msample.lua`: a time kept for later no longer keeps the hair (1e-6) that is added
+  to a comparison. With it kept, both sides of the next comparison carried it, and at a
+  large frame count AUTOSAMPLE's note held 4 frames for 0.2 s, not 3. The new tests
+  moved the frame count enough to show it.
+- The render suite has two more shots: the pop over VOICE and over DELAY. test_control has
+  a section for the pop (the first detent, the track, the level step, the pan, the send on
+  DELAY and REVERB, TRACKS, the double tap, the meters). test_screen has a section P.
+- Not on the norns. Nothing to hear.
+
+four, ninety-fifth change: **TAKE (Lua, test tools, documents)**. 2026-11-29. The fifth
+step of doc/ui-design.md (3.1).
+- The stage is the take, not the buffer: from the buffer's start as far as the material,
+  the window or the write head reach, 8 s at least, so a first pass fills the stage from
+  the left. The floor is THE MAP: the window in the 60 s, the material and the read head.
+- The take's picture has 1024 bins for each track (`DECK_BINS`), where it had 128. Every
+  reader takes any length (`wave_lane`, `paint_bins`, the wav fill). Nothing saves the
+  strip: a PSET's take is painted again from its file, so an old PSET needs no stretch.
+- Inside the window the wave is at VAL, outside at LAB. The window is two brackets at
+  HAND. The bracket a knob moves is 2 px thick and the other drops to VAL. THE NEEDLE is
+  the track's read head. THE FLAG is where a pass writes: solid while it writes, hollow
+  where the next one starts (the 67th change's mark).
+- The title row: the chip REC while a pass writes (a tag while it is armed and waits),
+  the source of the next take as a tag (`IN`, `T1`, `MIX`), then quiet words: `UNDO`,
+  `DUB`, `RSMP`, `REGN`, `ON SND`, `ON BAR`, the window lock. The state word is the
+  window's length, or the tempo while a take waits for the clock. TAKE's message row is
+  gone: its sentences are THE SAY (`take_say`), AUTOSAMPLE's progress too.
+- While a pass records or waits: the floor is the stereo input meter with the clean zone
+  over it, and the count's place at the bottom right says the seconds (from the kit's
+  table: no `string.format` in the redraw), `WAIT` with the threshold as a tick on the
+  meter, or four squares that fill to the bar line.
+- The landing: a pass that closes says `TAKE 5.2S`, and the stage zooms onto the take in
+  3 frames while the brackets come in from the edges. The map has the true window on
+  the first frame.
+- The erase (K1+K3 held): the hatch fills the wave from the left in step with the footer's
+  ring.
+- The render suite has three more shots, the landing's frames. test_screen has a section
+  A (the stage, the bins, the brackets, the thick bracket, the tag, the map, the chip, the
+  flag, the say and the landing) and the erase's hatch that grows. test_control finds the
+  flag where the next pass writes.
+- Not on the norns. Nothing to hear.
+
+four, ninety-sixth change: **VOICE and THE PICKER (Lua, test tools, documents)**.
+2026-11-29. The sixth step of doc/ui-design.md (3.2, 2.8), with the review's finding 2.
+- VOICE's title row: the voice as a chip, white while it sounds and a dim tag where
+  nothing sounds (OFF, an empty track, STOP). The quiet word `ERODE` and the state words
+  `GEN 3`, `HELD`, `LOCKED` and `WRITING` (from tables: no allocation). The mode rail is
+  gone (`VOICE_RAIL` and `mode_rail` with it).
+- The stage is the window, drawn from the real take, and each voice has its picture:
+  PLAY the take at VAL with a comet behind the needle, as long as the speed and on the
+  side the head came from, and with erosion the take loses pieces. GRAIN the take at
+  RAIL under the grains (`grain_cloud` keeps its law on the window). WARP four lenses
+  round the head, the one that reads at HAND with its piece of the take at VAL; WINDOW
+  is their width and RANDOM their scatter. PV the take as columns 4 px apart, bright and
+  restless at the head. CLOUD soft blocks that swell and fade. LIVE the ring: the flag
+  writes, the fresh input behind it, the POS line to the grains, a hollow flag when
+  locked. The needle crosses the stage once a loop, and the floor is THE MAP.
+- A voice change is drawn as it sounds: the old picture dim under the new one for 5
+  frames.
+- OFF and an empty track have no white on the page. An empty track says
+  `EMPTY - REC ON TAKE` in the kit's invitation.
+- THE PICKER: K3 held past a tap on VOICE and on TRACKS (the review: the same picker on
+  both, OFF in the wheel). The body is a wheel: the choice at 2x, two neighbours each way,
+  what it is in two lines and the knobs it brings (no encoder names, finding 3). E3 turns
+  it one row a detent and moves no param. The voice changes once, at the release
+  (`ctx.pick_close`). K1, E1 and the norns menu close it with no change. A tap still
+  steps the voice. The hold no longer moves the focus: K1+E1 does. OFF picked on TRACKS
+  goes through ON's memory, so K2 brings the voice back.
+- The picker's hold has no arc in the footer: its word VOICE stays.
+- K3's word on VOICE is VOICE (it was MODE). WARP's E2 word is `WIN`.
+- The render suite has a shot of the picker. test_screen's section 3 counts the cloud on
+  the window's stage, and a new section V: the chip, the window across the stage, the
+  map, OFF and an empty track with nothing white, the cross, WARP's lens, the picker's
+  word before and after `TAP_FRAMES`, its wheel, E3 moving nothing, K1. test_control has
+  a section for the picker (one mode call at the release, K1, E1, track 2) and the track
+  switch and TRACKS's OFF rewritten for it.
+- Not on the norns. Nothing to hear.
+
+four, ninety-seventh change: **THE FOLD: LIVE is GRAIN with the source LIVE (Lua, test
+tools, documents)**. 2026-11-29. The seventh step of doc/ui-design.md (3.2, 4), the user's
+decision, with the review's finding 6 (the tag reads LIVE, not IN).
+- Four new params: `grain_src` and its twins `t2_grain_src` to `t4_grain_src`, TAKE or
+  LIVE, in `voice - stretch` and each track's group. They are a view of the mode: the
+  mode param keeps its option 7 (LIVE) and the engine its mode 6, so every PSET, scene,
+  MIDI map and motion lane reads as it did, and no load shim is needed. Setting the source
+  to LIVE on GRAIN sets the mode to 7, TAKE on mode 7 sets GRAIN, and the mode keeps the
+  source in step. The source is in SCENE_EXCLUDE and MOTION_EXCLUDE: the mode is what a
+  scene recalls and a lane records.
+- LIVE leaves the K3 cycle (PLAY GRAIN WARP PV CLOUD) and the picker's wheel. On GRAIN the
+  picker's E2 picks the source (`SRC` in the footer), and the release lands GRAIN on LIVE
+  once. The picker says `GRAINS OF THE INPUT` and brings SIZE and POS. The picker's source
+  row drops its label when the options would not fit by x 126.
+- VOICE on LIVE: the chip GRAIN and the tag LIVE, the state word WRITING or LOCKED. E2 is
+  SIZE and E3 POS (the user's decision; they were POS and SIZE). K2 is LOCK.
+- TRACKS still names a live track LIVE in its row: the source is what tells it apart there.
+- test_control: the cycle without LIVE, the face SIZE POS, and a section for the fold (the
+  source on the picker's E2, one mode call, LOCK, the picker opening on GRAIN LIVE, the
+  source param both ways and on another voice, the twins). The render suite has the
+  picker with the source LIVE.
+- Not on the norns. Nothing to hear.
+
+four, ninety-eighth change: **FILTER and EFFECT (Lua, test tools, documents)**. 2026-11-29.
+The eighth step of doc/ui-design.md (3.5), with the review's finding 8.
+- FILTER's title row: the type as a chip (white while the track sounds), `DRIVE` and
+  `CRUSH` as quiet words while they are up, `OPEN` at HAND while the throw holds, and THE
+  CHAIN at the right with F underlined. The curve keeps its law, on the stage (y 22 to
+  45), with the rails' names on the floor. OPEN keeps the carved curve as a dotted ghost
+  at LAB until the second tap (`ctx.throw_mem`). The spectrum under the curve stands
+  still on a silent track. The curve's law is one function (`Mpages.FI.curve`).
+- EFFECT: one wire through two slots, slot 1 at x 2 to 59 and slot 2 at x 68 to 125, each
+  type drawn as before at half the width. A slot that is off lets the wire through flat.
+  The title row is the series in words: the slot in the hand (K1 moves it to slot 2) is
+  the chip, the other a tag, an off slot a dim tag. THE CHAIN underlines 1 or 2. The floor
+  has each slot's amount and rate as bars, the hand's at VAL with HAND ticks. A silent
+  track draws the whole wire at LAB.
+- THE PICKER on FILTER (LP HP BP) and EFFECT. On EFFECT E2 picks the slot and E3 its type,
+  so the second slot's type has a key at last. After slot 2's type the say reads
+  `SLOT 2 RESON - K1 SHAPES` (finding 8: the bare knobs stay on slot 1). K3's tap still
+  steps the type, and its hold no longer moves the focus: `switch_track` and `flash_page`
+  are gone (K1+E1 picks the track).
+- The picker's choice stands at x 4 and its rail at x 66, so a word of six letters at 2x
+  (FLANGE, WOBBLE) clears it.
+- test_screen's section 7 is rewritten for the wire (both off one flat line, each type
+  bends slot 1 and moves, slot 2 flat, the chips, K1, slot 2's bars, a silent track), and
+  a section F: the chain on FILTER and EFFECT, a stage that is on and off, OPEN's ghost and
+  its word, the spectrum that stands still. test_control: the picker on both pages and
+  the track steps on FILTER by K1+E1. The render suite has both pickers.
+- Not on the norns. Nothing to hear.
+
+four, ninety-ninth change: **DELAY and REVERB (Lua, test tools, documents)**. 2026-11-29.
+The ninth step of doc/ui-design.md (3.5). The mix pop's E2 as the send on these two pages
+came with the ninety-fourth change.
+- DELAY's title row: its time as a chip (`300MS` from the kit's table, or the division on
+  the clock, `1/8.`), white while the WET is up and a dim tag at 0. `INF` and `KILL` at
+  HAND while their throw holds (`ctx.throw_mem`), `>REV` while the echoes go into the
+  reverb, and THE CHAIN with D underlined.
+- The echoes keep their law (the onset, the taps spaced by the time and falling by the
+  real feedback) on the stage, over a base line with a tick at each second. The light
+  walks the echoes at the delay's own time while a track that sends is sounding; with no
+  sound going in the taps rest at LAB.
+- REVERB's title row: its decay as a chip, `WASH`, `BLOOM` or `SHIM`, the chain with R. The
+  four squares of the 18th change are four rooms as wide as the screen. Their laws stay:
+  each denser than the one inside it, SIZE their size, DECAY how long each glows after the
+  pulse reached it, a pulse only while a track that sends is sounding. The inner room is
+  the brightest (a room's top level falls by 2 for each step out). DAMP is a second dim
+  line on the outer two. The shimmer's motes climb through the room. The tracks left the
+  corners.
+- The floor of both is THE SENDS ROW: each track's number and a 20 px bar of its send,
+  bright while that track sounds, a line under the focus. With nothing sent the stage
+  says `NO SEND - K1+E1 THEN E2` (the review's finding 10).
+- THE CHAIN draws the page's own stage at HAND only while it works, at LAB while not: a
+  page that does nothing has no white.
+- test_screen has a section D: nothing white at wet 0, the chip, the invitation, the chain
+  at LAB and at HAND, a send bar's width, the walking light and its rest, every time chip
+  fits, REVERB's chip and the rooms' size.
+- Not on the norns. Nothing to hear. The user has not seen the wide rooms (`reverb.png`).
+
+four, hundredth change: **TAPE (Lua, test tools, documents)**. 2026-11-29. The tenth step
+of doc/ui-design.md (3.4).
+- The stage is the tape between its two reels: the reels stand at the two ends (x 11 and
+  116) and the loop is the strip between them, zoomed onto the loop as before. The reels
+  turn at the rate, backward in reverse, and stand under STOP. New: the pack of tape moves
+  from the left reel to the right one as the loop goes round.
+- THE NEEDLE is the head. While a pass records it is THE FLAG, with the fresh sound bright
+  behind it (when the pass hears one). The floor is THE MAP: the loop in the 60 s.
+- The title row: the chip PLAY or REC (STOP, a dim tag, on an empty tape). The source is
+  a tag in every state: `WET` at LAB, `DRY` or the blend (`WET 60%`, from a table) at VAL.
+  Quiet words: REV, DUB, FRZ. The state word is the loop's length, or `SEE MASTER` for a
+  tape that plays unheard (its chip is then a dim tag and the strip at LAB).
+- `NO SOUND - K1+E3 SOURCE` is THE SAY's band for as long as it is true, and the closing
+  messages (`NO SOUND RECORDED`, `TAPE FULL - 60 S`) are the band for two seconds. The
+  pocket over the reels, `src_flag` and `view_map` are gone.
+- test_screen's section 14 is rewritten: the tag's level at WET and DRY and its place in
+  every state, the band after a second of silence and as long as it lasts, its leave, the
+  closing message, and the pack that winds from the left reel to the right.
+- Not on the norns. Nothing to hear.
+
+four, hundred and first change: **PADS (Lua, test tools, documents)**. 2026-11-29. The
+eleventh step of doc/ui-design.md (3.7).
+- The title row: the chip `PAD 3` with its sound lock (`GRAIN +5`, `SLICE`, from a table),
+  `CHOP` or `AUTO` as a quiet word, `KEYS` (a chip at VAL while the keys play the pads)
+  and one pip for each voice at the right, the voices that sound at HAND.
+- The take is eight tiles over the window, each holding the slice its pad plays, with
+  the real edges after a chop. A tile is at HAND for the one frame of its hit (kept by
+  the frame), then at VAL while it rings, with its wave cut out in black. The cursor's
+  tile is framed at HAND. A pitched pad has a dot in its corner, a slice voice a line
+  under its tile, and the numbers stand under the tiles. The head is a line across them.
+- The sequencer's row is on the floor (y 51 to 53) at all times.
+- test_screen's section 6 is rewritten: the step row on the floor, dim while stopped, the
+  framed cursor, the eight tiles, a tile's edge at its cut after a chop, the hit's white
+  frame, VAL while it rings, dark when it stops.
+- Not on the norns. Nothing to hear.
+
+four, hundred and second change: **MOTION (Lua, test tools, documents)**. 2026-11-29. The
+twelfth step of doc/ui-design.md (3.8).
+- The title row: the loop's state as a chip, PLAY or REC while it sounds, a dim tag STOP,
+  and REC as a tag while it is armed with no move yet, with `MOVE A KNOB`. The pass length
+  (`FREE`, `2 BAR`) is a quiet word, and the state word is the loop (`LOOP 4.0S`, from a
+  table built once) or `EMPTY - K2 ARM`.
+- Three rows on THE ROW LAW at y 24, 34 and 44 (four fitted before, with no title row), the
+  lanes first and the four modulators after them. The selection has the focus band and
+  the white cell, and a bar at x 126 shows where the three rows are in the stack.
+- A lane: the cell is the track its knob belongs to (`-` for a shared knob, worked out once
+  for each id), the word its knob, the strip (x 50 to 120) its step curve over the loop.
+  One needle, the loop's head, crosses every lane, with the value that sounds as a dot on
+  it. While a first pass records, a lane is drawn only behind the head, and the lane in
+  the hand at HAND.
+- A modulator: the cell is its track, the word `1>CUT` (or `1 OFF`), the strip its wave as
+  high as its depth with a dot that rides it at its rate. `>OUT`, `>CC` and `>CV` stay after
+  the wave.
+- test_screen has a section M: STOP and REC as tags, `MOVE A KNOB`, the REC chip of a pass,
+  the three rows with their cells, the cells' tracks, the needle and the PLAY chip, the
+  stack's bar, the selection scrolled into view.
+- Not on the norns. Nothing to hear.
+
+four, hundred and third change: **SCENE (Lua, test tools, documents)**. 2026-11-29. The
+last step of doc/ui-design.md (3.9). Every page is now on the new screen.
+- The title row: the tempo (`120 BPM`, `96 MIDI`) and the recall's quantize word at the
+  right; the chip ORBIT while the orbit runs. `K1+E3 FADES` is a quiet word at rest while B
+  is filled and the fade is at 0, and leaves during the fade (DECISION 2).
+- The bank: the < cell, filled at LAB while it holds the way back, and eight tiles. B is
+  the white tile (a frame when its slot is empty), a filled slot a LAB tile, an empty one
+  a dim number on a hairline, a queued recall a VAL tile. A is a bar under its cell, at
+  VAL, or LAB while it waits. The scene that plays wears a black ring inside its tile:
+  `Mscenes.plays`, the slot last recalled or captured, which a clear forgets.
+- The fade: A and B at 2x at the two ends, each with its slot or LIVE beside it, the nearer
+  end at HAND and the other at LAB. The bar grows behind the handle, the end ticks are
+  VAL and RAIL, and a tick under the rail marks the middle, where the switches cross.
+  `+K2` under the B end while part of B is out of the fade's reach.
+- What the page did (`SAVED 6`, `RECALL 4 - SAME`, `MARKED <`) is THE SAY's band, and so is
+  the cue at the end of a fade: `K2 TO LAND THE REST`, or `LET GO OF K1 THEN K2` while K1
+  is held (the review's finding 4). The queued recall's wedge is a ring of eight pips.
+  `dotted_box` and `slot_brackets` are gone.
+- test_screen's section 12 is rewritten for the new ends (A and B at 2x, their slots, the
+  bright end, the bar under A, B white, the ring, the middle tick, the footer, the cue in
+  the band, A kept mid-fade, the widest labels clear of the rail).
+- A new section G: no page's frame costs more primitive calls than FILTER's (745 here),
+  and on a screen of no-ops 30 redraws of each page allocate under 4 KB. Some bytes a
+  redraw are left on every page, 2 to 9 under Lua 5.5 and 30 to 110 under Lua 5.3 (the
+  norns's). No string function runs in them: their source is not found yet.
+- Not on the norns. Nothing to hear.
+
+four, hundred and fourth change: **EVERY THROW IS A PARAM (Lua, test tools, documents)**.
+2026-11-29. Section 3 of doc/s4-build-plan.md (the plan's 92nd change).
+- A new group in PARAMS, `throws`: twelve momentary params, `throw_open_1` to
+  `throw_open_4` (FILTER's OPEN on that track), `throw_inf`, `throw_kill`, `throw_wash`,
+  `throw_bloom`, `throw_eng`, `throw_tape`, `throw_heal` and `throw_dry`. A MIDI button
+  reaches each from any page (CHOICE 3: all twelve, DRY, ENG, TAPE and HEAL included).
+- The law: a throw's param is 1 exactly while its snapshot exists. A key press sets the
+  param and its action engages the throw; a release, a second tap or a 0 from MIDI lets it
+  go. Whatever drops a snapshot (a scene recall, a fade, DRY, another throw on the same
+  knob) sets the param back to 0 silently. The pills light from the same snapshot as before.
+- DRY's K1+K3 tap and the grid's DRY pad set `throw_dry` to the other value
+  (`ctx.fx_dry`); its action runs DRY (`ctx.dry_apply`).
+- A throw engaged while its page is not shown (or another track is in focus) says its name
+  in THE SAY, and its name and OFF when it lets go.
+- No throw rides a PSET (`params:set_save(id, false)`), so a latched throw never fires at
+  a load. The offscreen norns has `set_save`.
+- All twelve are in SCENE_EXCLUDE and MOTION_EXCLUDE. No page draws anything new: the
+  renders are byte for byte as before.
+- test_control has a section for the throws: each param against its key's values, the say
+  from another page, REVERB's K2 both ways, ENG then TAPE, a recall while WASH holds, DRY
+  from the param, the tap and the grid, `throw_open_3` with the focus elsewhere.
+- Not on the norns. Not heard. Open: whether a nanoKONTROL2 button held rides a throw or
+  latches it (section 9 of the plan).
+
+four, hundred and fifth change: **FOLLOW from any track (Lua, test tools, documents)**.
+2026-11-29. Section 4 of doc/s4-build-plan.md (the plan's 93rd change).
+- Each modulator has three more params in `modulators` (the group is 36, it was 24):
+  `lfo<i>_src` (`LFO i follows`: IN, T1, T2, T3, T4), `lfo<i>_rise` (0.01 to 2 s) and
+  `lfo<i>_fall` (0.1 to 5 s). They are in PARAMS only (CHOICE 4), in SCENE_EXCLUDE and
+  MOTION_EXCLUDE.
+- An ENV modulator now has its own envelope of its source: the input for IN, the track's
+  meter (`amp_t`) for a track. It rises and falls by `1 - exp(-dt / tau)` a frame. The
+  defaults, 0.073 s and 0.41 s, are the old fixed steps of 0.6 and 0.15 at 15 frames a
+  second, so an old PSET sounds the same. The plan said 0.07 and 0.4; at those the first
+  step is 0.61, not 0.6. The shared input envelope (`Mlfo.env`, read by the modulation
+  out and the visuals) keeps its law.
+- The meter polls run while a modulator follows a track (`Mlfo.follows`), on any page.
+- MOTION: a modulator row that follows a track names it before its bar (`T1`), and the bar
+  is that modulator's own envelope.
+- test_control has a section: a duck of track 2 by T1 within 2%, the rise and the fall,
+  a modulator on IN that T1 does not move, IN at the defaults against the old law, the
+  meters on VOICE while one follows and off at depth 0. It runs the script's own frame
+  clock. The render suite has a shot of the row (`MOTION_FOLLOW`); the other shots are
+  byte for byte as before.
+- Not on the norns. Not heard.
+
+four, hundred and sixth change: **SCENES THAT CHAIN, and Program Change (Lua, test tools,
+documents)**. 2026-11-29. Section 5 of doc/s4-build-plan.md (the plan's 94th change).
+- Four params in `scenes` (17, it was 13), before `chaos_throw`: `scene_rule` (STAY, NEXT,
+  RANDOM, SAME), `scene_chance` (0 to 100 %), `scene_hold` (`scene bars`, 1 to 64) and
+  `scene_pc` (`program change`, off). One rule for the whole bank (CHOICE 5). All four in
+  SCENE_EXCLUDE and MOTION_EXCLUDE.
+- The law (lib/mscenes.lua): a scene lands and the rule is not STAY. One clock coroutine
+  counts `scene_hold` bar lines, then draws `scene_chance`. On a yes it picks NEXT (the
+  next filled slot), RANDOM (another filled slot; the one that plays when no other is
+  filled) or SAME (the one that plays: the knobs a hand moved go back), sets the slot,
+  marks the way back and lands at once. In GLIDE it calls the recall, so the glide starts
+  on the bar. On a no it counts again. At STAY nothing draws `math.random`.
+- `chain_arm` is called where a scene lands: the recall's NOW and queued paths, the
+  glide's landing and the chain's own. It cancels the old coroutine first; the coroutine
+  drops its own handle before it lands, so an arm never cancels the thread that runs it.
+  The way back, a clear of the scene that plays, the orbit, a PSET load, cleanup and STAY
+  cancel it. Setting a rule while a scene plays arms it. The orbit and the chain do not
+  walk together.
+- Program Change (lib/minput.lua): with `scene_pc` on and a channel that passes, program 0
+  to 7 sets `scene_slot` to 1 to 8 and pulses `scene_recall`, so it lands by the recall
+  quantize, and an empty slot says so. A higher program prints one line (CHOICE 6: off at
+  first).
+- SCENE: while a chain runs the title row's right end reads `NEXT 3`, `RND 3` or `SAME 3`
+  (the bars left, at level 9) in place of the quantize word. The strings are built once.
+- test_control has a section with the clock stubbed: STAY arms nothing and draws nothing,
+  NEXT walks 1, 3, 5, 1, chance 0, RANDOM never the one that plays, SAME puts a cutoff
+  back, a hand recall cancels and re-arms, the BAR and GLIDE landings arm it, the six ways
+  that stop it, a chain that swaps the voice sends what a hand recall sends, and Program
+  Change on, off, out of range and on another channel. test_screen has a section C: the
+  word reads at the right end and the widest (`SAME 64`) clears the words before it. The
+  render suite has a shot `SCENE_CHAIN`; the other shots are byte for byte as before.
+- Not on the norns. Not heard.
+
+four, hundred and seventh change: **COPY A TRACK (Lua, test tools, documents)**.
+2026-11-29. Section 6 of doc/s4-build-plan.md (the plan's 95th change).
+- Two params in `tracks` (8, it was 6): `copy_from` (T1 to T4) and `copy_track`
+  (`copy to focus`, momentary). Both in SCENE_EXCLUDE and MOTION_EXCLUDE.
+- `Mscenes.copy_track(a, b)`: every `t2_` id of the scene lists, less the window
+  (`pos_start`, `pos_end`) and the hold (`pv_freeze`), goes from track a onto track b, in
+  the lists' order, so the voice changes last. The mute, the file and the sends between
+  tracks are not `t2_` ids of the lists, so they stay too (CHOICE 7). The copy marks the
+  way back first (CHOICE 8: the `<` cell undoes it) and lands through `apply`, which
+  forgets the throws as a recall does. A track that was OFF gets track 1's window first,
+  as ON does.
+- On TRACKS the K1+K3 arc is COPY, not ERASE (`erase_label`, read by the footer's arc and
+  by doc/controls.md's Erase column). The first arc picks the focus as the source: its
+  row's cell reads `C` and the say reads `COPY T2 - PICK, K1+K3`. K1+E1 moves the focus,
+  and the second arc copies: `T2 > T3 COPIED - < UNDOES`. A copy onto itself says
+  `COPY - SAME TRACK`. Leaving TRACKS forgets the pick. The K1+K3 tap is still DRY. The
+  plan put a `C` at x 14 beside the row; the row's own cell reads `C` instead, because
+  the voice word stands at x 12 and K1 (held for the gesture) shows the sends' rows.
+- test_control has a section: every `t2_` knob is copied or left out by name, a copy of
+  GRAIN with a cutoff, an effect, a reverb send and a level onto track 3 (the window, the
+  hold, the mute and a track send stay; `t3_mode` is the engine's last call; a latched
+  OPEN is forgotten), the way back, a copy onto itself, LIVE onto a track with a take stays
+  locked, and the two arcs on TRACKS. The render suite has a shot `TRACKS_COPY`; the
+  other shots are byte for byte as before. `ctx.tick_keys` is handed out for the harness.
+- Not on the norns. Not heard.
+
+four, hundred and eighth change: **THREE GRAIN RANDOMS (engine, plugin, Lua, test tools,
+documents)**. 2026-11-29. Section 7 of doc/s4-build-plan.md (the plan's 96th change).
+`count: 211`.
+- Three engine controls for GRAIN and LIVE, with twins on tracks 2 to 4: `grain_rev`
+  (`grain reverse`, the chance a grain plays backwards), `grain_scale` (`pitch scale`:
+  FREE, OCT, 5TH, MIN, MAJ) and `grain_amp` (`grain level rand`). They are three keys of
+  `playParams`: 3 commands for track 1 and 9 for tracks 2 to 4, so the count is 211. Not
+  in `glideKeys`: a grain reads them at its trigger. `grain_scale` and its twins are
+  switches of a scene and stay out of MOTION; `grain_rev` and `grain_amp` are timbre, are
+  appended to the end of MOTION_IDS (all four tracks) and to the modulators' targets. The
+  pad voices do not have them. No encoder (CHOICE 9).
+- The laws (`grainRandoms` in the engine, shared by `\four_grain` and `\four_live`):
+  SCALE snaps the detune to a row of `grainScale`, a buffer of five rows of nine filled
+  before the `s.sync`, so the pitch spread is the reach (12 st is four steps each way).
+  FREE takes the detune itself (a `Select`), so a drone started without the buffer, as
+  the offline probes start them, keeps the old pitch. REVERSE plays a grain from the top
+  of its stretch down. LEVEL is `(1 + u).sqrt` for `u` even in `-grain_amp..grain_amp`:
+  the mean power is 1, so the level law needs no term; it is built only with a FourGrain
+  that reads a gain.
+- LIVE's seam rule with a reversed grain: its top end must start a margin behind the
+  head, and its low end, which it reads last, must stay clear of the head that comes
+  round the ring meanwhile (`bmin`, `bmax`). Without the two terms a reversed grain at the
+  head read -2.4 dB above 2.5 kHz; with them -59.4. A grain that the window-end rule moved
+  plays forwards.
+- The plugin: `FourGrain.ar(..., maxGrains, amp = 1)`. `Grains::process` takes a last
+  `amp` (null is 1, bit for bit); a gain is read at a grain's trigger, held, and kept
+  from 0 to 2 (NaN is 0). `FourGrain_next` reads input 10 only when the unit has more than
+  ten, so a new binary under an old class file never reads past its inputs. The no-memory
+  message names `FourGrainAmp`, and the engine asks `plugHas("FourGrainAmp")`: an older
+  binary logs `four: grain level rand needs a newer FourStretch` and the level random does
+  nothing. ugen/test_core.cpp has a GRAINS section: no gain and a gain of 1 are the same
+  samples, 0.5 is half, 0 is silence, a gain changes only the grain whose trigger read it,
+  3 is held to 2. The repo's `ignore/plugins/` binaries are not rebuilt: they are built on
+  the norns.
+- The script says `four: the engine is older than the 108th change` when the engine has
+  no `grain_rev`.
+- VOICE on GRAIN and LIVE names the randoms that are up as quiet words after the chip:
+  `REV`, the scale, `AMP`, each only where it clears the state word.
+- probe13 (one seeded render a row) and its rows in check_dsp: over a rising chirp the
+  pitch inside a grain rises 123 Hz forwards and falls 123 Hz backwards; OCT over a tone
+  of 437.3 Hz leaves -48.6 dB (plugin) and -47.1 dB (stock) outside 6% bands round its
+  octaves, and all five bands sound; the level moves 0.01 dB with reverse and 0.03 dB with
+  the level random (the stock build: the same samples); LIVE reversed -59.4 and -34.1 dB
+  above 2.5 kHz at the head at pitch 1 and 2, and -43.1 dB off the sweep in a ring of
+  0.5 s. The UGens: `four_grain` 122 with the plugin and 121 without (104 and 107
+  before), `four_live` 150 and 149 (124 and 127), under the plan's estimates. The count
+  211 in check_dsp, test_control, gate.py and session.py.
+- test_control: the randoms reach the engine (the scale as its index less 1), the twins,
+  a copy carries them, the scene and motion lists, the modulators' targets, VOICE's words.
+  The render suite has two shots, `VOICE_LIVE_RAND` and `VOICE_RAND` (grain variant).
+- Not on the norns. Not heard. The cost is not measured (the plan's estimate: 0.2 to 0.5
+  points a GRAIN track).
+
+four, hundred and ninth change: **LIVE, SECOND VERSION: the feedback and the delay in
+beats (engine, Lua, test tools, documents)**. 2026-11-29. Section 8 of
+doc/s4-build-plan.md (the plan's 97th change). `count: 211`, no new command.
+- THE FEEDBACK: `clouds_fb` (`grain feedback`) is LIVE's feedback. `\four_live_w` reads the
+  drone's own bus (`fb_bus`: `playBus` for track 1, the track's bus for the others) with
+  `InFeedback` (a block late: the writer runs first), blocks DC (3.8 Hz, as the take's
+  input), soft clips it and adds it to the input it writes. The grains before the filter
+  and the effects (CHOICE 10): the loop does not die with the level or a mute, and nothing
+  in it can ring. A locked ring has no writer, so no feedback; the pad voices on track 1's
+  bus go into an open ring too. `liveWindow` became `liveSet` (with `gset`, so the
+  feedback glides), and both command loops call it for the window's edges and the
+  feedback. The writer has 51 UGens (43 before).
+- THE DELAY IN BEATS (Lua): `live_sync` in `voice - clouds` (6, it was 5) and
+  `t<n>_live_sync` in each track's group (40): FREE, 1/16, 1/8, 1/8., 1/4, 1/4., 1/2,
+  1 BAR. No engine command. `ctx.live_sync_tick` (each frame, after the delay's sync) sets
+  a LIVE track's `clouds_pos` to `sqrt(secs / 4)` (the seconds clamped to 0.005 to 4) and
+  tells the motion looper; a hand's turn is put back the next frame. A switch of a scene,
+  out of MOTION.
+- VOICE on LIVE: K1+E2 is FB (`clouds_fb`), K1+E3 the pitch; the read's speed (`scan`)
+  moves to PARAMS and MIDI (CHOICE 11, `ctx.LIVE_ALT`). The state word is `WRITING`,
+  `WRITING FB` while the feedback is up, and the division while synced
+  (`WRITING FB 1/4`), from a table built once.
+- DRY zeroes the feedback of tracks 2 to 4 too (`DRY_IDS`) and brings it back.
+  `clouds_fb` is appended to the modulators' targets.
+- probe14 and its rows in check_dsp: at fb 1 a tone of 2 s and 118 s of silence peak at
+  0.324 on the drone's bus and leave no DC; the loop falls about 5 dB a second, so even
+  fb 1 does not hold; fb 0.5 is 9.1 dB lower 2 s after the input than 1 s after; at fb 0
+  the open ring empties; fb 0.7 reads -55.0 dB above 2.5 kHz at the head; a step of the
+  knob from 0 to 1 adds no click (second difference 0.00054, as before it); the writer
+  over probe12's six voice changes with fb 0.5 lives exactly when it did.
+- test_control: the delay at 120, 60 and 40 BPM, FREE and a hand's turn, a track that is
+  not LIVE, K1+E2 and K1+E3 on VOICE in LIVE, DRY on every track's feedback, both command
+  loops naming `liveSet`. The render suite has a shot `VOICE_LIVE_FB` (grain variant).
+- Not on the norns. Not heard. The ritual's step 1 greps the file on the norns for
+  `fb_bus`: the count cannot tell this engine from the 108th's.
+
+## The 110th change: TAPE runs past a head that stands still (2026-11-29)
+
+The user saw TAPE on the norns and called it ugly. The stage is new, in lib/mpages.lua
+(`body_TAPE`, `M.TP.reel`, `M.TP.band`, `M.TP.strip`):
+- The head stands at the middle of the screen (x 64) and the sound on the tape runs past
+  it, wrapped round the loop. The loop's splice is a dotted line where the wrap falls.
+  The sound is drawn as bars on every second column, and the ends of the band fade.
+- Each reel has a hairline flange, a pack of tape that grows and shrinks over the loop,
+  three windows cut through the pack that turn at the rate, and a hub.
+- The tape's two edges leave each pack at its top and its bottom, so the band is
+  physically wound on the reels.
+- The title row, the say, the map and the keys are as in the 100th change.
+- Lua only. On the norns 2026-11-29 with the 89th to the 109th change (`count: 211`).
+
+The same day the 89th to the 109th change went to the norns with the ritual: probes 11 to
+14 rendered with the norns's scsynth agree with the Mac, the plugin was built there and
+installed itself at the RESTART, the log read `count: 211` and `four: FourStretch on`.
+The budget (doc/measurements/2026-11-29/): the dense set 56.4% of the thread, the
+supported set 49.4%, no xruns. Four GRAIN tracks at density 200 take 44.2%, and 45.3%
+with every grain random at 1.
+
+**The review of pull request 2 (2026-11-29, no number).** Two notes from the review. FourGrain's
+message when it has no real-time memory said `FourGrainAmp:`, the word that tells
+`Engine_Four.plugHas` that the binary reads each grain's gain. It says `FourGrain:` again,
+and the word is its own string in the binary (`four_grain_amp_mark`, kept with `used`). The
+shipped binaries still hold the old text until the next build on the norns, and they carry
+the word either way. doc/s4-plan.md's status said LIVE was not yet run on the norns. It now
+says what runs there and what nobody has heard yet.
+
+## The 111th change: the chrome in words (2026-11-29)
+
+The first of the polish after the review of the 110th build (its renders are the
+evidence; doc/ui-design.md is the language). Lua only.
+- THE FLAGS are words: CPU, TAPE, MOTION, FRZ, TAPE FRZ, REPEAT, SEQ, MOD. The header
+  shows at most two, writers first, and counts the rest as `+3`. A writer behind the `+N`
+  keeps its blinking dot before it, so a pass that records never hides. The 2 px stripes
+  and the codes (`LF`, `FZ`, `SQ`, `RP8`) are gone. K1 held lists every lit flag in words
+  in the title row while some hide (`REPEAT 1/16` names its division there).
+  `Mp.draw_hflag_list`, `Mp.hf_hidden`, `Mp.hf_more_x`.
+- THE CHAIN reads on the OLED: a stage that does not sound is at LAB (it was RAIL), the
+  stage the page edits at HAND (VAL while it does not sound, so a page that does nothing
+  still has no white).
+- THE INVITATION stands in a box of black 6 px clear of its words each side, so the hair
+  line of an empty page stops short of the words.
+- THE MIX POP is the mixer: each row has a short level bar and its level in dB at its end
+  (`U.dbn`, a table built once: `-12.5`, `0.0`, `-INF`), white on the focused row while E3
+  turns. The floor names the columns (`PAN` or `SEND`, `DB`), and the pan reads
+  `PAN R12` while E2 turns. The nanoKONTROL2 map already has the four levels on its
+  faders (data/nanokontrol2.pmap): unchanged.
+- COPY on TRACKS: the source's row reads `FROM` and the focus's `TO` in the strip, where
+  the cell read `C`.
+- test_screen: the flags' law (two words, the `+N`, the writer's dot, K1's list), every
+  row's dB in the pop, the chain at LAB. The render suite has `00_FLAGS` and
+  `00_FLAGS_LIST`.
+- Not on the norns. Nothing to hear.
+
+## The 112th change: the first send (2026-11-29)
+
+A fresh set has every send at 0, so DELAY and REVERB opened on `NO SEND` and WET did
+nothing. Lua only.
+- THE FIRST SEND: E2 on DELAY or REVERB raising WET from 0 while no track sends into that
+  effect sets the focused track's send to half and says `T1 SENDS 50%`
+  (`ctx.first_send`, `ctx.FIRST_SEND`, `ctx.FIRST_SAY`). Only the hand on the page: a
+  PSET, a scene, a motion lane or MIDI that moves WET leaves the sends as they are, and so
+  does a turn while any track already sends.
+- With WET up and still no send, DELAY draws no echoes and REVERB its rooms at HAIR: the
+  invitation sits on a hair line in its box, and nothing cuts through its words.
+- test_control: the first send on both pages, the focus, the say, the cases that leave it
+  alone; the page sweep puts track 1's sends back. The render suite has
+  `DELAY_FIRST_SEND`.
+- Not on the norns. Not heard.
+
+## The 113th change: TAKE while it records, and LOAD (2026-11-29)
+
+Lua only.
+- WHILE A PASS RUNS (base_01_TAKE_REC and _WAIT in the review): REC showed twice (the
+  title's chip and the footer's word), the meter and the 2x count crowded the floor, the
+  map went away and a grey frame floated over the meter. Now the source is the title's
+  chip (white while it writes, a dim tag while it waits), and the count stands at 2x where
+  the window's length stands at rest (1x when the title's words leave no room). `WAIT` and
+  the four pips of a take on the clock stand there too (`M.TK.count`). The map stays on
+  the floor, its head the write head, and under it the input is two 1 px lines, left over
+  right, with the clean zone (-12 to -3 dB) a RAIL stretch of their rails and the
+  threshold a white tick across both (`M.TK.meter`). The floating frame is gone.
+- LOAD: on an empty TAKE, K3 is LOAD. A tap opens norns's file browser (`fileselect`, the
+  one PARAMS > LOAD opens) on `dust/audio`, and the file goes to the focused track through
+  its file param (`sample_file`, `t<n>_file`): the load path every file takes. Held, K3
+  is UNDO, as on a full take. The invitation reads `EMPTY - K2 REC` over `OR K3 LOAD`.
+  `ctx.TAKE_LOAD`, `ctx.take_browse`, `ctx.FILE_ID`.
+- doc/controls.md's rows show a track that holds a take (the generator sets the focus's
+  take), and its prose names LOAD.
+- test_control: LOAD on an empty take, the browser's folder, the file param of the focus,
+  a cancel; SNAP needs material.
+- Not on the norns. Nothing to hear. The file browser has not been opened from a script's
+  key on the device yet: norns's `fileselect.enter` takes the keys and the screen until it
+  calls back, as it does for PARAMS.
+
+## The 114th change: VOICE, the picker's rows, the same keys on every track (2026-11-29)
+
+Lua only.
+- THE PICKER'S ROWS: a choice can bring a short list of its own knobs at the picker's
+  right, in place of its words. GRAIN brings SRC (TAKE or LIVE, as before), SCALE, REV and
+  AMP, and on LIVE also SYNC (the live delay sync): the 108th and 109th changes' knobs had
+  no key until now. The row in the hand stands on a HAIR band at HAND. K2 is NEXT while
+  the picker shows rows; E2 turns the row in the hand. SRC is part of the choice and lands
+  with it at the release; the other rows are knobs that move at once, so they are heard,
+  and K1 (or E1, or the menu) puts them back. `ctx.PICK_ROW`, `ctx.PICK_ROWS`,
+  `ctx.pick_rows`, `ctx.pick_row_turn`, `ctx.PICK_NEXT`, `M.pick_rows`; the footer's E2
+  word is the row's (`@pick_row`), with no value pop (the row reads its own value). The
+  framework takes a kind's `rows`, `row_id`, `commit` and `draw`, for MOTION's and
+  SCENE's pickers to come.
+- VOICE OFF, or a silent track: the take is its outline at RAIL (`M.VO.outline`), 1 px at
+  its top and its bottom. The filled ground read as a solid grey slab.
+- An empty VOICE says `EMPTY - K2 REC`, the one invitation, and K2 records there as on
+  TAKE; while a pass records K2 on VOICE is REC, so a take begun there ends there.
+- THE SAME KEYS ON EVERY TRACK: VOICE K2 on LIVE was LOCK on track 1 and FRZ on tracks 2
+  to 4; it is LOCK on all four. What stays different is engine work: the erosion (ERODE,
+  WEAR, HEAL) runs on track 1 alone, so VOICE in PLAY keeps SPEED and PITCH on K1 and FRZ
+  on K2 on tracks 2 to 4 (doc/controls.md lists it).
+- test_control: the rows (four on GRAIN, five on LIVE, NEXT, E2 on the focused track's
+  knob, K1 puts them back, the release keeps them, none on PV), REC on an empty VOICE,
+  LOCK on track 2. The render suite has `00_PICK_VOICE_ROWS`.
+- Not on the norns. Not heard.
+
+## The 115th change: EFFECT in two halves (2026-11-29)
+
+EFFECT (base_06_EFFECT_* in the review) drew a cartoon sine over 45% of the screen and a
+flat line after it, slot 2 at HAIR was invisible, and OFF over OFF was an empty screen.
+Lua only.
+- TWO HALVES, one for each slot (x 2 to 59 and 68 to 125), each named in the title row
+  above it: the slot in the hand is the chip, the other a tag, an off slot a dim tag. The
+  chain is not drawn here: the page's two halves are its two middle stages.
+- EACH HALF IS THE TRACK'S RECENT SOUND: the take behind the read head, about 1.5 s, as a
+  bar every 2 px (`M.FX.listen`), and the type acting on it (`M.FX.act`): CHORUS a copy
+  that drifts later, FLANGE notches that sweep, WOBBLE time that bends, RESON hits that
+  ring on, RING beats, ECHO repeats as far apart as the time. What passes is at VAL, what
+  the slot adds at HAND, what it takes away a RAIL ghost (`M.FX.bars`, three fills). The
+  right half takes the left half's result: the slots are in series, and a `>` stands
+  between them. A slot that is off lets the sound through at RAIL; a silent track is
+  flat and still.
+- test_screen: both off pass the sound dim, each type lights slot 1's half and the
+  moving ones move on material that varies, slot 2 off stays dim, slot 2's type stands
+  above its half.
+- Not on the norns. Nothing to hear.
+
+## The 116th change: MASTER finished (2026-11-29)
+
+MASTER (base_09_MIX) was the least finished page: lumpy grey blobs for ENG and TAPE, three
+bar styles in the right column, and a K1 layer in prose (`BOTH UP: HEARD TWICE`). Lua only.
+- ONE BAR STYLE: every row's right column is THE LEVEL BAR (IN its meter, ENG and TAPE
+  their real gain, OUT its level knob, meter and 0 dB dots).
+- THE CROSSFADE ONCE: one upright fader in the pan's column (x 83), from the ENG row to
+  the TAPE row, its handle up for the engine and down for the tape. The gains it gives are
+  the two bars to its right.
+- THE STRIPS: the take and the tape's loop as one 1 px line of their loudness
+  (`M.MI.line`), LAB while that deck is heard, RAIL while not, with the head as a white
+  tick. OUT's strip is empty.
+- K1: a diagram (`M.MI`). IN branches into MON (NORNS) and DRY (FOUR); each path is lit
+  while it is up and carries its level as a bar; they join at OUT, which reads `2X` while
+  both are up. No prose.
+- K1's flag list (the 111th change) is not drawn on TRACKS and MASTER: K1 there is a whole
+  layer of its own (`M.K1_PAGE`).
+- test_screen and test_control read the fader and the diagram.
+- Not on the norns. Nothing to hear.
+
+## The 117th change: TAPE's map on the loop (2026-11-29)
+
+Lua only. The 110th change's scrolling tape stays.
+- THE MAP zooms as TAKE's stage does: from the tape's start to a quarter past the loop's
+  end (as far as the material while no loop is set), 8 s at least. A loop of 4.8 s was a
+  7 px stub on the 60 s rail; it is now most of the map. `U.map` takes a sixth argument,
+  the view's span (`nil` for the whole buffer, as on TAKE and VOICE).
+- The reels' flanges are at RAIL (HAIR did not read).
+- test_screen: a 4 s loop spans more than 40 px of TAPE's map, and TAKE's map is the
+  whole 60 s again.
+- Not on the norns. Nothing to hear.
+
+## The 118th change: eight modulators, MOTION in words, the SHAPE picker (2026-11-29)
+
+Lua only. The S-4 work's modulator knobs (the shape, so FOLLOW and ENV; the modulator's
+track; what an ENV follows, its rise and fall) were in PARAMS only, and MOTION read like a
+spreadsheet (`1 1 OFF`, `- ECHO`, `1>CUT`).
+- EIGHT MODULATORS (lib/mlfo.lua `N = 8`). `lfo5_*` to `lfo8_*` are new ids, nine each,
+  in the group `modulators` (72 params); an old PSET loads and leaves them at their
+  defaults. They join `MOTION_EXCLUDE` and `SCENE_EXCLUDE` as the first four do (machines,
+  not sounds); `MOTION_IDS` is not touched. `mod_focus` has LFO 5 to LFO 8 appended. The
+  frame's tick runs eight; the modulation out and the visuals still read LFO 1 and 2.
+- GROUPED BY TRACK: MOTION lists the modulators by their track, each group in its own
+  order (`Mlfo.order`, `Mlfo.ORD`, `Mlfo.POS`, two tables reused), and E2 walks them in
+  that order.
+- THE ROWS IN WORDS: a modulator reads `1 LFO3 ~ CUT`: its track in the cell, its name, a
+  7 x 5 glyph of its shape (`M.MO.GLYPH`, built once), the knob it moves by its own word,
+  then its wave. A lane of a shared knob has an empty cell (it was `-`). With nothing
+  recorded the title row asks `K2 ARM - THEN MOVE A KNOB` (no comma in the font) over the
+  modulators.
+- THE SHAPE PICKER: with a modulator selected, K3 tapped is PLAY as before, and held is
+  the picker: the wheel is the shape, landing at the release, and its rows are the
+  modulator's TRACK and, on ENV, its SOURCE, RISE and FALL (`ctx.PICK.SHAPE`,
+  `ctx.MOTION_K3`; the picker's rows from the 114th change).
+- K1+E2 on an ENV is its SOURCE, where a wave has its PERIOD.
+- test_control: eight modulators, the walk to LFO 8 and the grouping, the SHAPE picker,
+  its rows, the release, ENV's SOURCE on K1+E2; test_screen: the empty cell.
+- Not on the norns. Not heard.
+
+## The 119th change: the CHAIN picker on SCENE (2026-11-29)
+
+Lua only. The 106th change's chain (`scene_rule`, `scene_chance`, `scene_hold`) was in
+PARAMS only.
+- K3 on SCENE: a tap captures (on the release now, where it was the press: a hold must
+  not capture first), and a hold is THE CHAIN PICKER (`ctx.PICK.CHAIN`). The wheel is the
+  rule, STAY NEXT RND SAME, landing at the release; its rows are CHANCE and BARS (K2 steps
+  the row, E2 turns it, K1 puts them back).
+- The brief asked for E2 the chance and E3 the bars. On every picker E3 turns the wheel,
+  so here E3 is the rule and the two numbers are its rows: one law for every K3 hold.
+- While any picker is open, its key's pill names the picker (`SHAPE`, `CHAIN`) instead of
+  the key's tap word.
+- test_control: CAP and CHAIN on K3, the wheel moves nothing while it turns, CHANCE and
+  BARS at once, the release lands the rule, K1 puts a row back. The render suite has
+  `00_PICK_SHAPE` and `00_PICK_CHAIN`.
+- Not on the norns. Not heard.
+
+## The 120th change: the polish's documents (2026-11-29)
+
+Documents only. doc/ui/ is rendered again from the 119th change's pages
+(`test/uisim/gallery.py` with Lua 5.3), so the manual's pictures show the flags in words,
+TAKE's count, EFFECT's halves, MASTER's fader, MOTION's rows and TAPE's map. CLAUDE.md's
+STATUS names the polish (the 111th to the 119th change), the header's rule in words, and
+the next work: deploy them as Lua only (rsync and reload, no RESTART, `count: 211`) and
+walk them on the OLED. Left from the review: the erosion on tracks 2 to 4 is engine work.
+## The new effects: PITCH, SHIFT and VOWEL (2026-11-29, no number)
+
+The user played the 110th change on the norns and said "the effects are a bit boring",
+"add a couple of different ones" (doc/ux-feedback.md, item 37a). The seven types were all a
+moving delay, a comb or a product. Three types join them, after ECHO (`EFFECT_NAMES` is
+append only: a PSET stores the index, so PITCH is 8, SHIFT 9 and VOWEL 10). Each is one
+SynthDef on `fxSlot`, like the others since the 83rd change, and each is built on a stock
+UGen that no other type uses, so the norns needs no new plugin build. No command is added:
+the types ride `effect` and `effect2`, and maiden still reads `count: 211`.
+- **PITCH** (`\four_fx_pitch`, PitchShift): the sound transposed beside itself. RATE picks
+  the step from eight, -24 -12 -7 -5 +7 +12 +19 +24 semitones (a new slot's 0.5 is +7).
+  The grain is 0.1 s with 4 ms of time dispersion. PitchShift's grains come out 4.6 dB
+  under a sine and 6.5 dB under noise, so its output counts twice in the mix.
+- **SHIFT** (`\four_fx_shift`, FreqShift): every frequency moved up by the same hertz, 2 Hz
+  to 1 kHz on an exponential law (45 Hz at 0.5). The two sides shift a quarter turn apart,
+  so the beat moves across the field. FreqShift reads its phase only at audio rate: a
+  control-rate phase was dropped and both sides came out the same, so the phase is `DC.ar`.
+- **VOWEL** (`\four_fx_vowel`, BPF): the first two formants of a voice. RATE walks U O A
+  E I, dark to bright (A at 0.5), through `IEnvGen`. The amount narrows the formants (rq 0.3
+  to 0.08) and the gain grows as they narrow; a tanh bounds a peak. A third formant at a
+  fixed 2.7 kHz cost two band passes and four UGens more and told the vowels no further
+  apart, so it went.
+- All three use RESON's law of the amount: the dry sound stays whole up to the middle, the
+  effect is added at the knob's square root (the 45th change), and above the middle the dry
+  sound leaves. At amount 0 the slot is the dry sound. PITCH and SHIFT feed their output
+  back above the middle, one block late (LocalIn) and through a tanh, at a loop gain of at
+  most 0.45 and 0.7. A first PITCH at 1.1 rang to full scale at the top of the knob (+27.9
+  dB over the phrase): PitchShift's grains reach twice the sound where they meet in phase.
+- The engine's table of the types is `fxKinds` (`fxKind` reads it), and `laneFx` clips a
+  type to its size. probe6 and probe7 take their types from it.
+- Lua: the names, the picker's words for each (`M.PICK_FX`), RATE's unit on the footer
+  (the step in semitones, the shift in Hz, the nearest vowel) and the picker's word for it
+  (STEP, HZ, VOWEL), and a law in `M.FX.act` for each, so the 115th change's halves draw them
+  as they draw the other seven: PITCH adds a copy of the bars read at the step's speed,
+  SHIFT runs a beat through them (faster for more Hz), VOWEL thins them by how closed the
+  vowel is (A the least, U and I the most), in a slow talk along them. doc/ui has
+  `effect-pitch.png`, `effect-shift.png` and `effect-vowel.png` (gallery.py names them).
+- Offline (probe7, rate 0.5, against the phrase): PITCH moves it by 4.8 dB at the start
+  amount, SHIFT 3.9, VOWEL 3.8 (CHORUS 3.4, FLANGE 3.3, RING 5.2). No lane is quieter than
+  the phrase (the quietest of the three, VOWEL at 1, is +0.2 dB) and the loudest is SHIFT
+  at 1, +2.8 dB. A sweep of RATE at amount 1 peaks at 0.57 (the phrase 0.35). probe6: the 90
+  changes of type have no click, the deepest dip is -12.5 to -12.8 dB over three runs (the known
+  row), and SHIFT's own beat against the dry sound is the only gap the walk reads (a row
+  holds that). UGens: PITCH 34, SHIFT 34, VOWEL 35 (FLANGE 33, ECHO 20, CHORUS 38).
+- The cost, estimated, not measured on the norns: each is in the class of FLANGE and ECHO
+  (1.2 and 1.1 points a slot on the norns, 2026-11-17). PITCH is a PitchShift pair, as the
+  shimmer, which adds 1.3 points with its two filters (2026-11-28): about 1.0 to 1.3. SHIFT
+  is a FreqShift pair (each a Hilbert pair of allpass chains and an oscillator): about 1.1
+  to 1.3. VOWEL is four biquads: about 0.9 to 1.2. An offline render of 40 slots of each
+  type on the Mac put all three between ECHO and FLANGE, within that bench's noise (the
+  Mac was shared, and one type moved by half from run to run).
+- test_control: K3 steps through the three to VOWEL and wraps to CHORUS, the picker's wheel
+  ends at VOWEL, and the page and its picker draw each one in both slots at three rates.
+  The render suite has `EFFECT_PITCH`, `EFFECT_SHIFT` and `EFFECT_VOWEL`. gate.py's
+  `EFFECTS` names them.
+- Not on the norns. Not heard. The ritual, then probe6 and probe7 with the norns's scsynth.
+
+## The 121st change: THE FADE and THE SIGNAL (2026-11-29)
+
+The user played the 110th change on the norns ("pretty nice, I like it a lot", doc/ux-feedback.md
+item 37) and asked for the grey to white range on every page (b), for animations that tell
+what the device does without reading (c), and for the chain to read better (d). Lua only.
+- THE FADE, one law in the kit (lib/mui.lua: `U.fade`, `U.appear`, `U.tween`, `U.LIT`,
+  `U.SLOT`): a thing that starts, stops, appears or leaves climbs or falls over the greys in
+  four steps, one a frame, instead of popping. What is drawn is true on the first frame. A
+  key's pill is white at once on a press (the result of a hand) and fades only as it goes
+  out. A slot not drawn for more than 8 frames takes its state at once, so a page you come
+  back to shows no stale fade. Where: the header's track cells, the page dot just left (an
+  afterglow), every page's chip (the box fills with light inside the tag's frame), THE
+  CHAIN's stages, THE SAY (in at VAL, out over VAL, LAB, RAIL), VOICE (a voice that starts
+  rises out of the take's outline, STOP sinks it back; a voice change is a crossfade, the
+  dimmer picture drawn first), TRACKS's rows, DELAY's echoes, THE INVITATION, THE SENDS
+  ROW's bars, the value pop and the page pop (they leave over three frames).
+- THE SIGNAL: once a beat a light runs THE CHAIN of the focused track, F, 1, 2, the step,
+  then D and R in the same frame. A stage that works flashes white, one that lets the sound
+  through as it is flashes to VAL, a shut send is not reached. Only while the focused track
+  is heard (`Mp.flows`).
+- THE DESCENT: D and R stand 2 px lower than F 1 2 after a 3 px step; the letters moved
+  (`U.CH_X` 96 102 108 117 123), and D's and R's line is at y 21.
+- THE FLOW: on THE SENDS ROW a pip every 5 px runs along the bar of a track that sends and
+  sounds, toward the effect.
+- THE BAR: on SCENE the tempo is underlined in four parts, and the beat that falls flashes
+  white and fades (`U.t_beat`, `U.beat`, `U.flash`).
+- `U.still` holds every fade at its end and the signal off: test_screen sets it for the
+  promises that read settled states, and the render suite for its shots (`FOUR_FADE=1`
+  lets them run).
+- test_screen, section F: the chip's levels over four frames each way (11 7 3 0, 3 7 11
+  15), the pill (15, then 11 7 3 0), the signal's order (slot 1, then D three frames later,
+  a shut R never lit), the flow moving, VOICE sinking under STOP, the invitation rising,
+  each beat of THE BAR. The say and the value pop are read on their new law.
+- The cost, the offscreen renderer with Lua 5.3, the pages' Lua alone (the screen of
+  no-ops), the least of three runs of 3000 redraws: the mean of the twelve pages 145.2 us a
+  frame (142.7 before), FILTER +5.8 us, DELAY +8.3, REVERB +7.8, SCENE +2.7, the others
+  within 2 us. Primitive calls: FILTER 985 (983), DELAY 466 (462), REVERB 738 (735), SCENE
+  550 (546). The garbage of 30 redraws is unchanged on every page.
+- Not on the norns. Nothing to hear.
+
+## The 122nd change: THE SEND (2026-11-29)
+
+The user, after playing the 110th change (doc/ux-feedback.md item 37 e): the send into DELAY
+and REVERB "would be a little easier. It's a bit hidden". It was K1+E1, then E2 in the mix
+pop. Lua only.
+- K3 HELD ON DELAY AND REVERB IS THE SEND, a picker with no wheel drawn
+  (`ctx.PICK.SEND`, `ctx.send_k3`, `ctx.SEND_BASE`): E2 is a track's send into the page's
+  effect, heard at once; E3 walks the track (the focus first), and the focus lands on it at
+  the release; K1 puts the sends back. The page stays as it is, so the echoes or the rooms
+  answer as the send rises; the floor's row holds the track in the hand (a white cell, its
+  bar at HAND) and the title row says what is sent (`T2 INTO DELAY 30%`, `M.SP.SAYS`,
+  built once). The footer reads SEND and TRACK, K3's pill SEND. K2 stays INF or WASH inside
+  it (THE SEND has one row: no NEXT).
+- Why not K1+E2, the brief's suggestion: K1+E2 is TIME on DELAY and SIZE on REVERB, so it
+  would hide a sound knob to show another. K3 held is the picker on six pages already.
+- A TURN OPENS THE PICKER: E2 or E3 turned while K3 is down, before the hold is due, opens
+  any picker at once and takes the turn (VOICE, TRACKS, FILTER, EFFECT, MOTION, SCENE and
+  now THE SEND). `K3+E2` is one gesture; the release then closes it and does not tap. It
+  was a turn of the page's knob, followed by a tap at the release.
+- A tap of K3 is KILL or BLOOM as before. Their hold, the throw while held, is no longer on
+  the key: it stays the momentary param `throw_kill` or `throw_bloom` for MIDI.
+- The invitation names the gesture: `NO SEND - K3+E2`. The first send (the 112th change)
+  and the mix pop's E2 stay.
+- THE DESCENT is 1 px (it was 2 in the 121st change): D's and R's line at y 21 stood below
+  THE SAY's band. Their line is at y 20.
+- doc/controls.md: DELAY `KILL, hold SEND`, REVERB `BLOOM, hold SEND`, and a paragraph on
+  THE SEND.
+- test_control: the hold, E2 on the focus, E3 to track 3 with the focus waiting, the
+  release landing the focus and not tapping, K1 putting the send back, KILL's tap and its
+  return, K3+E2 at once, REVERB's send and BLOOM. test_screen: the invitation, the white
+  cell, the bar at HAND as long as the send, the sentence at HAND, the pill, the stage still
+  drawn.
+- Not on the norns. Not heard.
+
+## The 123rd change: THE LIVE DOTS, and the pictures (2026-11-29)
+
+Lua only, with the manual's pictures.
+- THE LIVE DOTS: a page's dot in the header is at LAB, not 2, while that page's part of the
+  instrument works now, so the twelve dots show from any page what runs (`Mp.DOT_TEST`,
+  `Mp.DOT_LIVE`, `Mp.DOT_LV`): TAKE a pass, VOICE the focused track heard, TRACKS any track,
+  TAPE heard or recording, FILTER and EFFECT acting on a heard focus, DELAY and REVERB fed
+  by a sounding track, MASTER sound at the output (`amp_out`, a system poll that always
+  runs), PADS the sequencer or a held pad, MOTION a loop or a modulator, SCENE a fade, an
+  orbit or a chain. STOP rests them all. Read every 8 frames; a first version read every 4
+  frames and faded each dot, and cost 10 us a frame on every page in the bench (2 to LAB is
+  too short a ramp to show a fade). The page's own dot stays white, and the dot just left
+  keeps its afterglow over a live one.
+- THE SEND's sentence takes the say's place: the first send's `T1 SENDS 50%` no longer
+  covers `T1 INTO DELAY 35%` when K3 is held right after it.
+- The render suite: `DELAY_NO_SEND` and `DELAY_SEND`. doc/ui is rendered again with Lua 5.3
+  (`test/uisim/gallery.py`, now with `delay-send.png`): the chain's descent, the live dots.
+  The manual shows THE SEND under DELAY and says what the dots mean.
+- test_screen: VOICE's and DELAY's dots at LAB while they work, TAKE's and PADS's at 2, all
+  at 2 under STOP.
+- The cost of the 121st to the 123rd change, the offscreen renderer with Lua 5.3, the
+  pages' Lua alone (a screen of no-ops), the least of three runs of 3000 redraws a page:
+  the twelve pages' mean 147.4 us a frame against 141.0 at the 120th change in the same
+  session (+6.4 us, 4.5%). The most: FILTER +11.1, DELAY +10.7, REVERB +10.7 (the chain's
+  signal and the flow), SCENE +6.0 (the bar), the others +4 to +6 (the header's and the
+  footer's fades, the dots). Primitive calls: FILTER 985 (983), DELAY 466 (462), REVERB 738
+  (735), SCENE 550 (546), the others the same. No page allocates more in 30 redraws.
+- Not on the norns. Nothing to hear.
+
+## The 124th change: lighter text and less dead code (2026-11-29)
+
+Lua and test tools only. Every page draws the same pixels: the five render variants (base,
+empty, grain, filter, track2), 135 PGMs, are byte for byte the same before and after with
+Lua 5.3.
+- lib/mfont.lua: each glyph is a list of rectangles, built once at load (a run of lit pixels
+  in a row, carried down while the next rows repeat it). `ptext` draws those instead of one
+  rect for each pixel.
+- lib/mpages.lua: one fill for each run of columns at one level in `body_TAKE` and in
+  `M.VO.ground`, and one fill for each run of page dots at one level in the header (the
+  dots never touch, so THE LIVE DOTS and the afterglow keep every pixel).
+- Unused exports removed (each one grepped again in four.lua, lib, test, visuals and data):
+  lib/mui.lua `M.TITLE_Y`, `M.STAGE_Y0/Y1/YM`, `M.FLOOR_Y`, `M.X0/X1` and `M.stereo` (a
+  meter nothing drew); lib/mlfo.lua `M.on_track`, `M.track_of`; lib/mscenes.lua the
+  `M.chain_cancel` wrapper; lib/mgrid.lua `M.repeat_key`; lib/mpages.lua `M.DECK_BINS`,
+  `M.on_t2`, `M.track_sounds`. The local functions they exported stay.
+- `ctx.play_phase2` is gone: it was `ctx.play_phases[2]` again, and lib/mosc.lua's
+  `t2_play` reads `play_phases[2]`.
+- `ctx.live_sync_tick` returns at once while no track's `live_sync` is above FREE: it read
+  eight params and the tempo through a pcall every frame. `ctx.live_synced` is counted again
+  by every `live_sync` action (the forced tick) and after a PSET read, which can be silent.
+  With a track synced it does what it did.
+- test_screen's garbage check: the 30 to 110 bytes a redraw under Lua 5.3 (2 to 9 under 5.5)
+  were the Lua stack growing back after the test's own full collect. One redraw now runs
+  between the collect and the first count, and the bound is 0 on both Luas.
+- The cost, the audit's bench (`NOOP=1`, Lua 5.3, the least of three runs): the twelve pages'
+  mean frame 216.8 us against 150.5 (redraw alone 162.6 against 97.8). The most: MOTION 238
+  to 138, TRACKS 235 to 148, DELAY 207 to 133, SCENE 191 to 120. Primitive calls: TAKE 631
+  to 338, FILTER 1028 to 785.
+- Not on the norns. Nothing to hear.
+
+**The deploy of 2026-11-30 (no number).** The 111th to the 124th change and the new effects
+went to the norns at 192.168.1.201 with a RESTART: `count: 211`, `four: FourStretch on`,
+`four: CLOUD is FourCloud`, the plugin of 2026-11-29. probe6 and probe7 rendered with the
+norns's scsynth agree with the Mac: no click on any type change, the deepest dip -12.6 dB
+(-12.3 on the Mac), each new type moves the phrase as on the Mac (PITCH 4.8 dB at 0.5, SHIFT
+3.9, VOWEL 3.8). The cost (doc/measurements/2026-11-29/performance.jsonl, `fxcost`): four
+PLAY tracks with every slot OFF 6.2% of the thread. One slot on each track: FLANGE 10.6,
+ECHO 9.9, PITCH 9.0, SHIFT 10.0, VOWEL 8.3. PITCH in both slots 11.9, SHIFT then VOWEL 12.0.
+So a slot costs PITCH 0.7 points, SHIFT 1.0, VOWEL 0.5, under FLANGE (1.1). No xruns. matron
+read 8 to 11% of a core with the fades and the signal running.
+
+## The 125th change: THE TEN PICTURES, and the idle dim on THE FADE (2026-11-30)
+
+The user, after playing on the norns: "the effects look so boring. They need a
+differentiation that is clearer, but more polished. More visual feedback." Lua and test
+tools only.
+- EFFECT: each type draws its own figure on the track's sound (`M.FX.PIC[type]`), each
+  read off its def in lib/Engine_Four.sc. CHORUS: two copies between the bars that drift
+  up and down a quarter turn apart (the two sides' LFOs). FLANGE: a comb of black notches,
+  evenly spaced, that crowd and spread on the sweep's exponential law. WOBBLE: the late
+  copy alone, weaving at the wow's own rate. RESON: a string as long as the note (RATE)
+  that each hit lifts and that falls in the decay's time (AMOUNT). RING: the product's
+  lobes above and below the middle in turn, as long as the carrier is slow. ECHO: the
+  sound now, then the sound of one, two, three echo times ago, a gap as wide as the time,
+  each smaller and dimmer by the feedback. PITCH: the copy's outline lifted or dropped by
+  its step (a row for about three semitones), stacked once more above the middle (the
+  feedback). SHIFT: stripes that climb through the sound, always one way, a second set
+  above the middle. VOWEL: a mouth as open as F1 and as wide as F2 through U O A E I.
+- One language: 1 px strokes on the 2 px grid, mirrored about y 33. The sound enters at
+  the left and is 1.9 s old at the right, a frame of sound a bar, read in whole bars so a
+  bar keeps its height as it runs (`M.FX.at`). The dry sound is at VAL and dims as it
+  ages, what the slot adds at HAND, what it takes away a RAIL ghost. AMOUNT is the depth
+  and the light (at 0 every picture is the plain bars), RATE the speed or the spacing, on
+  the slot's own phase (`M.FX.PH`, `M.FX.speed`), which stands still while the track is
+  silent. A type change crossfades the old picture and the new one on THE FADE, the
+  dimmer first. A slot that is off and a silent track are dim.
+- The idle dim (two minutes with no touch, every level at 0.4) comes on THE FADE over four
+  frames, and a touch wakes it at once (`M.DIM_F`, `U.SLOT.DIM`). The settled levels were
+  NOT the same as before: the rounding moved from `floor(l * 0.4)` to `floor(l * 0.4 +
+  0.5)`, one step brighter at levels 4, 7, 9, 12 and 14. The 126th change restores them. doc/ui-design.md's table had RAIL at 2: it is 3 since the 111th change.
+- The cost (fxlook bench: the audit bench's method, NOOP, Lua 5.3, the least of three runs
+  of 600 frames), EFFECT's whole frame with one slot on, before and after: OFF 191 to 180
+  us, CHORUS 196 to 190, FLANGE 203 to 202, WOBBLE 203 to 187, RESON 199 to 209, RING 200
+  to 192, ECHO 199 to 196, PITCH 200 to 203, SHIFT 208 to 213, VOWEL 203 to 199. Both
+  slots of one type: the most is SHIFT 211 to 227 and RESON 203 to 225. Primitive calls:
+  the most is SHIFT x2, 385 to 651, under FILTER's 785. No garbage.
+- test_screen: the ten types draw ten different halves on the same sound, a type change
+  fades the new picture in, a silent track's half stands still, the idle dim fades in and
+  a touch wakes it. test_control's EFFECT cases pass unchanged.
+- Not on the norns. Nothing to hear.
+
+## The 126th change: the review of THE TEN PICTURES (2026-11-30)
+
+The 125th change's review, eight findings in lib/mpages.lua. Lua and test tools only. Each
+finding has a promise in test_screen's new last section, and each promise failed on the
+125th change (23 checks) before its fix.
+- The idle dim, settled, gives every level `floor(l * 0.4)` (1 at least) again, as before
+  the 125th change: `M.DIM_F` is 0.4 exactly at the end of the fade, and the rounding is
+  `floor`. The fade in is unchanged. Test: the sixteen levels under the settled dim.
+- ECHO repeats what comes into its slot (`src`), not the take: in slot 2 it echoes slot
+  1's result. The oldest echo reaches 38 bars back and the half draws 29, so every slot now
+  passes `M.FX.NX` (41) bars on to the next one, and ECHO's own output reads the take past
+  that in slot 1 (`M.FX.tap`). RESON's ring now also counts hits up to 41 bars back. Test:
+  slot 2's echoes differ under slot 1 VOWEL and RING from slot 1 OFF.
+- The motion state is each track's own: `M.FX.PH`, `CUR`, `OLD`, `AT` and `SEEN` are
+  `[track][slot]` tables made at load. A focus change shows the new track's picture at once
+  and on its own phase. Tests: the frame after a focus change to another type is the
+  settled picture, and track 1's motion leaves track 2's phase alone.
+- A silent track draws every type as OFF (the sound flat at RAIL). VOWEL drew its mouth
+  there, and CHORUS its copies off the middle. Test: the ten types on a silent track draw
+  OFF's half.
+- At amount 0 every type is the plain bars (`M.FX.draw` draws them itself). ECHO and PITCH
+  did not, and FLANGE, RING, SHIFT and VOWEL laid their figure over the dry sound's ages.
+  Test: at amount 0 the nine types draw one half, with OFF's lit pixels (OFF is dimmer: a
+  slot that is off is dim).
+- The fade's levels are `U.tween(0, L, k)`. CHORUS draws through `M.FX.rib`, which takes a
+  stride; the stage's rows 22 and 44 are `M.FX.TOP` and `M.FX.BOT`, used by rib and PITCH.
+  PITCH's header comment is rewrapped.
+- The cost (fxlook bench, NOOP, Lua 5.3, the least of two runs of three, the 125th change
+  then this one): OFF 178 to 182 us, CHORUS 189 to 194, FLANGE 201 to 206, WOBBLE 187 to
+  191, RESON 211 to 213, RING 191 to 196, ECHO 202 to 198, PITCH 204 to 207, SHIFT 206 to
+  214, VOWEL 198 to 200. Both slots of one type: the most is SHIFT 224 to 229 and RESON 223
+  to 230. The bench moves 5 us between runs. Primitive calls are unchanged. No garbage in a
+  frame: the first redraw after a full collect grows the Lua stack by about 2 KB more than
+  before (the frame of `body_EFFECT` holds the track's tables), which test_screen's
+  garbage check already sets aside.
+- Not on the norns. Nothing to hear.
+
+## The 127th change: even margins in every box with a word (2026-11-30)
+
+The user saw on the norns that a chip (`ECHO`, `FLANGE`) had more room left of its word than
+right of it. The kit drew a chip `text_w + 5` wide with the word 3 px in, so 3 px of box on the
+left and 2 on the right. A tag had 2 and 1 inside its frame.
+
+- `U.chip`, `U.tag` and the title row's fading chip are `text_w + 6` wide: 3 px each side of
+  the word in a chip, 2 above and below, and 2 px each side inside a tag's frame.
+- PADS's `KEYS` box and the picker's row of options follow the same width.
+- The other boxes with a word in them, found by a scan of every render for uneven margins:
+  the focused track's white cell in the header (now 1 px round its digit, 7 rows tall), a
+  footer word's pill (2 px each side, 1 above and below, from y 57), the title's STOP box on
+  MASTER (the same), THE SEND's track cell on DELAY and REVERB (1 px each side of the digit,
+  2 above and below) and THE VALUE POP (4 px inside the frame each side, 2 above and below,
+  y 40 to 55).
+- One stays: SCENE's slot `1`. Its digit is 3 px wide in a frame made for the 4 px digits, so
+  it sits 1 px off centre. Every slot keeps the same frame.
+- test_screen pins the new width (a chip is its word and 6) and TAPE's tag at its new place.
+- Every chip in a title row is 1 px wider, so what follows it moves 1 px right. All pages were
+  rendered and looked at: nothing reaches the edge.
+- Lua only. Not on the norns yet.
+
+## The 128th change: THE TEN MACHINES on EFFECT (2026-11-30)
+
+The user found the effect pictures of the 125th change dull, liked the numbers of an
+Elektron-style prototype (not adopted), and asked for a full redesign in the spirit of
+teenage engineering. A Fable agent designed it (scratchpad brief REDESIGN.md) and an Opus
+agent reviewed it.
+
+- The slot in the hand gets an open stage of 84 px. The other slot plays the same picture
+  small, at 35 px and a step dimmer. K1 moves the hand: the two stages trade widths in three
+  frames.
+- Each type is a machine true to its def: OFF a wire, CHORUS a rope of two copies, FLANGE the
+  bars with the comb's notches as contour lines (the wrinkles the user liked), WOBBLE a plate
+  that turns untrue, RESON a string between a nut and a bridge, RING a twisting ribbon, ECHO
+  a hall of frames, PITCH pendulums, SHIFT a barber pole, VOWEL a mouth.
+- Under the large stage, the hand's slot shows two names with their numbers
+  (`FB 62%  TIME 190MS`). A turned value becomes the kit's chip in place, so EFFECT has no
+  value pop. The footer still says AMOUNT and RATE.
+- Both slots draw the track's own sound: slot 2 no longer draws slot 1's result.
+- A stopped or silent track lays the machine dim and still.
+- THE LIVE DOTS are off (`M.DOT_GLOW = false`): the page dots are uniform again, as the
+  screen rules ask. The user asked whether the uneven dots were right. The afterglow stays.
+- A fix that `live` needed: `body_EFFECT` never called `U.title()`, so the type chip took a new
+  fade slot every frame. It never faded in, and the kit's fade table grew by one entry a frame.
+- The review's fixes: STOP left the machines bright, the turned rate's chip ran past its
+  stage, the dots' reads ran with the glow off. CHORUS reads a sine table, FLANGE and RING
+  step their sine along the columns.
+- Cost (EFFECT's frame, one slot): 178 to 219 us; both slots up to 239 us (SHIFT). No
+  garbage per frame. test_screen's section 7 is rewritten for the machines.
+- Lua only. Not on the norns yet. Open: PITCH is the weakest picture, SHIFT reads heavy,
+  VOWEL reads as an eye, and three value words want units.

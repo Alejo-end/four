@@ -335,3 +335,17 @@ Not on the device yet, and not heard.
     mix the different tracks but sound is good." Open. Ask which part: to find a track's
     level, to hold a balance while another page is open, or to hear one track alone.
     Today TRACKS sets one level at a time, and MIX holds the engine and the tape.
+
+# 2026-11-29
+
+37. **The 110th change on the norns, after playing.** "Tested this script on the norns and
+    it was pretty nice. I like it a lot." The load stays under 30%. Asked for, in their order:
+    a. **More effects.** "The effects are a bit boring": add a couple of different types.
+    b. **The grey to white range everywhere.** The fade of a drawing in and out over the
+       grey levels "is really good" and should go to every page.
+    c. **Animations that tell what the device does** without reading, procedural, with care
+       for detail. Inspired by the OP-XY, not copied.
+    d. **The chain is liked**: FILTER, the two effects, and the descent into DELAY and REVERB.
+    e. **The send into DELAY and REVERB is a bit hidden** (K1+E1 then E2). Make it easier with
+       the keys and encoders there are.
+    f. **Performance first.** Remove what costs and what is dead, keep the code plain.

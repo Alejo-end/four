@@ -921,11 +921,13 @@ struct Grains {
 
     // One block. Each input is one value for each sample. win is the window
     // buffer (winFrames long) or null for the Hann. maxG: the most grains at
-    // once (a trigger beyond it starts nothing, without a word).
+    // once (a trigger beyond it starts nothing, without a word). amp (the
+    // 108th change): each grain's gain, read at its trigger and held, 0 to 2;
+    // null is 1, the same samples bit for bit.
     void process(float* outL, float* outR, int nsmp, const float* trig, const float* dur,
                  const float* rate, const float* pos, const float* panL, const float* panR,
                  const Buf& bl, const Buf& br, const float* win, int winFrames,
-                 int maxG, double sr, double rateScale) {
+                 int maxG, double sr, double rateScale, const float* amp = nullptr) {
         std::memset(outL, 0, nsmp * sizeof(float));
         std::memset(outR, 0, nsmp * sizeof(float));
         if (maxG > MAXG) maxG = MAXG;
@@ -956,6 +958,11 @@ struct Grains {
                 };
                 pan(panL[i], gr.gL1, gr.gL2);
                 pan(panR[i], gr.gR1, gr.gR2);
+                if (amp) {
+                    float a = amp[i];
+                    if (!(a > 0.f)) a = 0.f; else if (a > 2.f) a = 2.f;
+                    gr.gL1 *= a; gr.gL2 *= a; gr.gR1 *= a; gr.gR2 *= a;
+                }
                 const int c = gr.left < nsmp - i ? gr.left : nsmp - i;
                 run(gr, outL + i, outR + i, c, bl, br, win, winFrames);
                 if (gr.left > 0) n++;
@@ -1105,11 +1112,24 @@ struct Room {
         if (colour > 1) colour = 1;
         if (colour < 0.05) colour = 0.05;
         const double t = std::tan(3.14159265358979323846 * cross / fs);
+        // The pole of the shelf is (1 - q) / (1 + q), and q falls with
+        // sqrt(R). A short decay with a dark colour asks for an R down to
+        // 1e-31: the pole is then 1 to the last bit of a float, and the filter
+        // holds its last output for good (a DC offset that a turn of the knobs
+        // leaves in the room). So the pole stays inside the circle on which
+        // the 0 Hz decay itself lies, 10^(-3 / (fs decay)): what the filter
+        // remembers falls 60 dB in `decay` seconds or sooner. The gain at
+        // 0 Hz stays G and the gain at the top stays G R. A line at the floor
+        // has its middle above `cross`.
+        const double pmax = decay > 0 ? std::pow(10.0, -3.0 / (fs * decay)) : 0.0;
+        const double qmin = (1.0 - pmax) / (1.0 + pmax);
         for (int c = 0; c < CH; c++) {
             if (!(decay > 0)) { b0[c] = 1.f; b1[c] = 0.f; a1[c] = 0.f; continue; }
             const double lg = -3.0 * llen[c] / (fs * decay);     // log10 of the gain at 0 Hz
             const double G = std::pow(10.0, lg), R = std::pow(10.0, lg / colour - lg);
-            const double q = t * std::sqrt(R), n = 1.0 / (1.0 + q);
+            double q = t * std::sqrt(R);
+            if (q < qmin) q = qmin;
+            const double n = 1.0 / (1.0 + q);
             b0[c] = (float)(G * (R + q) * n); b1[c] = (float)(G * (q - R) * n); a1[c] = (float)((q - 1.0) * n);
         }
     }
@@ -1119,6 +1139,11 @@ struct Room {
         const double num = (double)b0[c] * b0[c] + (double)b1[c] * b1[c] + 2.0 * b0[c] * b1[c] * cw;
         const double den = 1.0 + (double)a1[c] * a1[c] + 2.0 * a1[c] * cw;
         return -3.0 * llen[c] / (fs * 0.5 * std::log10(num / den));
+    }
+    // the seconds the pole of line c takes to fall 60 dB (1e9: it never does)
+    double poleT60(int c) const {
+        const double p = -(double)a1[c];
+        return p >= 1 ? 1e9 : p <= 0 ? 0 : -3.0 / (fs * std::log10(p));
     }
     // the energy held in the late lines (the lossless proof reads this)
     double energy() const {

@@ -8,9 +8,12 @@
 // the output. A step follows Engine_Four.laneFx: the same kind is a set of
 // `type`. Another kind is ONE bundle that releases the old synth and adds the
 // new one at the group's tail. KEEP THIS IN STEP WITH laneFx.
-//   _walk.wav   CHORUS at 0.3 s, then the six taps of row 19.12
-//   _pairs.wav  lane (a * 7) + b: type a from 0.05 s, type b at 1.5404 s, for
-//               every a and b from 0 (OFF) to 6. Lane 49 is the tone alone.
+//   _walk.wav   CHORUS at 0.3 s, then the six taps of row 19.12, and on
+//               through PITCH, SHIFT and VOWEL (the new effects) to CHORUS
+//   _pairs.wav  lane (a * n) + b: type a from 0.05 s, type b at 1.5404 s, for
+//               every a and b from 0 (OFF) to n - 1, where n is the number of
+//               types in the engine's table (10). The last lane (n * n) is the
+//               tone alone.
 //               At 1.5404 s the tone is near its peak (-0.239) when the
 //               block starts, so a line that catches it mid-wave shows.
 //   _more.wav   channels 0 and 1: the shared delay (\four_delay) born at
@@ -59,7 +62,7 @@ Engine_Four.new(ctx, { arg eng;
             { [[t, [\n_set, ioId, key, 0], [\n_free, node]]] })
     };
     // the engine's own table of the effect types' defs (fxKind)
-    var kinds = (0..6).collect({ |t| eng.fxKind(t) });
+    var kinds = eng.fxKinds, n = kinds.size;
     var std = syn.collect({ |d| [0.0, [\d_recv, d.asBytes]] })
         ++ (kinds.select(_.notNil).asSet.asArray
             ++ [\four_delay, \four_filt_lo, \four_filt_hi, \four_io, \four_reverb])
@@ -95,11 +98,11 @@ Engine_Four.new(ctx, { arg eng;
         opts.ugenPluginsPath = [Platform.resourceDir +/+ "plugins", "FOUR_PLUGIN_DIR".getenv];
     });
     jobs = [
-        [\walk, 5.2, 2,
-            lane.(0, [[0.3, 1]] ++ [2, 3, 4, 5, 6, 1].collect({ |ty, k| [1.0037 + (0.6 * k), ty] }))],
-        [\pairs, 2.7, 100,
-            (0..48).collect({ |i| lane.(i, [[0.05, i.div(7)], [1.5404, i % 7]]) }).flatten(1)
-            ++ lane.(49, [])],
+        [\walk, 1.6 + (0.6 * n), 2,
+            lane.(0, [[0.3, 1]] ++ ((2..(n - 1)) ++ [1]).collect({ |ty, k| [1.0037 + (0.6 * k), ty] }))],
+        [\pairs, 2.7, (n * n * 2) + 2,
+            (0..(n * n - 1)).collect({ |i| lane.(i, [[0.05, i.div(n)], [1.5404, i % n]]) }).flatten(1)
+            ++ lane.(n * n, [])],
         [\more, 2.9, 4, [
             [0.001, [\s_new, \tone3, 1000, 0, 0, \out, 700]],
             [0.002, [\g_new, 100, 1, 0]],

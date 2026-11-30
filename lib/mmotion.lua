@@ -111,6 +111,13 @@ do
   end
   -- the echoes into the reverb (appended, as above)
   MOTION_IDS[#MOTION_IDS + 1] = "dly_rev"
+  -- the grain randoms (the 108th change), appended as above. The scale is a
+  -- discrete left to PARAMS, like the grain's shape.
+  for n = 1, 4 do
+    local pre = n == 1 and "" or ("t" .. n .. "_")
+    MOTION_IDS[#MOTION_IDS + 1] = pre .. "grain_rev"
+    MOTION_IDS[#MOTION_IDS + 1] = pre .. "grain_amp"
+  end
 end
 
 -- the entries of MOTION_IDS that are tombstones: ids of deleted params, kept
@@ -136,6 +143,8 @@ local MOTION_EXCLUDE = {
   "rec", "tape_rec", "rec_level", "pre_level", "resample", "regen",
   "rec_wait", "rec_thresh", "rec_end", "rec_source", "rec_align", "rec_sync",
   "loop_sync",
+  -- GRAIN's source is a view of the mode, which a lane records
+  "grain_src", "t2_grain_src", "t3_grain_src", "t4_grain_src",
   "take_undo", "undo_keep",
   "clear_rec", "sample_file", "export_take", "take_tighten", "print_take",
   "t2_file", "t3_file", "t4_file",   -- four: each track's own material
@@ -147,6 +156,9 @@ local MOTION_EXCLUDE = {
   "grain_shape", "warp_overlaps", "tape_fade",
   "t2_grain_shape", "t2_warp_overlaps",
   "t3_grain_shape", "t3_warp_overlaps", "t4_grain_shape", "t4_warp_overlaps",
+  "grain_scale", "t2_grain_scale", "t3_grain_scale", "t4_grain_scale",
+  -- LIVE's delay in beats (the 109th change): a clock rule, set and left
+  "live_sync", "t2_live_sync", "t3_live_sync", "t4_live_sync",
   -- routing + structure (see the header: pad_input re-points the keyboard,
   -- the voices cap re-caps the allocator)
   "pad_input", "voices",
@@ -168,12 +180,19 @@ local MOTION_EXCLUDE = {
   "scene_recall",
   "scene_next", "scene_clear", "scene_safe_capture", "scene_safe_restore",
   "chaos_throw", "orbit_on", "orbit_rate", "orbit_reach",
+  "scene_rule", "scene_chance", "scene_hold", "scene_pc",
+  "copy_from", "copy_track",
   -- the sequencer: a second machine on the clock. A loop replaying its knobs
   -- would fight it, so they are left to the hand, like the orbit's
   "step_run", "step_div", "step_len", "step_fill", "step_order",
   "step_chance", "step_gate",
   -- the beat repeat: a hold you play live (a replayed one would stutter on its own)
   "beat_repeat", "repeat_div",
+  -- the throws (the 104th change): a hold you play, and the param is only a
+  -- view of its snapshot
+  "throw_open_1", "throw_open_2", "throw_open_3", "throw_open_4",
+  "throw_inf", "throw_kill", "throw_wash", "throw_bloom", "throw_eng",
+  "throw_tape", "throw_heal", "throw_dry",
   -- the modulation out: routing to other gear
   "out_src", "out_midi", "out_ch", "out_cc", "out_crow",
   -- the visuals link: routing to a computer, not sound
@@ -184,7 +203,15 @@ local MOTION_EXCLUDE = {
   "lfo3_target", "lfo3_shape", "lfo3_period", "lfo3_rate", "lfo3_depth",
   "lfo4_target", "lfo4_shape", "lfo4_period", "lfo4_rate", "lfo4_depth",
   "lfo1_track", "lfo2_track", "lfo3_track", "lfo4_track",
+  "lfo1_src", "lfo1_rise", "lfo1_fall", "lfo2_src", "lfo2_rise", "lfo2_fall",
+  "lfo3_src", "lfo3_rise", "lfo3_fall", "lfo4_src", "lfo4_rise", "lfo4_fall",
 }
+-- modulators 5 to 8 (the 118th change), the same nine knobs each
+for i = 5, 8 do
+  for _, w in ipairs({ "target", "shape", "period", "rate", "depth", "track", "src", "rise", "fall" }) do
+    MOTION_EXCLUDE[#MOTION_EXCLUDE + 1] = "lfo" .. i .. "_" .. w
+  end
+end
 
 local M = {
   loop_len = 0,     -- frames; 0 = empty (no take yet). the PLAYBACK length —

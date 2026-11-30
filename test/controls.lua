@@ -60,7 +60,7 @@ local function cells()
   return string.format(" %s | %s | %s | %s | %s | %s | %s |",
     enc_cell(2, false), enc_cell(3, false), enc_cell(2, true),
     enc_cell(3, true), key_cell(2), key_cell(3),
-    CTX.page_erase() and "yes" or "no")
+    CTX.page_erase() and (CTX.page_erase_label and CTX.page_erase_label() or "yes") or "no")
 end
 
 local out = {
@@ -75,7 +75,9 @@ local out = {
   "is shift: while it is held the footer shows the K1 layer. K1+E1 picks the",
   "track. K1+K2 is STOP. K1+K3 is DRY on a tap. Held for about a second, it",
   "erases the page's material where the Erase column says yes (the footer",
-  "reads ERASE and draws an arc once a release can no longer be a tap).",
+  "reads ERASE and draws an arc once a release can no longer be a tap). On",
+  "TRACKS the arc is COPY: the first picks the focus as the source, the second",
+  "copies it onto the track then in focus.",
   "",
   "Keys: a key marked * follows the punch law: a tap latches it, a hold works",
   "only while the key is down. `hold` names what a key does when it is held",
@@ -87,13 +89,15 @@ local out = {
   "SCENE is a crossfader with two ends: E2 picks A, LIVE (the sound you have",
   "when the fade leaves 0) or a stored slot. E3 picks B, the slot K2 recalls",
   "and K3 captures into. K1+E3 fades from A to B and back. The orbit's drift",
-  "and reach are in PARAMS (orbit).",
+  "and reach are in PARAMS (orbit). K3 held is the CHAIN picker: the rule",
+  "(STAY NEXT RND SAME) on the wheel, CHANCE and BARS as its rows.",
   "",
   "Compound targets: `@win_move` slides the take window. `@trk_level` is the",
   "focused track's level. `@route_to` and `@route_amt` pick and set one of the",
   "focused track's sends. `@mo_sel` walks MOTION's rows: the recorded lanes,",
-  "then the four modulators. With a modulator selected the other knobs are",
-  "its own.",
+  "then the eight modulators, grouped by track. With a modulator selected the",
+  "other knobs are its own: on an ENV, K1+E2 is its SOURCE. K3 held there is",
+  "the SHAPE picker (its rows: TRACK, and on ENV SOURCE, RISE, FALL).",
   "",
   "Tracks: four engine tracks and one focus. On TRACKS, E2 picks the focused",
   "track and E3 sets its level in steps of 0.5 dB. K2 mutes it on a tap and",
@@ -102,27 +106,48 @@ local out = {
   "Hold K1 there for its sends: K1+E2 picks where it sends (another track,",
   "D the delay or R the reverb), K1+E3 how much. TAKE, VOICE, FILTER and",
   "EFFECT then edit the focused track (their page pop reads 2 VOICE ...),",
-  "with the same knobs reaching its `t<n>_` params. K3 held on VOICE, FILTER",
-  "or EFFECT steps the focus to the next track. Each track has its own drive",
+  "with the same knobs reaching its `t<n>_` params. K3 held on VOICE, TRACKS,",
+  "FILTER or EFFECT is THE PICKER: E3 turns the wheel and the choice lands at",
+  "the release; K1 closes it with no change. Each track has its own drive",
   "and crush (FILTER, K1). Dry/wet (MIX, K1) is one for all tracks.",
+  "",
+  "THE SEND: K3 held on DELAY or REVERB. E2 sets a track's send into that",
+  "page's effect at once, E3 picks the track (the focus first), and the",
+  "focus lands on it at the release; K1 puts the sends back. A turn while K3",
+  "is down opens it at once, so K3+E2 is one gesture. A tap of K3 is still",
+  "KILL or BLOOM. The mix pop's E2 (K1+E1, then E2) sends too.",
   "",
   "VOICE: the knobs follow the focused track's mode. FRZ holds GRAIN, PV and",
   "CLOUD. In WARP, and in PLAY on tracks 2 to 4, it waits for one of those",
-  "modes, and VOICE draws HELD dim.",
+  "modes, and VOICE draws HELD dim. LIVE's K2 is LOCK on every track. In the",
+  "picker GRAIN brings its rows: SRC (TAKE or LIVE), SCALE, REV, AMP, and SYNC",
+  "on LIVE. K2 (NEXT) steps the row, E2 turns it; the knobs move at once and",
+  "K1 puts them back.",
+  "",
+  "The rows show a track that holds a take. On an empty TAKE, K3 is LOAD:",
+  "norns's file browser opens, and the file goes to the focused track (held,",
+  "K3 is still UNDO). On an empty VOICE, and while a pass records, K2 is REC.",
   "",
   "| Page | E2 | E3 | K1+E2 | K1+E3 | K2 | K3 | Erase |",
   "|---|---|---|---|---|---|---|---|",
 }
 
+-- the focus, holding a take: the rows show a track with material (an empty
+-- one changes some keys: the prose above names them)
+local function focus(n)
+  params:set("track_sel", n)
+  CTX.wave_any = true
+end
+
 -- the VOICE rail's order, then OFF (TRACKS K3 held turns a track off)
 local MODES = { { 5, "PLAY" }, { 2, "GRAIN" }, { 3, "WARP" }, { 4, "PV" },
-  { 6, "CLOUD" }, { 1, "OFF" } }
+  { 6, "CLOUD" }, { 7, "LIVE" }, { 1, "OFF" } }
 local FOCUS = { { 1, "lanes" } }
 for i = 1, CTX.lfo.N do FOCUS[#FOCUS + 1] = { i + 1, "LFO " .. i } end
 
 for i, name in ipairs(T.pages()) do
   T.goto_page(i)
-  params:set("track_sel", 1)
+  focus(1)
   local variants = name == "VOICE" and MODES
     or (name == "MOTION" and FOCUS or { { nil, nil } })
   for _, m in ipairs(variants) do
@@ -146,10 +171,10 @@ for i, name in ipairs(T.pages()) do
     T.goto_page(i)
     local variants = name == "VOICE" and MODES or { { nil, nil } }
     for _, m in ipairs(variants) do
-      params:set("track_sel", 1)
+      focus(1)
       if m[1] then params:set("mode", m[1]) end
       local one = cells()
-      params:set("track_sel", 2)
+      focus(2)
       if m[1] then params:set("t2_mode", m[1]) end
       local two = cells()
       if not same(two, one) then
@@ -157,7 +182,7 @@ for i, name in ipairs(T.pages()) do
           .. " |" .. two
       end
     end
-    params:set("track_sel", 1)
+    focus(1)
     params:set("mode", 5); params:set("t2_mode", 1)
   end
 end

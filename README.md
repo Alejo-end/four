@@ -19,7 +19,8 @@ through the track's own chain:
 
 - A voice. PLAY is the take as tape, with varispeed. GRAIN sprays it into a cloud of
   stereo grains. WARP and PV change the speed and keep the pitch. CLOUD is Mutable
-  Instruments Clouds.
+  Instruments Clouds. LIVE grains the line input as it comes in, with no take, and locks
+  what it heard into a take.
 - A diode ladder filter (low-pass, high-pass or band-pass), then drive and crush.
 - Two effect slots: chorus, flanger, wobble, resonator, ring modulator or echo.
 - Sends to the other tracks, to a shared bucket brigade delay and to a shared room reverb.
@@ -71,17 +72,19 @@ voices and effects. Everything else works the same. To build the plugin yourself
 2. E2 and E3 move the start and the end of the loop.
 3. Turn E1 to VOICE and press K3 to step through the voices.
 4. Go on to FILTER and EFFECT and turn things up.
-5. The delay and the reverb stay silent until a track sends to them. On TRACKS, hold K1,
-   turn E2 to D or R and turn E3 up.
-6. Hold K1 and turn E1 to pick track 2. Record a second take there.
+5. On DELAY or REVERB, turn E2 (WET) up: the track in focus starts sending at half
+   (`T1 SENDS 50%`). Each send is on TRACKS: hold K1, turn E2 to D or R and turn E3.
+6. Hold K1 and turn E1 two clicks to pick track 2 (the first click shows the mix). Record a
+   second take there.
 7. On SCENE, press K3 to capture the sound. Change things, then hold K1 and turn E3 to fade
    back to it.
 
-Two moves work on every page. K1 + K2 stops and starts everything. A tap of K1 + K3 turns
-every effect off.
+Three moves work on every page. K1 + K2 stops and starts everything. A tap of K1 + K3 turns
+every effect off. K1 + E1 shows the mix of the four tracks: there E1 picks a track, E3 sets
+its level and E2 its pan.
 
 The tempo is on SCENE (K1+E2), and `PARAMS > CLOCK > source` follows MIDI clock. Hold K1
-on MIX to see where the input goes: the norns MONITOR and four's DRY/WET both pass it
+on MASTER to see where the input goes: the norns MONITOR and four's DRY/WET both pass it
 through, with no effect on it. The guide explains both
 ([the clock](doc/manual.md#the-clock), [the input](doc/manual.md#where-the-input-goes)).
 
@@ -89,9 +92,9 @@ through, with no effect on it. The guide explains both
 
 ![The twelve pages of four](doc/ui/four.png)
 
-TAKE, VOICE, TRACKS, TAPE, FILTER, EFFECT, DELAY, REVERB, MIX, PADS, MOTION and SCENE.
+TAKE, VOICE, TRACKS, TAPE, FILTER, EFFECT, DELAY, REVERB, MASTER, PADS, MOTION and SCENE.
 E1 moves between them. The bottom line of the screen names what K2, K3, E2 and E3 do on
-each page.
+each page. MASTER was called MIX: its params keep the names `mix` and so on.
 
 ## Documentation
 
@@ -115,7 +118,7 @@ Raspberry Pi 4 and the 32-bit norns system.
 - SuperCollider gets one processor core on a norns, and the sound drops out above about
   60% load. Four CLOUD tracks take about 30%, or 40% in SPECTRAL mode. A track set to OFF
   costs nothing, but a CLOUD track keeps working in silence, so set the tracks you do not
-  use to OFF (hold K3 on TRACKS).
+  use to OFF (hold K3 on TRACKS and turn E3 to OFF).
 - The supported set: four PV tracks at pitch 2, each with drive, both effect slots and
   both sends, with the delay and the reverb on. Measured on a Pi 4, it takes about 57%
   with no dropout. PLAY, GRAIN at its default density and CLOUD outside SPECTRAL cost

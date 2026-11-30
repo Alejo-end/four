@@ -53,3 +53,14 @@
 {"kind": "budget", "name": "+ FLANGE in every first slot", "thread": 51.7, "thread_max": 51.8, "poll": 57.6, "poll_max": 58.084590911865, "xruns": 0}
 {"kind": "budget", "name": "+ ECHO in every second slot: row 19.27's dense set", "thread": 56.0, "thread_max": 56.1, "poll": 62.0, "poll_max": 62.181289672852, "xruns": 0}
 {"kind": "budget", "name": "four PV at pitch 2 with all of it: row 19.27's other set", "thread": 48.5, "thread_max": 48.6, "poll": 54.8, "poll_max": 55.452785491943, "xruns": 0}
+{"kind": "budget", "name": "all four OFF", "thread": 2.0, "thread_max": 2.2, "poll": 10.4, "poll_max": 10.56764793396, "xruns": 0}
+{"kind": "budget", "name": "four PLAY", "thread": 6.1, "thread_max": 6.2, "poll": 11.3, "poll_max": 11.428507804871, "xruns": 0}
+{"kind": "budget", "name": "four PV at pitch 2, nothing else", "thread": 29.8, "thread_max": 29.9, "poll": 35.9, "poll_max": 36.656185150146, "xruns": 0}
+{"kind": "budget", "name": "the dense voices, nothing else", "thread": 37.1, "thread_max": 37.1, "poll": 43.3, "poll_max": 43.654529571533, "xruns": 0}
+{"kind": "budget", "name": "+ the reverb (mix 0.5, every send 0.5)", "thread": 39.7, "thread_max": 39.8, "poll": 46.2, "poll_max": 46.34493637085, "xruns": 0}
+{"kind": "budget", "name": "+ shimmer 0.5", "thread": 41.0, "thread_max": 41.0, "poll": 47.3, "poll_max": 47.542892456055, "xruns": 0}
+{"kind": "budget", "name": "+ the delay (mix 0.5, every send 0.5)", "thread": 44.0, "thread_max": 44.0, "poll": 50.5, "poll_max": 50.825298309326, "xruns": 0}
+{"kind": "budget", "name": "+ drive 0.5 on every track", "thread": 46.7, "thread_max": 46.8, "poll": 53.2, "poll_max": 53.859600067139, "xruns": 0}
+{"kind": "budget", "name": "+ FLANGE in every first slot", "thread": 52.0, "thread_max": 52.2, "poll": 58.4, "poll_max": 58.686470031738, "xruns": 0}
+{"kind": "budget", "name": "+ ECHO in every second slot: row 19.27's dense set", "thread": 56.0, "thread_max": 56.2, "poll": 62.4, "poll_max": 62.74259185791, "xruns": 0}
+{"kind": "budget", "name": "four PV at pitch 2 with all of it: row 19.27's other set", "thread": 48.6, "thread_max": 48.7, "poll": 55.2, "poll_max": 55.815059661865, "xruns": 0}

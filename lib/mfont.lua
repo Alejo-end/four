@@ -61,11 +61,35 @@ local FONT = {
 -- byte-indexed glyph + advance tables, built once: text draws every frame,
 -- and a byte walk allocates nothing (per-char gmatch/sub costs an iterator
 -- or a string per call). lua patterns are byte-based, so bytes match them.
+-- each glyph as rectangles, built once: a run of lit pixels in a row, carried
+-- down while the next row repeats it. half the rect calls of one per pixel,
+-- and at whole-pixel corners their union is the same pixels.
+local function glyph_rects(g)
+  local out, open = {}, {}
+  for r = 1, 5 do
+    local row, now, c = g[r], {}, 1
+    while c <= #row do
+      if sbyte(row, c) == 49 then
+        local s = c
+        while c <= #row and sbyte(row, c) == 49 do c = c + 1 end
+        local key = s * 8 + (c - s)
+        local rc = open[key]
+        if rc then rc[4] = rc[4] + 1
+        else rc = { s - 1, r - 1, c - s, 1 }; out[#out + 1] = rc end
+        now[key] = rc
+      else
+        c = c + 1
+      end
+    end
+    open = now
+  end
+  return out
+end
 local FONT_B, FONT_ADV = {}, {}
 for b = 0, 255 do
   local ch = string.char(b)
   local g = FONT[ch] or FONT[ch:upper()] or FONT[" "]
-  FONT_B[b] = g
+  FONT_B[b] = glyph_rects(g)
   FONT_ADV[b] = #g[1] + 1
 end
 
@@ -82,13 +106,9 @@ local function ptext(str, x, y, sc, lvl)
   for i = 1, #str do
     local b = sbyte(str, i)
     local g = FONT_B[b]
-    for r = 1, 5 do
-      local row = g[r]
-      for c = 1, #row do
-        if sbyte(row, c) == 49 then  -- 49 = "1"
-          screen.rect(cx + (c - 1) * sc, y + (r - 1) * sc, sc, sc)
-        end
-      end
+    for k = 1, #g do
+      local rc = g[k]
+      screen.rect(cx + rc[1] * sc, y + rc[2] * sc, rc[3] * sc, rc[4] * sc)
     end
     cx = cx + FONT_ADV[b] * sc
   end

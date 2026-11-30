@@ -226,8 +226,7 @@ local ctx = {
   flash_until = 0,
   -- engine/system signals
   play_phase = 0,            -- engine poll: normalized playhead in the buffer
-  play_phase2 = 0,           -- the same for tracks 2 to 4 (four)
-  play_phases = { 0, 0, 0, 0 },
+  play_phases = { 0, 0, 0, 0 },  -- the same for tracks 2 to 4 (four)
   rec_phase = 0,             -- engine poll: normalized write-head position
   rec_arm_phase = 0,         -- write-head position when rec was armed
   rec_reset_at = nil,        -- the frame a new take put the write head at 0 (see head_poll)
@@ -328,11 +327,35 @@ local FONT = {
 -- byte-indexed glyph + advance tables, built once: text draws every frame,
 -- and a byte walk allocates nothing (per-char gmatch/sub costs an iterator
 -- or a string per call). lua patterns are byte-based, so bytes match them.
+-- each glyph as rectangles, built once: a run of lit pixels in a row, carried
+-- down while the next row repeats it. half the rect calls of one per pixel,
+-- and at whole-pixel corners their union is the same pixels.
+local function glyph_rects(g)
+  local out, open = {}, {}
+  for r = 1, 5 do
+    local row, now, c = g[r], {}, 1
+    while c <= #row do
+      if sbyte(row, c) == 49 then
+        local s = c
+        while c <= #row and sbyte(row, c) == 49 do c = c + 1 end
+        local key = s * 8 + (c - s)
+        local rc = open[key]
+        if rc then rc[4] = rc[4] + 1
+        else rc = { s - 1, r - 1, c - s, 1 }; out[#out + 1] = rc end
+        now[key] = rc
+      else
+        c = c + 1
+      end
+    end
+    open = now
+  end
+  return out
+end
 local FONT_B, FONT_ADV = {}, {}
 for b = 0, 255 do
   local ch = string.char(b)
   local g = FONT[ch] or FONT[ch:upper()] or FONT[" "]
-  FONT_B[b] = g
+  FONT_B[b] = glyph_rects(g)
   FONT_ADV[b] = #g[1] + 1
 end
 
@@ -349,13 +372,9 @@ local function ptext(str, x, y, sc, lvl)
   for i = 1, #str do
     local b = sbyte(str, i)
     local g = FONT_B[b]
-    for r = 1, 5 do
-      local row = g[r]
-      for c = 1, #row do
-        if sbyte(row, c) == 49 then  -- 49 = "1"
-          screen.rect(cx + (c - 1) * sc, y + (r - 1) * sc, sc, sc)
-        end
-      end
+    for k = 1, #g do
+      local rc = g[k]
+      screen.rect(cx + rc[1] * sc, y + rc[2] * sc, rc[3] * sc, rc[4] * sc)
     end
     cx = cx + FONT_ADV[b] * sc
   end
@@ -388,6 +407,526 @@ return {
   ptext_r = ptext_r,
   chip = chip,
 }
+
+end)()
+local Mui = (function()  -- inlined lib/mui.lua
+-- mui: THE KIT (doc/ui-design.md, section 2). The shared objects of every
+-- page: the five greys, the chip, the tag and the quiet word of the title
+-- row, the say, the map, the needle, the flag, the level bar, the row law,
+-- the chain, the sends row, the picker, the ease tables and the string
+-- tables.
+-- Nothing here allocates in the redraw path: every string a page shows is
+-- built once, below.
+-- `include` has no module cache: four.lua includes this module once, hands
+-- it ctx through M.init, and lib/mpages.lua receives the instance as ctx.ui.
+
+local floor, min, max, abs = math.floor, math.min, math.max, math.abs
+
+local C
+local ptext, ptext_c, ptext_r, text_w
+
+local M = {}
+
+-- THE FIVE GREYS (2.2). RAIL is 3: at 2 it did not separate from HAIR in a
+-- dark room (doc/ui-design-review.md, finding 9).
+local HAND, VAL, LAB, RAIL, HAIR = 15, 10, 5, 3, 1
+M.HAND, M.VAL, M.LAB, M.RAIL, M.HAIR = HAND, VAL, LAB, RAIL, HAIR
+
+-- ---- primitives --------------------------------------------------------
+local function R(x, y, w, h, l)
+  if w < 1 or h < 1 then return end
+  screen.level(l)
+  screen.rect(x, y, w, h)
+  screen.fill()
+end
+local function vl(x, y0, y1, l) R(x, y0, 1, y1 - y0 + 1, l) end
+local function hl(x0, x1, y, l) R(x0, y, x1 - x0 + 1, 1, l) end
+-- a 1 px frame (four fills: a stroke's corners land half a pixel off)
+local function frame(x, y, w, h, l)
+  if w < 1 or h < 1 then return end
+  screen.level(l)
+  screen.rect(x, y, w, 1)
+  screen.rect(x, y + h - 1, w, 1)
+  screen.rect(x, y, 1, h)
+  screen.rect(x + w - 1, y, 1, h)
+  screen.fill()
+end
+M.R, M.vl, M.hl, M.frame = R, vl, hl, frame
+
+-- A CHIP: a box with black text, the one state of a page while it sounds
+-- (3 px of box each side of the text, 2 above and below: even on both sides)
+function M.chip(str, x, y, l)
+  local w = text_w(str, 1) + 6
+  R(x, y, w, 9, l or HAND)
+  ptext(str, x + 3, y + 2, 1, 0)
+  return w
+end
+-- A TAG: a 1 px frame with text in it, a second fact beside the chip
+function M.tag(str, x, y, l)
+  local w = text_w(str, 1) + 6
+  frame(x, y, w, 9, l)
+  ptext(str, x + 3, y + 2, 1, l)
+  return w
+end
+
+-- ---- the ease tables (2.9): where a move of n frames stands at frame i ---
+M.EASE = { [2] = { 0.6, 1 }, [3] = { 0.5, 0.85, 1 }, [4] = { 0.4, 0.7, 0.9, 1 } }
+function M.ease(n, i)
+  if i <= 0 then return 0 end
+  return M.EASE[n][min(i, n)]
+end
+
+-- ---- THE FADE (the 121st change): one law for a thing that appears,
+-- leaves, starts or stops. Its light climbs or falls over the greys in four
+-- steps instead of popping. What is drawn is true on the first frame; only
+-- how bright it is lags, and never more than four frames (267 ms).
+-- M.LIT[k] is the share of the way at step k (0 to 4).
+M.LIT = { [0] = 0, 0.2, 0.45, 0.75, 1 }
+function M.tween(lo, hi, k) return floor(lo + (hi - lo) * M.LIT[k] + 0.5) end
+-- M.fade(slot, on, rise, fall): a STATE that turns on and off (a chip, a
+-- stage of the chain, a track that sounds). Returns its step, 0 to 4. rise
+-- and fall are steps a frame: 1 is over four frames, 4 at once (the result
+-- of a hand is right at once: a key's pill rises at 4 and falls at 1). A
+-- slot not read for more than 8 frames (a page away) takes its state at
+-- once: a fade is seen only where it happens.
+-- M.appear(slot): a thing that APPEARS (the invitation): 1 to 4 over the
+-- frames since it was first drawn without a gap.
+-- The slots are numbers (M.SLOT below), so a read allocates nothing.
+local FV, FF, AF, AL = {}, {}, {}, {}
+M.SLOT = { CHIP = 100, CHAIN = 200, CELL = 300, KEY = 400, INVITE = 500, SEND = 600,
+  VOICE = 700, ROW = 800, FED = 900, DIM = 1000 }
+-- M.still (the tests and the gallery): every fade stands at its end, so a
+-- shot taken right after a change shows the settled state
+M.still = false
+function M.fade(slot, on, rise, fall)
+  if M.still then return on and 4 or 0 end
+  local f = C.frame or 0
+  local v, last = FV[slot], FF[slot]
+  local tgt = on and 4 or 0
+  if v == nil or f - last > 8 or f < last then
+    v = tgt
+  elseif f > last then
+    local dt = f - last
+    if v < tgt then v = min(tgt, v + dt * (rise or 1))
+    elseif v > tgt then v = max(tgt, v - dt * (fall or 1)) end
+  end
+  FV[slot], FF[slot] = v, f
+  return v
+end
+function M.appear(slot)
+  if M.still then return 4 end
+  local f = C.frame or 0
+  local last = AL[slot]
+  if last == nil or f - last > 1 or f < last then AF[slot] = f end
+  AL[slot] = f
+  return min(4, f - AF[slot] + 1)
+end
+-- (the tests forget every slot, so a fade starts from a known state)
+function M.fade_reset()
+  for k in pairs(FV) do FV[k], FF[k] = nil, nil end
+  for k in pairs(AF) do AF[k], AL[k] = nil, nil end
+end
+
+-- ---- THE BEAT (the 121st change): the clock, as frames since its last
+-- beat (0 on the beat) and the beat's number in the bar (1 to 4). The norns
+-- clock's beats, or in the offscreen norns a count from the frames.
+function M.beat()
+  local b = C.beats and C.beats() or 0
+  local fpb = 60 / max(20, C.tempo and C.tempo() or 120) * (C.FPS or 15)
+  local i = floor(b)
+  return floor((b - i) * fpb), i % 4 + 1, fpb
+end
+-- a flash that falls over the greys: `age` frames after its hit, from
+-- `peak` down to `base` over four frames
+function M.flash(base, peak, age)
+  if age < 0 or age > 3 then return base end
+  return M.tween(base, peak, 4 - age)
+end
+
+-- ---- the string tables --------------------------------------------------
+-- seconds in tenths, 0.0S to 60.0S
+M.SECS = {}
+for i = 0, 600 do M.SECS[i] = string.format("%d.%dS", i // 10, i % 10) end
+function M.secs(s)
+  return M.SECS[max(0, min(600, floor(s * 10 + 0.5)))]
+end
+M.PCT = {}
+for i = 0, 100 do M.PCT[i] = i .. "%" end
+function M.pct(v) return M.PCT[max(0, min(100, floor(v * 100 + 0.5)))] end
+M.NUM = {}
+for i = 0, 999 do M.NUM[i] = tostring(i) end
+-- milliseconds, 0MS to 2000MS
+M.MS = {}
+for i = 0, 2000 do M.MS[i] = i .. "MS" end
+function M.ms(s) return M.MS[max(0, min(2000, floor(s * 1000 + 0.5)))] end
+-- a level in half dB steps, -40.0DB to +6.0DB, keyed by the step (2 * dB)
+M.DB = {}
+for k = -80, 12 do
+  M.DB[k] = string.format("%s%d.%dDB", k < 0 and "-" or (k > 0 and "+" or ""),
+    abs(k) // 2, (abs(k) % 2) * 5)
+end
+M.DB_OFF = "-INF"
+function M.db(v)
+  if v <= 0 then return M.DB_OFF end
+  local k = floor(40 * math.log(v, 10) + 0.5)
+  if k < -80 then return M.DB_OFF end
+  return M.DB[min(12, k)]
+end
+-- the same number without its unit, for a column whose head says DB
+-- (the mix pop's rows: -12.5, 0.0, +6.0, -INF)
+M.DBN = {}
+for k = -80, 12 do M.DBN[k] = M.DB[k]:sub(1, -3) end
+function M.dbn(v)
+  if v <= 0 then return M.DB_OFF end
+  local k = floor(40 * math.log(v, 10) + 0.5)
+  if k < -80 then return M.DB_OFF end
+  return M.DBN[min(12, k)]
+end
+-- the pan in words a player knows
+M.PAN = {}
+for i = -100, 100 do
+  M.PAN[i] = i == 0 and "PAN C" or ((i < 0 and "PAN L" or "PAN R") .. abs(i))
+end
+-- round half away from 0
+local function rnd(x) return x < 0 and -floor(-x + 0.5) or floor(x + 0.5) end
+function M.pan(v) return M.PAN[max(-100, min(100, rnd(v * 100)))] end
+-- the same without its word, for a footer that already says PAN: C, L60, R60
+M.PANV = {}
+for i = -100, 100 do M.PANV[i] = M.PAN[i]:sub(5) end
+function M.panv(v) return M.PANV[max(-100, min(100, rnd(v * 100)))] end
+M.TRACK = { "1", "2", "3", "4" }
+
+-- ---- THE TITLE ROW (2.1, 2.4) -------------------------------------------
+-- A page builds its row left to right: M.title() starts it, then one chip
+-- (white only while its state sounds), tags and quiet words. The state word
+-- is right-aligned at x 126.
+M.tx = 2
+function M.title() M.tx, M.t_gap, M.t_n = 2, false, 0 end
+-- the chip lights as its state starts to sound and goes out as it stops,
+-- over THE FADE: between the two the box fills with light inside the tag's
+-- frame (the text is black once the box is brighter than the text)
+function M.t_chip(str, sounds)
+  M.t_n = M.t_n + 1
+  local k = M.fade(M.SLOT.CHIP + (C.page or 0) * 4 + M.t_n, sounds)
+  if k >= 4 then M.tx = M.tx + M.chip(str, M.tx, 11, HAND) + 2
+  elseif k <= 0 then M.tx = M.tx + M.tag(str, M.tx, 11, LAB) + 2
+  else
+    local w = text_w(str, 1) + 6
+    local l = M.tween(0, HAND, k)
+    R(M.tx, 11, w, 9, l)
+    frame(M.tx, 11, w, 9, max(l, LAB))
+    ptext(str, M.tx + 3, 13, 1, l >= 8 and 0 or LAB)
+    M.tx = M.tx + w + 2
+  end
+end
+function M.t_tag(str, l)
+  M.tx = M.tx + M.tag(str, M.tx, 11, l or VAL) + 2
+end
+function M.t_word(str, l)
+  if M.tx > 2 and not M.t_gap then M.tx = M.tx + 2 end
+  M.t_gap = true
+  ptext(str, M.tx, 13, 1, l or LAB)
+  M.tx = M.tx + text_w(str, 1) + 5
+end
+-- THE BAR (the 121st change): a line under the word just written (the
+-- tempo), in four parts, one for each beat of the bar. The beat that falls
+-- now flashes white and fades over the greys before the next one. The rhythm
+-- the recall quantize, the chains and the takes on the clock wait for.
+-- `x0` and `w`: the word's left edge and width.
+function M.t_beat(x0, w)
+  if M.still then return end
+  local age, n = M.beat()
+  local q = floor((w + 1) / 4)
+  for i = 1, 4 do
+    R(x0 + (i - 1) * q, 19, q - 1, 1, i == n and M.flash(RAIL, HAND, age) or RAIL)
+  end
+end
+function M.t_state(str, l) ptext_r(str, 126, 13, 1, l or VAL) end
+
+-- ---- THE SAY (2.8) --------------------------------------------------------
+-- What the page just did, in the title row, for 1.2 s. One place on every
+-- page. M.say arms it (and prints the story to the log); M.draw_say draws it
+-- while it lives; M.say_band draws a sentence that holds as long as its cause.
+M.SAY_FRAMES = 18
+function M.say(msg, detail)
+  C.say_text, C.say_at, C.say_page = msg, C.frame or 0, C.page
+  if detail ~= false then print("four: " .. (detail or msg)) end
+end
+function M.say_band(str, l, band)
+  R(0, 10, 128, 11, band or RAIL)
+  ptext_c(str, 64, 13, 1, l or HAND)
+end
+-- the say that lives now, or nil
+function M.saying()
+  local s = C.say_text
+  if not s then return nil end
+  local age = C.frame - (C.say_at or -1e9)
+  if age < 0 or age >= M.SAY_FRAMES or C.say_page ~= C.page then return nil end
+  return s, age
+end
+-- It comes in over two frames and leaves over three, on THE FADE
+-- (M.SAY_LV[age]: VAL, then HAND, and at its end VAL, LAB, RAIL).
+M.SAY_LV = {}
+for a = 0, M.SAY_FRAMES - 1 do
+  local left = M.SAY_FRAMES - 1 - a
+  M.SAY_LV[a] = a == 0 and VAL or (left >= 3 and HAND or ({ [2] = VAL, [1] = LAB, [0] = RAIL })[left])
+end
+function M.draw_say()
+  local s, age = M.saying()
+  if not s then return false end
+  M.say_band(s, M.SAY_LV[age], age == M.SAY_FRAMES - 1 and HAIR or RAIL)
+  return true
+end
+
+-- ---- THE MAP (2.5): the floor of a page that holds material ---------------
+-- The 60 s are a HAIR rail. mat (0..1): the recorded part, at LAB. lo, hi:
+-- the window or loop, 3 px high. head: a HAND tick. All fractions of the
+-- whole, nil for what is not there.
+-- `span` (0..1, nil for all of it) zooms the map onto the start of the buffer:
+-- TAPE shows as far as its material or its loop reach (the 117th change).
+local vspan = 1
+local function map_x(v) return 2 + floor(max(0, min(1, v / vspan)) * 123 + 0.5) end
+M.map_x = map_x
+function M.map(mat, lo, hi, head, dim, span)
+  vspan = (span and span > 0.0001) and min(span, 1) or 1
+  hl(2, 125, 49, HAIR)
+  if mat and mat > 0 then R(2, 49, max(1, map_x(mat) - 2), 1, LAB) end
+  if lo then R(map_x(lo), 48, max(2, map_x(hi) - map_x(lo)), 3, dim and LAB or VAL) end
+  if head then vl(map_x(head), 47, 51, HAND) end
+end
+
+-- ---- the two heads --------------------------------------------------------
+-- THE NEEDLE reads. THE FLAG writes: solid while a pass runs, hollow where
+-- the next pass starts, hollow and dim on a locked ring.
+function M.needle(x, l) vl(x, 23, 43, l or HAND) end
+function M.flag(x, solid, l)
+  if solid then
+    R(x - 2, 21, 5, 5, HAND)
+    vl(x, 26, 44, HAND)
+  else
+    R(x - 2, 21, 5, 5, 0)
+    frame(x - 2, 21, 5, 5, l or VAL)
+  end
+end
+
+-- ---- THE ROW LAW (2.6) ------------------------------------------------------
+-- Rows are 10 px apart. The text of a row is at y, its band y - 2 to y + 6.
+M.ROW_Y = { 12, 22, 32, 42 }
+M.COL = {
+  CELL = 1, WORD = 12, STRIP = 40, STRIP_W = 31, MARK = 73,
+  PAN = 80, BAR = 90, BAR_W = 36, ZERO = 30,
+}
+-- THE FOCUS BAND and the white cell of the row in the hand
+function M.row_cell(str, y, focus, lit)
+  if focus then
+    R(0, y - 2, 128, 9, HAIR)
+    R(1, y - 2, 7, 9, HAND)
+    ptext(str, 3, y, 1, 0)
+  else
+    ptext(str, 3, y, 1, lit and HAND or LAB)
+  end
+end
+-- THE LEVEL BAR: travel at RAIL, meter at VAL, the knob a tick, two dots at
+-- 0 dB. knob and meter in pixels of the bar (nil for none), zero the 0 dB
+-- pixel (nil for none).
+function M.level_bar(x, y, w, knob, meter, zero, bright)
+  R(x, y + 1, w, 3, HAIR)
+  if knob and knob > 0 then R(x, y + 1, min(knob, w), 3, RAIL) end
+  if meter and meter > 0 then R(x, y + 1, min(meter, w), 3, VAL) end
+  if knob then R(x + min(max(knob, 0), w - 1), y - 1, 1, 7, bright and HAND or LAB) end
+  if zero then
+    R(x + zero, y - 1, 1, 1, LAB)
+    R(x + zero, y + 5, 1, 1, LAB)
+  end
+end
+-- the pan: a pip on a 7 px rail. v is -1..1
+function M.pan_pip(x, y, v, lit)
+  hl(x, x + 6, y + 2, HAIR)
+  local off = max(-3, min(3, rnd(v * 3)))
+  R(x + 3 + off, y + 1, 1, 3, (abs(v) < 0.005 or not lit) and LAB or VAL)
+end
+-- the mark of a modulator that moves this row
+function M.mod_mark(x, y, l)
+  screen.level(l)
+  screen.rect(x, y + 2, 1, 1) screen.rect(x + 1, y + 1, 1, 1)
+  screen.rect(x + 2, y + 2, 1, 1) screen.rect(x + 3, y + 3, 1, 1)
+  screen.rect(x + 4, y + 2, 1, 1)
+  screen.fill()
+end
+
+-- ---- THE CHAIN (2.5): the focused track's path --------------------------
+-- `F 1 2` and, a step lower, `D R`, at x 96 to 126 of the title row. `here` is the stage this
+-- page edits ("F", "1", "2", "D", "R"): at HAND with a line under it. A
+-- stage that sounds is at VAL, one that does not is at LAB.
+-- M.chain_on[k] is what the last call drew, for the tests.
+local CH_K = { "F", "1", "2", "D", "R" }
+local CH_X = { 96, 102, 108, 117, 123 }
+M.CH_K, M.CH_X = CH_K, CH_X
+M.chain_on = {}
+function M.chain_state()
+  local on, tid, pget = M.chain_on, C.tid, C.pget
+  local ft = pget(tid("filt_type"), 1)
+  local cut = pget(tid("cutoff"), 20000)
+  local open = (ft == 1 and cut >= 19000) or (ft == 2 and cut <= 21)
+  on.F = not open or pget(tid("resonance"), 0) > 0.02
+    or pget(tid("drive"), 0) > 0.001 or pget(tid("crush"), 0) > 0.001
+  on["1"] = pget(tid("effect"), 1) ~= 1
+  on["2"] = pget(tid("effect2"), 1) ~= 1
+  on.D = pget(tid("fx_dly"), 0) > 0.001 and pget("delay_mix", 0) > 0.001
+  on.R = pget(tid("fx_rev"), 0) > 0.001 and pget("rev_mix", 0) > 0.001
+  return on
+end
+-- THE DESCENT (the 121st change): D and R stand 1 px lower than F 1 2, after
+-- a step down: the sends leave the track's own path for the shared effects.
+-- (Their line is at y 20, inside the title row: THE SAY covers it.)
+-- THE SIGNAL: while the focused track sounds, a light runs the chain once a
+-- beat, F, 1, 2, the step, then D and R together (two taps of one sound). A
+-- stage that works flashes white; a stage that lets the sound through as it
+-- is (an open filter, an empty slot) flashes to VAL; a send that is shut is
+-- not reached and stays dark. A stage turning on or off fades (THE FADE).
+M.CH_Y = { 13, 13, 13, 14, 14 }
+M.CH_T = { 0, 1, 2, 4, 4 }     -- the frame of the beat at which the light reaches it
+function M.chain(here, flow)
+  local on = M.chain_state()
+  local fb = (flow and not M.still) and (M.beat()) or -9
+  for i = 1, 5 do
+    local k, x, y = CH_K[i], CH_X[i], M.CH_Y[i]
+    local f = M.fade(M.SLOT.CHAIN + i, on[k])
+    local age = fb - M.CH_T[i]
+    local series = i <= 3
+    if k == here then
+      -- the stage this page edits: at HAND while it works, at VAL while it
+      -- does not (a page that does nothing has no white), always above the
+      -- others (the 111th change: on the OLED a RAIL letter did not read)
+      local l = M.tween(VAL, HAND, f)
+      if series or on[k] then l = M.flash(l, HAND, age) end
+      ptext(k, x, y, 1, l)
+      R(x, y + 6, k == "1" and 3 or 4, 1, l)
+    else
+      local l = M.tween(LAB, VAL, f)
+      if on[k] then l = M.flash(l, HAND, age)
+      elseif series then l = M.flash(l, VAL, age) end
+      ptext(k, x, y, 1, l)
+    end
+  end
+  -- the step down, lit as the light passes it on its way to a send
+  local sl = (on.D or on.R) and M.flash(RAIL, VAL, fb - 3) or RAIL
+  screen.level(sl)
+  screen.rect(113, 14, 1, 1)
+  screen.rect(114, 15, 1, 1)
+  screen.rect(115, 16, 1, 1)
+  screen.fill()
+end
+
+-- ---- THE SENDS ROW (2.5): the floor of the two shared effects -------------
+-- For each track its number and a 20 px bar of its send. Bright while that
+-- track sounds. A line under the focused track's number.
+-- ids: the four send params. sounds(n): does track n sound. live: the effect
+-- is up. M.SEND_X[n] is the bar's left edge, M.SEND_W its travel.
+M.SEND_X, M.SEND_W = { 9, 41, 73, 105 }, 20
+-- THE FLOW (the 121st change): while a track sends and sounds, light runs
+-- along its bar toward the effect, a pip every 5 px at 1 px a frame: the
+-- sound going down into the shared effect, as much of it as the bar is long.
+-- A send that opens or shuts fades (THE FADE). `hand` (or nil): the track
+-- whose send K3 held turns (the 122nd change): its number is a white cell
+-- and its bar is at HAND.
+function M.sends_row(ids, focus, sounds, live, hand)
+  local pget, f = C.pget, C.frame or 0
+  for n = 1, 4 do
+    local x = 2 + (n - 1) * 32
+    local v = pget(ids[n], 0)
+    local on = live and v > 0.001 and sounds(n)
+    local k = M.fade(M.SLOT.SEND + (C.page or 0) * 4 + n, on)
+    local w = v > 0.001 and max(1, floor(min(v, 1) * 20)) or 0
+    if n == hand then
+      R(x - 1, 46, text_w(M.TRACK[n], 1) + 2, 9, HAND)   -- 1 px each side of the digit
+      ptext(M.TRACK[n], x, 48, 1, 0)
+    else
+      ptext(M.TRACK[n], x, 48, 1, M.tween(v > 0.001 and LAB or RAIL + 1, HAND, k))
+      if n == focus then hl(x - 1, x + 3, 54, M.tween(LAB, HAND, k)) end
+    end
+    R(x + 7, 49, 20, 3, HAIR)
+    if w > 0 then
+      R(x + 7, 49, w, 3, n == hand and HAND or M.tween(LAB, VAL, k))
+      if k > 0 and w > 2 and n ~= hand then
+        screen.level(M.tween(VAL, HAND, k))
+        for p = f % 5, w - 2, 5 do screen.rect(x + 7 + p, 49, 1, 3) end
+        screen.fill()
+      end
+    end
+  end
+end
+
+-- ---- THE PICKER (2.8): K3 held ------------------------------------------
+-- The body becomes a wheel: the choice at 2x, two neighbours each way, and
+-- at the right what the choice is and the two knobs it brings (no encoder
+-- names: doc/ui-design-review.md, finding 3).
+-- list: the words. sel: the choice. d1, d2: what it is. b1, b2: the knobs it
+-- brings (or nil). side, opts, at: a second choice on E2 (or nil).
+M.PICK_Y = { [-2] = 12, [-1] = 19, [1] = 41, [2] = 48 }
+M.BRINGS = "BRINGS"
+function M.picker(list, sel, d1, d2, b1, b2, side, opts, at)
+  R(0, 9, 128, 46, 0)
+  for d = -2, 2 do
+    local w = list[sel + d]
+    if w and d ~= 0 then ptext(w, 6, M.PICK_Y[d], 1, abs(d) == 1 and LAB or RAIL) end
+  end
+  R(0, 26, 2, 12, HAND)
+  -- (a word of six letters at 2x ends at x 63: the rail stands clear of it)
+  ptext(list[sel] or "--", 4, 27, 2, HAND)
+  vl(66, 12, 52, RAIL)
+  if d1 then ptext(d1, 69, 13, 1, VAL) end
+  if d2 then ptext(d2, 69, 20, 1, VAL) end
+  if b1 then
+    ptext(M.BRINGS, 69, 29, 1, RAIL + 1)
+    ptext(b1, 69, 36, 1, LAB)
+    if b2 then ptext(b2, 69 + text_w(b1, 1) + 5, 36, 1, LAB) end
+  end
+  if side then
+    -- the options' width; the label goes when they would not fit by x 126
+    -- (the footer's E2 word names it too)
+    local ow = 0
+    for i = 1, #opts do ow = ow + text_w(opts[i], 1) + (i == at and 8 or 7) end
+    local x = 69
+    if 69 + text_w(side, 1) + 4 + ow <= 127 then
+      ptext(side, 69, 47, 1, LAB)
+      x = 69 + text_w(side, 1) + 4
+    end
+    for i = 1, #opts do
+      if i == at then x = x + M.chip(opts[i], x, 45) + 2
+      else
+        ptext(opts[i], x + 3, 47, 1, LAB)
+        x = x + text_w(opts[i], 1) + 7
+      end
+    end
+  end
+end
+
+-- the invitation in the middle of a stage: one voice on every page. Its box
+-- of black stands 6 px clear of the words each side and 3 px over and under
+-- them, so a stage behind it (the hair line of an empty page) stops short of
+-- the words instead of touching them.
+function M.invite(l1, l2, lvl)
+  local w = text_w(l1, 1)
+  if l2 then w = max(w, text_w(l2, 1)) end
+  R(64 - floor(w / 2) - 6, l2 and 24 or 28, w + 12, l2 and 19 or 11, 0)
+  -- it comes up over the greys (THE FADE): the page asks, it does not flash
+  local k = M.appear(M.SLOT.INVITE)
+  if l2 then
+    ptext_c(l1, 64, 27, 1, M.tween(0, lvl or VAL, k))
+    ptext_c(l2, 64, 35, 1, M.tween(0, LAB, k))
+  else
+    ptext_c(l1, 64, 31, 1, M.tween(0, lvl or VAL, k))
+  end
+end
+
+function M.init(ctx)
+  C = ctx
+  local F = ctx.font
+  ptext, ptext_c, ptext_r, text_w = F.ptext, F.ptext_c, F.ptext_r, F.text_w
+end
+
+return M
 
 end)()
 local Mtape = (function()  -- inlined lib/mtape.lua
@@ -1215,6 +1754,22 @@ local function midi_event(data, vport)
     C.lfo.press_in((msg.ch or 1) * 256 + (msg.note or 0), (msg.val or 0) / 127)
     return
   end
+  -- PROGRAM CHANGE recalls a scene (the 106th change): with `program change`
+  -- on and a channel that passes, program 0 to 7 is slot 1 to 8, landing by
+  -- the recall quantize. An empty slot says so; a higher program does nothing.
+  if msg.type == "program_change" then
+    if pget("scene_pc", 0) ~= 1 then return end
+    local ch = pget("midi_channel", 0)
+    if ch > 0 and msg.ch ~= ch then return end
+    local v = msg.val or 0
+    if v > 7 then
+      print("four: program change " .. v .. " has no scene (0 to 7 are slots 1 to 8)")
+      return
+    end
+    params:set("scene_slot", v + 1)
+    C.pulse("scene_recall")
+    return
+  end
   -- both edges: note-on gates a voice / retunes the drone, note-off releases
   -- a voice (the drone is last-note, so it ignores the release)
   local z, note
@@ -1751,7 +2306,6 @@ local function repeat_key(x, z)
     params:set("beat_repeat", 0)
   end
 end
-M.repeat_key = repeat_key
 -- the grid went away mid-hold: its releases will never come, so forget the
 -- held pads and end a repeat the grid started
 function M.repeat_drop()
@@ -2584,6 +3138,13 @@ do
   end
   -- the echoes into the reverb (appended, as above)
   MOTION_IDS[#MOTION_IDS + 1] = "dly_rev"
+  -- the grain randoms (the 108th change), appended as above. The scale is a
+  -- discrete left to PARAMS, like the grain's shape.
+  for n = 1, 4 do
+    local pre = n == 1 and "" or ("t" .. n .. "_")
+    MOTION_IDS[#MOTION_IDS + 1] = pre .. "grain_rev"
+    MOTION_IDS[#MOTION_IDS + 1] = pre .. "grain_amp"
+  end
 end
 
 -- the entries of MOTION_IDS that are tombstones: ids of deleted params, kept
@@ -2609,6 +3170,8 @@ local MOTION_EXCLUDE = {
   "rec", "tape_rec", "rec_level", "pre_level", "resample", "regen",
   "rec_wait", "rec_thresh", "rec_end", "rec_source", "rec_align", "rec_sync",
   "loop_sync",
+  -- GRAIN's source is a view of the mode, which a lane records
+  "grain_src", "t2_grain_src", "t3_grain_src", "t4_grain_src",
   "take_undo", "undo_keep",
   "clear_rec", "sample_file", "export_take", "take_tighten", "print_take",
   "t2_file", "t3_file", "t4_file",   -- four: each track's own material
@@ -2620,6 +3183,9 @@ local MOTION_EXCLUDE = {
   "grain_shape", "warp_overlaps", "tape_fade",
   "t2_grain_shape", "t2_warp_overlaps",
   "t3_grain_shape", "t3_warp_overlaps", "t4_grain_shape", "t4_warp_overlaps",
+  "grain_scale", "t2_grain_scale", "t3_grain_scale", "t4_grain_scale",
+  -- LIVE's delay in beats (the 109th change): a clock rule, set and left
+  "live_sync", "t2_live_sync", "t3_live_sync", "t4_live_sync",
   -- routing + structure (see the header: pad_input re-points the keyboard,
   -- the voices cap re-caps the allocator)
   "pad_input", "voices",
@@ -2641,12 +3207,19 @@ local MOTION_EXCLUDE = {
   "scene_recall",
   "scene_next", "scene_clear", "scene_safe_capture", "scene_safe_restore",
   "chaos_throw", "orbit_on", "orbit_rate", "orbit_reach",
+  "scene_rule", "scene_chance", "scene_hold", "scene_pc",
+  "copy_from", "copy_track",
   -- the sequencer: a second machine on the clock. A loop replaying its knobs
   -- would fight it, so they are left to the hand, like the orbit's
   "step_run", "step_div", "step_len", "step_fill", "step_order",
   "step_chance", "step_gate",
   -- the beat repeat: a hold you play live (a replayed one would stutter on its own)
   "beat_repeat", "repeat_div",
+  -- the throws (the 104th change): a hold you play, and the param is only a
+  -- view of its snapshot
+  "throw_open_1", "throw_open_2", "throw_open_3", "throw_open_4",
+  "throw_inf", "throw_kill", "throw_wash", "throw_bloom", "throw_eng",
+  "throw_tape", "throw_heal", "throw_dry",
   -- the modulation out: routing to other gear
   "out_src", "out_midi", "out_ch", "out_cc", "out_crow",
   -- the visuals link: routing to a computer, not sound
@@ -2657,7 +3230,15 @@ local MOTION_EXCLUDE = {
   "lfo3_target", "lfo3_shape", "lfo3_period", "lfo3_rate", "lfo3_depth",
   "lfo4_target", "lfo4_shape", "lfo4_period", "lfo4_rate", "lfo4_depth",
   "lfo1_track", "lfo2_track", "lfo3_track", "lfo4_track",
+  "lfo1_src", "lfo1_rise", "lfo1_fall", "lfo2_src", "lfo2_rise", "lfo2_fall",
+  "lfo3_src", "lfo3_rise", "lfo3_fall", "lfo4_src", "lfo4_rise", "lfo4_fall",
 }
+-- modulators 5 to 8 (the 118th change), the same nine knobs each
+for i = 5, 8 do
+  for _, w in ipairs({ "target", "shape", "period", "rate", "depth", "track", "src", "rise", "fall" }) do
+    MOTION_EXCLUDE[#MOTION_EXCLUDE + 1] = "lfo" .. i .. "_" .. w
+  end
+end
 
 local M = {
   loop_len = 0,     -- frames; 0 = empty (no take yet). the PLAYBACK length —
@@ -3350,7 +3931,7 @@ return M
 
 end)()
 local Mlfo = (function()  -- inlined lib/mlfo.lua
--- mlfo: four modulators that each move the SOUND of one knob, on any track.
+-- mlfo: eight modulators (four until the 118th change) that each move the SOUND of one knob, on any track.
 --
 -- A modulator never writes its target param. The param stays where the hand,
 -- MIDI, a scene, the morph or a motion lane left it: that is the knob, the
@@ -3388,6 +3969,14 @@ local Mlfo = (function()  -- inlined lib/mlfo.lua
 -- every track shares (the delay, the reverb, dry/wet) is the same knob on
 -- any track. A knob track n does not have (the erosion's wear) moves
 -- nothing there. MOTION sets the track to the focus when you pick a target.
+--
+-- FOLLOW (the 105th change): an ENV modulator follows a source,
+-- `lfo<i>_src`: IN (the line input) or a track's meter (T1 to T4), with its
+-- own rise and fall (`lfo<i>_rise`, `lfo<i>_fall`, in seconds). The defaults
+-- are the old fixed steps of 0.6 and 0.15 a frame at 15 frames a second, so
+-- an old PSET sounds the same. A track is read after its level and mute:
+-- a muted track moves nothing. The meters run while a modulator follows a
+-- track (M.follows, four.lua's frame_tick).
 
 local floor, min, max, sin, pi = math.floor, math.min, math.max, math.sin, math.pi
 local C, pget, FPS
@@ -3403,6 +3992,10 @@ local TARGETS = {
   "effect_amt", "effect_rate",
   -- the second effect slot (appended)
   "effect2_amt", "effect2_rate",
+  -- the grain randoms (appended, the 108th change)
+  "grain_rev", "grain_amp",
+  -- LIVE's feedback (appended, the 109th change)
+  "clouds_fb",
 }
 -- the knobs all four tracks share: the same id whatever the track
 local SHARED = {
@@ -3420,16 +4013,18 @@ local ENV_SHAPE, PRESS_SHAPE = 6, 7
 -- beats per cycle, matching the lfoN_period option names (false = FREE)
 local PERIODS = { false, 1, 2, 4, 8, 16, 32 }
 local PERIOD_NAMES = { "FREE", "1 BEAT", "2 BEAT", "1 BAR", "2 BAR", "4 BAR", "8 BAR" }
-local N = 4
+local N = 8   -- (the 118th change: eight, grouped by track on MOTION)
+-- what an ENV modulator follows (APPEND-ONLY: a PSET stores the index)
+local SRC = { "IN", "T1", "T2", "T3", "T4" }
 
 local M = {
-  TARGETS = TARGETS, SHAPES = SHAPES, PERIOD_NAMES = PERIOD_NAMES, N = N,
+  TARGETS = TARGETS, SHAPES = SHAPES, PERIOD_NAMES = PERIOD_NAMES, N = N, SRC = SRC,
   env = 0,        -- the input envelope, 0..1, shared by every ENV modulator
   press = 0,      -- the keyboard pressure, 0..1, shared by every PRESS modulator
   mods = {},      -- mods[i] = { id, phase, cycle, held, out (0..1) }
 }
 for i = 1, N do
-  M.mods[i] = { id = nil, phase = 0, cycle = -1, held = 0, out = 0.5 }
+  M.mods[i] = { id = nil, phase = 0, cycle = -1, held = 0, out = 0.5, env = 0 }
 end
 local sum = {}    -- this frame's swing per target id (reused, never rebuilt)
 
@@ -3449,7 +4044,8 @@ end
 local PID = {}
 for i = 1, N do
   PID[i] = {}
-  for _, w in ipairs({ "target", "shape", "period", "rate", "depth", "track" }) do
+  for _, w in ipairs({ "target", "shape", "period", "rate", "depth", "track",
+      "src", "rise", "fall" }) do
     PID[i][w] = "lfo" .. i .. "_" .. w
   end
 end
@@ -3468,14 +4064,12 @@ local function on_track(n, id)
   end
   return r or nil
 end
-M.on_track = on_track
 
 -- the track modulator i sits on (1 to 4)
 local function track_of(i)
   local n = floor(pget(PID[i].track, 1) + 0.5)
   return n < 1 and 1 or (n > NTRACKS and NTRACKS or n)
 end
-M.track_of = track_of
 
 -- the param id modulator i moves (on its track), or nil when it is OFF or
 -- its track has no such knob
@@ -3565,7 +4159,15 @@ function M.tick(amp)
     end
     -- ENV and PRESS are levels, 0..1; the waves swing -1..1
     local level = shape == ENV_SHAPE or shape == PRESS_SHAPE
-    local w = shape == ENV_SHAPE and M.env or shape == PRESS_SHAPE and M.press
+    if shape == ENV_SHAPE then
+      -- FOLLOW: this modulator's own envelope of its source
+      local src = floor(pget(PID[i].src, 1) + 0.5)
+      local x = src > 1 and (C.amp_t and C.amp_t[src - 1] or 0) or (amp or 0)
+      local e = math.sqrt(min(max(x, 0), 1))
+      local tau = e > m.env and pget(PID[i].rise, 0.073) or pget(PID[i].fall, 0.41)
+      m.env = m.env + (e - m.env) * (1 - math.exp(-(C.frame_dt or 1 / FPS) / tau))
+    end
+    local w = shape == ENV_SHAPE and m.env or shape == PRESS_SHAPE and M.press
       or wave(shape, m.phase, m)
     m.out = level and w or (w + 1) * 0.5
     if id then
@@ -3610,6 +4212,27 @@ function M.swung(id, v)
 end
 
 
+-- MOTION's order (the 118th change): the modulators grouped by their track,
+-- each group in its own order. M.ORD[k] is the modulator at place k and
+-- M.POS[i] the place of modulator i. Two tables reused, no allocation.
+M.ORD, M.POS = {}, {}
+function M.order()
+  local ORD = M.ORD
+  for i = 1, N do ORD[i] = i end
+  for i = 2, N do
+    local v = ORD[i]
+    local tv = track_of(v)
+    local j = i - 1
+    while j >= 1 and track_of(ORD[j]) > tv do
+      ORD[j + 1] = ORD[j]
+      j = j - 1
+    end
+    ORD[j + 1] = v
+  end
+  for k = 1, N do M.POS[ORD[k]] = k end
+  return ORD
+end
+
 -- does a modulator move one of track n's own knobs (the TRACKS hub asks)
 function M.moves_track(n)
   for i = 1, N do
@@ -3626,6 +4249,18 @@ end
 function M.active()
   for i = 1, N do
     if depth_of(i) ~= 0 and target_of(i) then return true end
+  end
+  return false
+end
+
+-- a modulator follows a track's meter: ENV, a depth, a target and a
+-- source above IN (four.lua runs the meter polls while it does)
+function M.follows()
+  for i = 1, N do
+    if floor(pget(PID[i].shape, 1) + 0.5) == ENV_SHAPE and depth_of(i) ~= 0
+        and target_of(i) and floor(pget(PID[i].src, 1) + 0.5) > 1 then
+      return true
+    end
   end
   return false
 end
@@ -3652,7 +4287,7 @@ function M.add_params(add_group)
     local p = params:lookup_param(TARGETS[k])
     names[k + 1] = p and p.name or TARGETS[k]
   end
-  add_group("grp_lfo", "modulators", 6 * N)
+  add_group("grp_lfo", "modulators", 9 * N)
   for i = 1, N do
     params:add_option(PID[i].target, "LFO " .. i .. " target", names, 1)
     params:add_option(PID[i].shape, "LFO " .. i .. " shape", SHAPES, 1)
@@ -3665,6 +4300,12 @@ function M.add_params(add_group)
     params:add_control(PID[i].depth, "LFO " .. i .. " depth",
       controlspec.new(-1, 1, "lin", 0, 0, ""))
     params:add_number(PID[i].track, "LFO " .. i .. " track", 1, NTRACKS, 1)
+    -- FOLLOW: what an ENV follows, and how fast it rises and falls
+    params:add_option(PID[i].src, "LFO " .. i .. " follows", SRC, 1)
+    params:add_control(PID[i].rise, "LFO " .. i .. " rise",
+      controlspec.new(0.01, 2, "exp", 0, 0.073, "s"))
+    params:add_control(PID[i].fall, "LFO " .. i .. " fall",
+      controlspec.new(0.1, 5, "exp", 0, 0.41, "s"))
   end
 end
 
@@ -3841,7 +4482,7 @@ add("t2_on", function()
 end)
 add("t2_mode", "t2_mode")
 add("t2_level", "t2_level")
-add("t2_play", function() return C.play_phase2 or 0 end)
+add("t2_play", function() return C.play_phases[2] or 0 end)
 add("t2_win_start", "t2_pos_start")
 add("t2_win_end", "t2_pos_end")
 add("t2_size", "t2_size", true)
@@ -4231,6 +4872,7 @@ local TIMBRE_IDS = {
   -- grain + clouds (the granular character)
   "size", "density", "pitch", "spread", "pan", "grain_level",
   "grain_jitter", "grain_pitch_spread",
+  "grain_rev", "grain_amp",   -- the grain randoms (the 108th change)
   "clouds_pos", "clouds_tex", "clouds_fb", "clouds_lofi",
   -- stretch shape (mode itself is a SWITCH, below)
   "warp_window", "warp_overlaps", "warp_rand",
@@ -4245,7 +4887,7 @@ local TIMBRE_IDS = {
   "t2_pos_jitter", "t2_size", "t2_density", "t2_spread", "t2_grain_jitter",
   "t2_grain_pitch_spread", "t2_clouds_pos", "t2_clouds_tex", "t2_clouds_fb",
   "t2_clouds_lofi", "t2_warp_window", "t2_warp_overlaps", "t2_warp_rand",
-  "t2_cutoff", "t2_resonance",
+  "t2_cutoff", "t2_resonance", "t2_grain_rev", "t2_grain_amp",
   -- NB: seq_slice (the PADS edit cursor) is deliberately NOT captured — it's a
   -- UI selector like scene_slot / motion_lane, not sound; a scene shouldn't
   -- move your cursor, and a morph must never lerp it across slices.
@@ -4273,13 +4915,14 @@ local SPACE_IDS = {
 }
 
 local SWITCH_IDS = {
-  "filt_type", "clouds_mode", "grain_shape",
+  "filt_type", "clouds_mode", "grain_shape", "grain_scale",
   "delay_sync",   -- a scene remembers whether the delay follows the clock
+  "live_sync", "t2_live_sync",   -- ...and whether LIVE's delay does (the 109th change)
   "win_beats",    -- ...and whether the window's length does
   "freeze", "pv_freeze", "tape_freeze", "pad_input",
   "tape_reverse",   -- tape direction is a LATCHING state under the punch law
   "vis_look",   -- the look the visuals show: a scene can bring its own
-  "t2_filt_type", "t2_clouds_mode", "t2_grain_shape", "t2_pv_freeze",
+  "t2_filt_type", "t2_clouds_mode", "t2_grain_shape", "t2_grain_scale", "t2_pv_freeze",
   -- THE EFFECT (four): which effect each track's slot holds
   "effect", "t2_effect", "t3_effect", "t4_effect",
   "effect2", "t2_effect2", "t3_effect2", "t4_effect2",
@@ -4408,6 +5051,8 @@ local SCENE_EXCLUDE = {
   "rec", "tape_rec", "rec_level", "pre_level", "clear_rec", "sample_file",
   "t2_file", "t3_file", "t4_file",   -- four: each track's own material
   "rec_wait", "rec_thresh", "rec_end", "rec_source", "rec_align", "rec_sync",
+  -- GRAIN's source is a view of the mode, which a scene recalls
+  "grain_src", "t2_grain_src", "t3_grain_src", "t4_grain_src",
   "loop_sync",
   "take_undo", "undo_keep",
   "export_take", "take_tighten", "print_take", "print_len",
@@ -4433,6 +5078,11 @@ local SCENE_EXCLUDE = {
   "step_chance", "step_gate",
   -- the beat repeat: a hold you play, not a sound a scene keeps
   "beat_repeat", "repeat_div",
+  -- the throws (the 104th change): a hold you play, and the param is only a
+  -- view of its snapshot
+  "throw_open_1", "throw_open_2", "throw_open_3", "throw_open_4",
+  "throw_inf", "throw_kill", "throw_wash", "throw_bloom", "throw_eng",
+  "throw_tape", "throw_heal", "throw_dry",
   -- the modulation out: routing to other gear, not sound
   "out_src", "out_midi", "out_ch", "out_cc", "out_crow",
   -- the visuals link: routing to a computer, not sound
@@ -4443,12 +5093,24 @@ local SCENE_EXCLUDE = {
   "lfo3_target", "lfo3_shape", "lfo3_period", "lfo3_rate", "lfo3_depth",
   "lfo4_target", "lfo4_shape", "lfo4_period", "lfo4_rate", "lfo4_depth",
   "lfo1_track", "lfo2_track", "lfo3_track", "lfo4_track",
+  "lfo1_src", "lfo1_rise", "lfo1_fall", "lfo2_src", "lfo2_rise", "lfo2_fall",
+  "lfo3_src", "lfo3_rise", "lfo3_fall", "lfo4_src", "lfo4_rise", "lfo4_fall",
   "scene_slot", "scene_slot_a", "scene_morph_amt", "scene_recall_mode", "scene_scope",
   "scene_glide",
   "scene_capture",
   "scene_recall", "scene_next", "scene_clear", "scene_safe_capture",
   "scene_safe_restore", "chaos_throw",
+  -- the chain (the 106th change): how the bank walks, not a sound
+  "scene_rule", "scene_chance", "scene_hold", "scene_pc",
+  -- copy a track (the 107th change): a gesture, not a sound
+  "copy_from", "copy_track",
 }
+-- modulators 5 to 8 (the 118th change), machines like the first four
+for i = 5, 8 do
+  for _, w in ipairs({ "target", "shape", "period", "rate", "depth", "track", "src", "rise", "fall" }) do
+    SCENE_EXCLUDE[#SCENE_EXCLUDE + 1] = "lfo" .. i .. "_" .. w
+  end
+end
 
 -- ===========================================================================
 -- module state
@@ -4579,6 +5241,7 @@ local function say(msg, detail, slot)
 end
 
 local function say_recall(slot, n, moved)
+  M.plays = slot   -- SCENE rings the scene that plays (the 103rd change)
   if moved == 0 then
     say("RECALL " .. slot .. " - SAME",
       "scene " .. slot .. " recalled — " .. n .. " params set, NONE moved: the"
@@ -4749,6 +5412,43 @@ end
 -- the orbit's state (declared here: capture reads it)
 local orbit = { on = false, live = false, leg_start = 0, leg_len = 1,
                 wrote = nil, hand_at = nil }
+
+-- ===========================================================================
+-- SCENES THAT CHAIN (the 106th change, doc/s4-build-plan.md section 5)
+-- ===========================================================================
+-- A scene lands and `scene_rule` is not STAY: one clock coroutine counts
+-- `scene_bars` bar lines and draws once (`scene_chance`). On a yes it picks
+-- the next scene (NEXT: the next filled slot, RANDOM: another filled slot,
+-- SAME: the one that plays, so the knobs a hand moved go back) and lands it
+-- at once: it is on the bar already. In GLIDE the glide starts on the bar. On
+-- a no it counts again. One rule for the whole bank (CHOICE 5). At STAY
+-- nothing draws math.random. M.chain = { slot, left } is for the page.
+local RULE_STAY, RULE_NEXT, RULE_RANDOM, RULE_SAME = 1, 2, 3, 4
+local chain_clock     -- the one chain coroutine (nil = none)
+local chain_arm       -- defined below: it lands through say_recall
+local chain_filled = {}
+local function chain_cancel()
+  if chain_clock then clock.cancel(chain_clock) end
+  chain_clock, M.chain = nil, nil
+end
+-- the slot the rule picks after `from`, or nil
+local function chain_pick(rule, from)
+  if rule == RULE_SAME then return M.slots[from] and from or nil end
+  if rule == RULE_NEXT then
+    for i = 1, NUM_SLOTS do
+      local s = ((from - 1 + i) % NUM_SLOTS) + 1
+      if M.slots[s] then return s end
+    end
+    return nil
+  end
+  local filled = chain_filled
+  for k = #filled, 1, -1 do filled[k] = nil end
+  for s = 1, NUM_SLOTS do
+    if M.slots[s] and s ~= from then filled[#filled + 1] = s end
+  end
+  if #filled == 0 then return M.slots[from] and from or nil end
+  return filled[math.random(#filled)]
+end
 local capture_free   -- defined below capture, which it calls
 
 -- ===========================================================================
@@ -4781,6 +5481,7 @@ function M.capture(slot)
   local fx_only = floor(pget("scene_scope", 1) + 0.5) == 2
   local t, n = snapshot_ids(fx_only and SPACE_IDS or SCENE_RECALL_IDS)
   M.slots[slot] = t
+  M.plays = slot   -- what is captured is what plays
   reset_morph()    -- the target's contents may have just changed under a sweep
   say("SAVED " .. slot .. (fx_only and " FX" or ""),
     "scene " .. slot .. " captured — " .. n .. (fx_only
@@ -4837,6 +5538,7 @@ function M.recall(slot)
       pending_clock, M.pending = nil, nil
       M.auto_safe()   -- ◄ = where you just were, even for a queued landing
       say_recall(slot, land(M.slots[slot], SCENE_RECALL_IDS))
+      chain_arm(slot)
     end)
     return true
   end
@@ -4844,7 +5546,54 @@ function M.recall(slot)
   -- undo that never needed arming. (quiet: the recall is the news here.)
   M.auto_safe()
   say_recall(slot, land(scene, SCENE_RECALL_IDS))
+  chain_arm(slot)
   return true
+end
+
+-- the chain's count and its landing. The coroutine drops its own handle
+-- before it lands, so the new arm never cancels the thread that runs it.
+chain_arm = function(slot)
+  chain_cancel()
+  local rule = floor(pget("scene_rule", 1) + 0.5)
+  if rule == RULE_STAY or orbit.on or not M.slots[slot] then return end
+  local ch = { slot = slot, left = 0 }
+  M.chain = ch
+  chain_clock = clock.run(function()
+    while true do
+      local hold = math.max(1, floor(pget("scene_hold", 4) + 0.5))
+      ch.left = hold
+      for b = 1, hold do
+        clock.sync(4)
+        ch.left = hold - b
+      end
+      local r = floor(pget("scene_rule", 1) + 0.5)
+      if r ~= RULE_STAY and math.random() * 100 < pget("scene_chance", 100) then
+        local s = chain_pick(r, ch.slot)
+        if s then
+          chain_clock, M.chain = nil, nil
+          if floor(pget("scene_slot", 1) + 0.5) ~= s then pset("scene_slot", s) end
+          if floor(pget("scene_recall_mode", 1) + 0.5) == GLIDE_MODE then
+            M.recall(s)            -- the glide starts on the bar and arms at its landing
+          else
+            cancel_pending()       -- a queued hand recall is overtaken by this landing
+            M.auto_safe()
+            say_recall(s, land(M.slots[s], SCENE_RECALL_IDS))
+            chain_arm(s)
+          end
+          return
+        end
+      end
+    end
+  end)
+end
+-- the rule's action: STAY stops the chain, another rule arms it on the scene
+-- that plays (when none runs yet)
+function M.chain_rule()
+  if floor(pget("scene_rule", 1) + 0.5) == RULE_STAY then
+    chain_cancel()
+  elseif not M.chain and M.plays then
+    chain_arm(M.plays)
+  end
 end
 
 -- advance to the NEXT FILLED slot (cycling, skipping empties) and recall it —
@@ -4904,6 +5653,8 @@ function M.clear(slot)
   end
   local had = M.slots[slot] ~= nil
   M.slots[slot] = nil   -- in place: the grid and the page read this table
+  if M.plays == slot then M.plays = nil end
+  if M.chain and M.chain.slot == slot then chain_cancel() end
   if M.pending == slot or (M.glide and M.glide.slot == slot) then
     cancel_pending()
   end
@@ -5236,6 +5987,7 @@ end
 
 function M.orbit_set(on)
   orbit.on = on
+  if on then chain_cancel() end   -- the orbit and the chain do not walk together
   orbit.wrote, orbit.hand_at = nil, nil
   orbit_park()                 -- depart from (or stop on) wherever we stand
   orbit.live = on and orbit_new_leg()
@@ -5297,6 +6049,7 @@ local function glide_tick()
   if t >= 1 then
     M.glide = nil
     say_recall(g.slot, land(M.slots[g.slot], SCENE_RECALL_IDS))
+    chain_arm(g.slot)
     return
   end
   pset("scene_morph_amt", g.a0 + (1 - g.a0) * t)
@@ -5313,6 +6066,41 @@ function M.tick()
   if not dirty then return end
   dirty = false
   M.morph(pget("scene_slot", 1), pget("scene_morph_amt", 0))
+end
+
+-- ===========================================================================
+-- COPY A TRACK (the 107th change, doc/s4-build-plan.md section 6)
+-- ===========================================================================
+-- Every knob of a track that a scene holds goes onto the same knob of
+-- another track, in the lists' order (so the voice changes last). Left out:
+-- the window (it belongs to the take), the hold (LIVE's lock), and the mute,
+-- the file and the sends between tracks (not `t2_` ids of the lists). The
+-- copy marks the way back first, so the < cell or scene_safe_restore undoes
+-- it. M.TRACK_KNOBS is the rest of each `t2_` id, built once.
+local COPY_SKIP = { pos_start = true, pos_end = true, pv_freeze = true }
+M.TRACK_KNOBS = {}
+for i = 1, #SCENE_RECALL_IDS do
+  local rest = SCENE_RECALL_IDS[i]:match("^t2_(.+)$")
+  if rest and not COPY_SKIP[rest] then M.TRACK_KNOBS[#M.TRACK_KNOBS + 1] = rest end
+end
+M.COPY_SKIP = COPY_SKIP
+-- track n's id for the rest of a `t2_` id (track 1's level is grain_level)
+function M.track_id(n, rest)
+  if n == 1 then return rest == "level" and "grain_level" or rest end
+  return "t" .. n .. "_" .. rest
+end
+local copy_tbl = {}
+function M.copy_track(a, b)
+  if a == b then return false end
+  for k in pairs(copy_tbl) do copy_tbl[k] = nil end
+  for i = 1, #M.TRACK_KNOBS do
+    local rest = M.TRACK_KNOBS[i]
+    local src, dst = M.track_id(a, rest), M.track_id(b, rest)
+    if params.lookup[src] and params.lookup[dst] then copy_tbl[dst] = params:get(src) end
+  end
+  M.auto_safe()
+  local _, moved = apply(copy_tbl, SCENE_RECALL_IDS)
+  return moved
 end
 
 -- ===========================================================================
@@ -5345,6 +6133,7 @@ function M.safe_restore()
     return false
   end
   cancel_pending()   -- a queued recall must not undo the rescue a beat later
+  chain_cancel()     -- ...and a rescue stops the chain
   local n, moved = land(M.safe, SAFE_SNAPSHOT_IDS)
   say(moved == 0 and "UNDO - SAME" or "UNDO",
     "safe state restored — " .. moved .. " of " .. n .. " params moved")
@@ -5444,6 +6233,7 @@ function M.pset_read(number)
   -- and saved, one frame after the load, silently. the morph re-engages on the
   -- next move of the knob. (this runs from action_read, i.e. after the values.)
   dirty = false
+  chain_cancel()
   -- a LOAD is authoritative: cancel any queued (BEAT/BAR) recall FIRST, before
   -- any early return — otherwise a coroutine armed just before the load survives
   -- and fires an old slot over the freshly loaded session a beat later.
@@ -5488,6 +6278,7 @@ end
 
 function M.cleanup()
   cancel_pending()
+  chain_cancel()
 end
 
 return M
@@ -6151,19 +6942,21 @@ local abs, sqrt, min, max = math.abs, math.sqrt, math.min, math.max
 local log, exp, PI = math.log, math.exp, math.pi
 
 local C     -- shared ctx, bound at init
+local U     -- THE KIT (lib/mui.lua), handed in as ctx.ui
 local W     -- lib/mwav (the file reader), handed in through ctx.wav
 local pget, clamp, window_bounds, FPS, PAGES
 local ptext, ptext_c, ptext_r, chip, text_w
 local amp_in, amp_out
 
--- waveform display: 128 amplitude bins over the buffer, filled as the write
+-- waveform display: 1024 amplitude bins over the buffer (128 before the
+-- ninety-fifth change: TAKE zooms onto the take), filled as the write
 -- head passes; pre_level decides how much of the old picture survives overdub
 -- (four) one strip per track, its own material; `wave` is the focused
 -- track's, swapped by M.focus_wave
 local waves = {}
 for n = 1, 4 do
   waves[n] = {}
-  for i = 1, 128 do waves[n][i] = 0 end
+  for i = 1, 1024 do waves[n][i] = 0 end   -- (DECK_BINS: TAKE zooms onto the take)
 end
 local wave = waves[1]
 local wave_bin = 0
@@ -6213,7 +7006,6 @@ local function paint_bins(bins, last, bin, amp, pre)
 end
 local M = {}
 M.paint_bins = paint_bins   -- a deck paints its own picture (lib/mdeck.lua)
-M.DECK_BINS = DECK_BINS
 
 -- track the buffer's contents as the write head passes over it. STOP holds
 -- the record head (an arm under STOP waits for START), so it holds the
@@ -6222,10 +7014,11 @@ M.DECK_BINS = DECK_BINS
 function M.update_wave()
   if pget("rec", 0) == 1 and pget("freeze", 0) == 0
       and pget("stop_all", 0) == 0 then
-    local bin = floor(clamp(C.rec_phase, 0, 0.999) * 128) + 1
+    local bin = floor(clamp(C.rec_phase, 0, 0.999) * #wave) + 1
     if C.rec_amp > 0.01 then C.wave_any = true end
     wave_bin = paint_bins(wave, wave_bin, bin, C.rec_amp, pget("pre_level", 0))
   end
+  M.TK.watch()
 end
 
 -- track the tape loop's contents as the head records (input amplitude,
@@ -6286,7 +7079,7 @@ end
 -- waveform; a 24-bit drop-in draws + windows correctly via the shared decoder
 -- (the bug this once had for everything except 16-bit).
 function M.load_wave(path, buf_secs)
-  for i = 1, 128 do wave[i] = 0 end
+  for i = 1, #wave do wave[i] = 0 end
   wave_bin = 0
   local dur = W.queue_fill(path, wave, buf_secs)
   if dur ~= nil then C.wave_any = dur > 0 end
@@ -6371,18 +7164,6 @@ local function deck_view(ls, le, mat_lo, mat_hi, len)
   return 0, 1
 end
 
--- where the strip sits in the whole deck: a rail one pixel high with the
--- shown stretch lit. Drawn only when the strip is a part of the deck.
-local function view_map(x0, x1, y, lo, span, lvl)
-  if span > 0.98 then return end
-  local w = x1 - x0
-  screen.level(1)
-  screen.rect(x0, y, w + 1, 1)
-  screen.fill()
-  screen.level(lvl)
-  screen.rect(x0 + floor(lo * w), y, max(2, floor(span * w + 0.5)), 1)
-  screen.fill()
-end
 
 -- the head on a zoomed strip, or nil when it is outside the strip
 local function view_x(ph, x0, x1, lo, span)
@@ -6391,33 +7172,6 @@ local function view_x(ph, x0, x1, lo, span)
   return x0 + floor(t * (x1 - x0))
 end
 
--- the record-SOURCE flag: what a pass records is never a hidden mode. WET
--- (the default: what four plays) reads dim. A blend and DRY (the line input
--- alone) read bright. Reads the EFFECTIVE source.
-local function src_flag(x, y)
-  local src = C.eff_cut_source()
-  if src > 0.98 then
-    ptext("SRC WET", x, y, 1, 5)
-  elseif src < 0.02 then
-    ptext("SRC DRY", x, y, 1, 9)
-  else
-    ptext("SRC WET " .. floor(src * 100 + 0.5) .. "%", x, y, 1, 9)
-  end
-end
-
--- the framed 2x readout: black pocket, level-12 frame, the text at 2x. The
--- turning knob's value and the page-name pop both use it, so it is legible
--- over any body.
-local function framed2x(str, bx, y)
-  local w = text_w(str, 2) + 9
-  screen.level(0)
-  screen.rect(bx, y, w + 2, 15)
-  screen.fill()
-  screen.level(12)
-  screen.rect(bx, y, w + 2, 15)
-  screen.stroke()
-  ptext(str, bx + 5, y + 3, 2, 15)
-end
 
 -- footer words per param id: the owning page's own vocabulary — these are
 -- also the MOTION lane names, so a lane says what its page says
@@ -6432,6 +7186,7 @@ local SHORT = {
   scan = "SPEED", pitch = "PITCH",
   size = "SIZE", spread = "SPRD", density = "DENS", grain_level = "GRN",
   grain_jitter = "GJIT", grain_pitch_spread = "DTUN",
+  grain_rev = "REV", grain_scale = "SCALE", grain_amp = "GAMP",
   clouds_pos = "POS", clouds_tex = "TEX", clouds_fb = "FB", clouds_lofi = "LOFI",
   warp_window = "WIN", warp_rand = "RAND",
   tape_rate = "RATE", tape_pre = "PRE", loop_start = "STRT", loop_end = "LOOP",
@@ -6472,6 +7227,7 @@ local SHORT = {
   t2_pos_jitter = "T2 JIT", t2_size = "T2 SIZE", t2_density = "T2 DENS",
   t2_spread = "T2 SPRD", t2_grain_jitter = "T2 GJIT",
   t2_grain_pitch_spread = "T2 DTUN", t2_clouds_pos = "T2 POS",
+  t2_grain_rev = "T2 REV", t2_grain_scale = "T2 SCL", t2_grain_amp = "T2 GAMP",
   t2_clouds_tex = "T2 TEX", t2_clouds_fb = "T2 FB", t2_clouds_lofi = "T2 LOFI",
   t2_clouds_mode = "T2 CMOD", t2_mode = "T2 MODE", t2_warp_window = "T2 WIN",
   t2_warp_rand = "T2 RAND", t2_pv_freeze = "T2 PVFZ", t2_cutoff = "T2 CUT",
@@ -6483,6 +7239,8 @@ local SHORT = {
   -- the ROUTE page: its cursor and the selected send's amount
   route_sel = "SEND", ["@route_amt"] = "AMT",
   track_sel = "TRACK", ["@route_to"] = "TO", ["@trk_level"] = "LEVEL",
+  ["@trk_pan"] = "PAN", ["@pop_send"] = "SEND", ["@pick"] = "VOICE", ["@pick_src"] = "SRC",
+  ["@pick_type"] = "TYPE", ["@pick_slot"] = "SLOT", ["@pick_track"] = "TRACK",
 }
 -- tracks 3 and 4 (four): track 2's words with the number changed, and the
 -- sends as "2>3" (from track 2 into track 3). Built once, at load.
@@ -6519,7 +7277,7 @@ local FULL = {
   ["@rec_src"] = "SOURCE", rec_source = "SOURCE",
   ["@tempo"] = "TEMPO", clock_tempo = "TEMPO",
   density = "DENSITY",
-  warp_window = "WINDOW", warp_rand = "RANDOM",
+  warp_window = "WIN", warp_rand = "RANDOM",   -- (WIN: WINDOW met K3's VOICE)
   cut_source = "SOURCE",
   cutoff = "CUTOFF", resonance = "RESO", drive = "DRIVE",
   delay_fb = "FEEDBACK",
@@ -6563,12 +7321,18 @@ local RATE_IDS = { scan = true, tape_rate = true,
                    t4_scan = true, t4_pitch = true }
 -- the modulators' params, for their footer values: LFO_OF[id] = { i, word }
 local LFO_OF, LFO_NAME = {}, {}
-for i = 1, 4 do
+for i = 1, 8 do
   LFO_NAME[i + 1] = "LFO" .. i
   for _, w in ipairs({ "target", "depth" }) do
     LFO_OF["lfo" .. i .. "_" .. w] = { i, w }
   end
+  -- (the 118th change: eight modulators, and an ENV's SOURCE on K1+E2)
+  local p = "lfo" .. i .. "_"
+  SHORT[p .. "depth"], SHORT[p .. "period"], SHORT[p .. "target"] = "DPT", "PER", "TGT"
+  FULL[p .. "depth"], FULL[p .. "period"], FULL[p .. "target"] = "DEPTH", "PERIOD", "TARGET"
+  SHORT[p .. "src"], FULL[p .. "src"] = "SRC", "SOURCE"
 end
+SHORT["@pick_shape"], SHORT["@pick_rule"], SHORT["@pick_track"] = "SHAPE", "RULE", "TRACK"
 local T2_KEY = {}
 for k in pairs(SHORT) do
   local b = k:match("^t%d_(.+)$")
@@ -6606,6 +7370,7 @@ local function fmt_value(id)
     if math.abs(db) < 0.05 then db = 0 end
     return string.format(db > 0 and "+%.1fDB" or "%.1fDB", db)
   end
+  if key == "pan" then return U.panv(params:get(id)) end
   if key == "route_sel" then                    -- the cell: from > to
     local r = C.route_cur and C.route_cur()
     return r and SHORT[r.id] or "-"
@@ -6679,6 +7444,12 @@ local function fmt_value(id)
       local t = 0.03 * 40 ^ v
       return t >= 1 and string.format("%.2fS", t) or string.format("%dMS", floor(t * 1000 + 0.5))
     end
+    if fx == 8 then return M.FX.STEP_W[floor(v * 7 + 0.5) + 1] end   -- PITCH: its step
+    if fx == 9 then                     -- SHIFT: its hertz
+      local hz = 2 * 500 ^ v
+      return hz >= 100 and string.format("%dHZ", floor(hz + 0.5)) or string.format("%.1fHZ", hz)
+    end
+    if fx == 10 then return M.FX.VOWEL_W[floor(v * 4 + 0.5) + 1] end -- VOWEL: the nearest
     return string.format("%d%%", floor(v * 100 + 0.5))
   end
   if key == "cutoff" then
@@ -6725,7 +7496,11 @@ local SELECTOR_IDS = {
   route_sel = true, track_sel = true, ["@route_to"] = true,
   seq_slice = true, motion_lane = true, scene_slot = true, scene_slot_a = true,
   ["@mo_sel"] = true, ["@rec_src"] = true,
+  -- the sends' amount on TRACKS reads in the footer (AMT.40%), so that no
+  -- pop covers the column heads on the floor (the ninety-third change)
+  ["@route_amt"] = true,
 }
+M.NO_POP = { ["@route_amt"] = true, ["@pick_row"] = true }   -- (the rows read their own value)
 
 local FY = 58  -- the footer text row (four quiet words)
 
@@ -6742,15 +7517,19 @@ local FY = 58  -- the footer text row (four quiet words)
 local function past_tap(f0) return C.frame - f0 >= C.TAP_FRAMES end
 local function arc_start()
   if C.alt and C.k13_frame and C.page_erase() then
-    return C.k13_frame, "ERASE"
+    return C.k13_frame, C.page_erase_label() or "ERASE"
   end
   if not C.hold_frame then return end
   local hf, def = C.hold_frame(3)   -- (an `and` here would keep one value)
-  if hf then return hf, def.hold_label or "HOLD" end
+  -- (the picker's hold has no arc: its word is a white pill while held)
+  if hf and not def.pick then return hf, def.hold_label or "HOLD" end
 end
 local function fkey_draw(n, x)
   local def = C.key_def(n)
   local lab = def and def.label or "--"
+  -- a picker that is open names itself on its key (SHAPE, CHAIN: the 119th
+  -- change; VOICE and TYPE read the same either way)
+  if def and def.pick and C.pick and C.held[n] then lab = def.hold_label or lab end
   if n == 3 then
     local f0, word = arc_start()
     if f0 and past_tap(f0) then
@@ -6764,11 +7543,15 @@ local function fkey_draw(n, x)
     if C.held[n] and not def.dryerase then on = true end
   end
   local w = text_w(lab, 1)
-  if on then
-    screen.level(15)
-    screen.rect(x - 2, 56, w + 5, 8)
+  -- the pill is white at once on a press or a latch (the result of a hand)
+  -- and goes out over three frames (THE FADE, the 121st change)
+  local k = U.fade(U.SLOT.KEY + C.page * 4 + n, on, 4, 1)
+  if k > 0 then
+    local l = U.tween(0, 15, k)
+    screen.level(l)
+    screen.rect(x - 2, 57, w + 4, 7)   -- 2 px each side of the word, 1 above and below
     screen.fill()
-    ptext(lab, x, FY, 1, 0)
+    ptext(lab, x, FY, 1, l >= 8 and 0 or 6)
   else
     ptext(lab, x, FY, 1, 6)
   end
@@ -6789,6 +7572,8 @@ for k in pairs(SHORT) do
 end
 local function label_for(id, full)
   if not id then return "--" end
+  -- the picker's row in the hand names itself (the 114th change)
+  if id == "@pick_row" then return C.pick_row_word and C.pick_row_word() or "--" end
   id = T2_BASE[id] or id
   if full then return FULL[id] or SHORT[id] or string.upper(id) end
   return SHORT[id] or "--"
@@ -6827,13 +7612,21 @@ end
 -- framed black box just above the footer, right-anchored. the footer never
 -- changes shape; this box carries the number and vanishes with the swell.
 local function draw_big_value()
-  local tid
-  local e2, e3 = C.enc_param(2), C.enc_param(3)
-  if is_turning(e2) then tid = e2
-  elseif is_turning(e3) then tid = e3 end
-  if not tid then return end
-  local v = fmt_value(tid)
-  framed2x(v, 126 - (text_w(v, 2) + 9), 41)
+  -- THE VALUE POP: there on the first detent, y 40 to 55. It stays while the
+  -- knob turns and leaves in 2 frames: dim, gone.
+  local fid = C.flash_id
+  if not fid or C.mix_pop or M.NO_POP[fid] then return end
+  if fid ~= C.enc_param(2) and fid ~= C.enc_param(3) then return end
+  local left = C.flash_until - C.frame
+  if left < 0 then return end
+  local v = fmt_value(fid)
+  local w = text_w(v, 2) + 8   -- 4 px inside the frame each side, 2 above and below
+  local bx = 125 - w       -- the frame's right edge is x 126
+  -- it leaves over three frames, down the greys (THE FADE, the 121st change)
+  local k = left >= 3 and 4 or left + 1
+  U.R(bx, 40, w + 2, 16, 0)
+  U.frame(bx, 40, w + 2, 16, U.tween(U.HAIR, U.VAL, k))
+  ptext(v, bx + 5, 43, 2, U.tween(U.RAIL, 15, k))
 end
 
 -- footer: K2 K3 | E2· E3· — four quiet words that never lie about the keys.
@@ -6866,19 +7659,13 @@ local function draw_footer()
       keys_right = ax + 7
       FOOT.arc = ax + 4
       local frac = clamp(dt / C.ERASE_FRAMES, 0, 1)
-      screen.level(4)
-      for a = 0, 2 * math.pi, 0.22 do
-        screen.rect(ax + cos(a) * 3.2, ay + sin(a) * 3.2, 1, 1)
+      -- a ring of eight pips that fills
+      for i = 0, 7 do
+        local a = -PI / 2 + i * PI / 4
+        screen.level((i / 8) < frac and 15 or U.RAIL)
+        screen.rect(floor(ax + cos(a) * 3 + 0.5), floor(ay + sin(a) * 3 + 0.5), 1, 1)
+        screen.fill()
       end
-      screen.fill()
-      screen.level(15)
-      local a = -math.pi / 2
-      local a1 = -math.pi / 2 + 2 * math.pi * frac
-      while a < a1 do
-        screen.rect(ax + cos(a) * 3.2, ay + sin(a) * 3.2, 1, 1)
-        a = a + 0.1
-      end
-      screen.fill()
     end
   end
   local e3x = flabel_r(C.enc_param(3), 126, keys_right)
@@ -6906,86 +7693,17 @@ local FILT_GRID_X, FILT_GRID_LBL = {}, { "100", "1K", "10K" }
 for i, f in ipairs({ 100, 1000, 10000 }) do
   FILT_GRID_X[i] = floor(log(f / 20) / log(1000) * 127 + 0.5)
 end
-local FILT_TOP, FILT_BOT = 14, 46
+local FILT_TOP, FILT_BOT = 22, 45   -- the stage (the title row is above it)
 local FILT_DB_TOP, FILT_DB_RANGE = 18, 48
 local FILT_DB0_Y = floor(FILT_TOP
   + FILT_DB_TOP * (FILT_BOT - FILT_TOP) / FILT_DB_RANGE + 0.5)
 
 -- MIX: master/input peak-hold pips (slow decay, static state)
-local vu_peak = { 0, 0 }
+local vu_peak = { 0, 0, 0, 0 }   -- in L, in R, out L, out R
 local vu_last_frame = -1
 
 -- PADS: per-pad "a voice is sounding" flags, refilled each frame
 local pad_lit = {}
-
--- ============================================================================
--- 1 · TAKE — the material (one strip: recorded bright, unwritten dotted,
---     window brackets inside; write head + seconds + ready-bracket while
---     armed; hatched while marked by the erase arc)
--- ============================================================================
-local TK_MID, TK_HALF = 30, 11
-
--- TAKE's top row. Right: the window locked to the clock ("1 BAR"), and
--- "ON SND" while a record would wait for sound, so you know before you arm.
--- Left: "<" while an UNDO is kept, then the chips of a writer that re-touches
--- the buffer (RSMP, REGN). What K3's SNAP or UNDO just did takes the whole row
--- for a moment: the action proves it happened.
-local REC_INTO = { "TRACK 1", "TRACK 2", "TRACK 3", "TRACK 4" }
-local REC_THEN = { "THEN 2", "THEN 3", "THEN 4" }
-local REC_LAST = "THEN STOP"
-local function take_top_row(frame, rec)
-  if C.take_msg and (frame - (C.take_msg_at or -1e9)) < FPS * 1.2 then
-    screen.level(0); screen.rect(0, 11, 128, 7); screen.fill()
-    ptext_c(C.take_msg, 64, 12, 1, 12)
-    return
-  end
-  local rx = 126
-  local wb = floor(pget("win_beats", 1) + 0.5)
-  if wb > 1 then
-    local name = C.WIN_BEAT_NAMES[wb]
-    ptext_r(name, rx, 12, 1, 6)
-    rx = rx - text_w(name, 1) - 5
-  end
-  -- the clock, while a take or the window follows it (the seventieth change)
-  if (wb > 1 or pget("rec_sync", 1) > 1) and C.clock_word and not (rec and wb > 1) then
-    local w = C.clock_word()
-    ptext_r(w, rx, 12, 1, 5)
-    rx = rx - text_w(w, 1) - 5
-  end
-  if not rec and pget("rec_wait", 0) == 1 and pget("pre_level", 0) < 0.001 then
-    ptext_r("ON SND", rx, 12, 1, 5)
-  end
-  local bx = 2
-  -- (four) what is being recorded, in words: REC, the track, and with
-  -- REC END on ONE-SHOT the track it goes on to
-  if rec then
-    local n = C.tsel and C.tsel() or 1
-    bx = bx + chip("REC", bx, 12) + 3
-    ptext(REC_INTO[n], bx, 12, 1, 15)
-    bx = bx + text_w(REC_INTO[n], 1) + 4
-    if C.sync_stop then
-      -- a take on the clock: the stop waits for the line
-      ptext(C.rec_sync_word() == "BEAT" and "STOP ON BEAT" or "STOP ON BAR", bx, 12, 1, 12)
-    elseif pget("rec_end", 1) == 2 then
-      ptext(n < 4 and REC_THEN[n] or REC_LAST, bx, 12, 1, 6)
-    end
-    return
-  end
-  if C.undo_ready and C.undo_ready() then
-    ptext("<", bx, 12, 1, 6)
-    bx = bx + 7
-  end
-  if C.sync_arm then
-    -- a new take on the clock waits for the line (steady: no blink)
-    ptext(C.rec_sync_word() == "BEAT" and "REC ON BEAT" or "REC ON BAR", bx, 12, 1, 12)
-    return
-  end
-  if not rec then
-    -- resample/regen: the buffer is being re-touched by output
-    if pget("resample", 0) > 0 then bx = bx + chip("RSMP", bx, 12) + 2 end
-    if pget("regen", 0) > 0 then chip("REGN", bx, 12) end
-  end
-end
 
 -- four: VOICE and FILTER draw the track they address (C.tid picks the
 -- id). tp reads the selected track's value of a track 1 id; the read head
@@ -7023,161 +7741,267 @@ local function track_live(n)
   return pget(TK[n].mode, 1) ~= 1 and pget(TK[n].level, 1) > 0.001
     and C.track_gain(n) > 0
 end
-M.on_t2 = on_t2
+
+-- ============================================================================
+-- 1 · TAKE — the material (doc/ui-design.md, 3.1). The stage is the take,
+--     not the buffer: the recorded material from its start, 8 s at least,
+--     so a first pass fills the stage from the left. Inside the window the
+--     wave is at VAL, outside at LAB. The window is two brackets. THE NEEDLE
+--     reads, THE FLAG writes (hollow: where the next pass writes). The floor
+--     is THE MAP: where that sits in the 60 s. While a pass records the floor
+--     is the stereo input meter and the count is at 2x at the bottom right.
+--     (Fields of M.TK: this file is at Lua's limit of 200 locals.)
+-- ============================================================================
+M.TK = { X0 = 2, X1 = 125, MID = 33, HALF = 10, lo = 0, span = 1,
+  land = nil, land_from = 1, was_rec = false, SAY = {},
+  INTO = { "T1", "T2", "T3", "T4" },
+  THEN = { "THEN 2", "THEN 3", "THEN 4", "THEN STOP" } }
+-- the buffer fraction f on the stage's x, and back (the view of the last draw)
+function M.take_x(f)
+  local T = M.TK
+  return T.X0 + floor((f - T.lo) / T.span * (T.X1 - T.X0) + 0.5)
+end
+-- where the material ends in a strip (0..1), the last bin with sound in it
+function M.TK.mat_hi(bins)
+  for i = #bins, 1, -1 do
+    if bins[i] > 0.002 then return i / #bins end
+  end
+  return 0
+end
+
+-- TAKE's title row (2.4): the chip REC while a pass records (a tag while it is
+-- armed and waits), the SOURCE of the next take as a tag, then the quiet
+-- words: UNDO, DUB, RSMP, REGN, ON SND, the clock's rule, the window lock.
+-- The state word is the window's length.
+local function take_top_row(frame, rec, armed)
+  U.title()
+  local n = C.tsel and C.tsel() or 1
+  -- (the 113th change) while a pass runs the SOURCE is the chip, white while
+  -- it writes: REC is the footer's word, the blinking cell and the flag, and
+  -- a second REC here said it twice
+  local src = C.SRC_NAMES and C.SRC_NAMES[floor(pget("rec_source", 1) + 0.5)] or "IN"
+  if rec or armed then U.t_chip(src, rec and not C.rec_waiting)
+  else U.t_tag(src, U.LAB + 1) end
+  if rec then
+    if C.sync_stop then
+      U.t_word(C.rec_sync_word() == "BEAT" and "STOP ON BEAT" or "STOP ON BAR", U.HAND)
+    elseif pget("rec_end", 1) == 2 then
+      U.t_word(M.TK.THEN[n])
+    end
+  else
+    if C.sync_arm then
+      U.t_word(C.rec_sync_word() == "BEAT" and "ON BEAT" or "ON BAR", U.VAL)
+    elseif pget("rec_wait", 0) == 1 and pget("pre_level", 0) < 0.001 then
+      U.t_word("ON SND", armed and U.VAL or U.LAB)
+    end
+    if not armed then
+      if C.undo_ready and C.undo_ready() then U.t_word("UNDO") end
+      if pget("pre_level", 0) > 0.001 then U.t_word("DUB") end
+      if pget("resample", 0) > 0 then U.t_word("RSMP") end
+      if pget("regen", 0) > 0 then U.t_word("REGN") end
+    end
+  end
+  local wb = floor(pget("win_beats", 1) + 0.5)
+  if wb > 1 and not rec then U.t_word(C.WIN_BEAT_NAMES[wb]) end
+  -- the state word: the window's length at rest. While a pass runs or waits
+  -- the count stands there (body_TAKE draws it)
+  if not (rec or armed) and C.wave_any then
+    local lo, hi = track_window()
+    U.t_state(U.secs((hi - lo) * (C.BUF_SECS or 60)))
+  end
+end
+
+M.TK.EMPTY, M.TK.LOAD, M.TK.WAIT = "EMPTY - K2 REC", "OR K3 LOAD", "WAIT"
+-- THE COUNT (the 113th change): where the window's length stands at rest,
+-- the seconds of the pass at 2x (1x when the title row's words leave no
+-- room), WAIT while it waits for sound, or four pips that fill to the bar
+-- line while it waits for the clock
+function M.TK.count(frame, rec, armed, wph)
+  if C.sync_arm then
+    local b = C.beats and (C.beats() % 4) or 0
+    for k = 0, 3 do
+      local x = 92 + k * 9
+      if k < b then U.R(x, 11, 7, 9, k == floor(b) and U.HAND or U.VAL)
+      else U.frame(x, 11, 7, 9, U.LAB) end
+    end
+    return
+  end
+  -- (an aligned pass loops in its window: its seconds count by the frame)
+  local el = C.rec_aligned and (frame - (C.rec_arm_frame or frame)) / FPS
+    or ((wph - (C.rec_arm_phase or 0)) % 1) * (C.BUF_SECS or 60)
+  local str = C.rec_waiting and M.TK.WAIT or U.secs(el)
+  local l = C.rec_waiting and U.VAL or U.HAND
+  local tw = text_w(str, 2)
+  if U.tx + tw + 2 <= 126 then ptext(str, 126 - tw, 11, 2, l)
+  else ptext_r(str, 126, 13, 1, l) end
+end
+-- THE INPUT on the floor while a pass runs: two 1 px lines under the map,
+-- left over right. The rails are HAIR, the clean zone on them (-12 to -3
+-- dB, wordless) RAIL, the level VAL. While it waits for sound the
+-- threshold is a white tick across both.
+M.TK.CLEAN0, M.TK.CLEAN1 = floor(sqrt(10 ^ (-12 / 20)) * 123 + 0.5), floor(sqrt(10 ^ (-3 / 20)) * 123 + 0.5)
+function M.TK.meter()
+  local T = M.TK
+  for k = 0, 1 do
+    local y = 52 + k * 2
+    local a = sqrt(clamp(amp_in[k + 1], 0, 1))
+    U.R(2, y, 124, 1, U.HAIR)
+    U.R(2 + T.CLEAN0, y, T.CLEAN1 - T.CLEAN0, 1, U.RAIL)
+    if a > 0.005 then U.R(2, y, max(1, floor(a * 123 + 0.5)), 1, U.VAL) end
+  end
+  if C.rec_waiting then
+    U.vl(2 + floor(sqrt(clamp(pget("rec_thresh", 0.02), 0, 1)) * 123 + 0.5), 52, 54, U.HAND)
+  end
+end
+-- a pass that closed lands (2.9): THE SAY reads its length, and the stage
+-- zooms onto the take in 3 frames. Called once a frame (M.update_wave).
+function M.TK.watch()
+  local T = M.TK
+  local writing = pget("rec", 0) == 1 and pget("freeze", 0) == 0
+    and not C.rec_waiting and not C.sync_arm
+  if T.was_rec and pget("rec", 0) == 0 and C.wave_any then
+    local lo, hi = track_window()
+    local s = floor((hi - lo) * (C.BUF_SECS or 60) * 10 + 0.5)
+    U.say(T.SAY[max(0, min(600, s))], false)
+    T.land, T.land_from = C.frame, T.span
+  end
+  T.was_rec = writing
+end
 
 local function body_TAKE(frame)
+  local T = M.TK
   local rec = pget("rec", 0) == 1 and pget("freeze", 0) == 0
+  local armed = not rec and (C.sync_arm or false)
+  local secs = C.BUF_SECS or 60
   if not C.wave_any and not rec then
-    screen.level(3)
-    for x = 2, 125, 3 do screen.rect(x, TK_MID, 1, 1) end
-    screen.fill()
-    ptext_c("EMPTY - K2 REC", 64, 24, 1, 10)
-    ptext_c("OR PARAMS > LOAD", 64, 34, 1, 5)
-    take_top_row(frame, rec)
+    take_top_row(frame, rec, armed)
+    U.hl(2, 125, T.MID, U.HAIR)
+    U.invite(T.EMPTY, T.LOAD)
+    U.map(nil, nil, nil, nil)
+    if armed then T.count(frame, rec, armed, 0) end
     return
   end
   -- the window of the FOCUSED track (four): TAKE 2 edits track 2's
   local lo, hi = track_window()
-  local wx = clamp(C.rec_phase, 0, 1) * 127
-  -- marked for erase: K1+K3 held past the tap window on this page
-  local marked = C.k13_frame ~= nil
-    and past_tap(C.k13_frame) and not C.k13_fired
-  -- the material: bright inside the window, dim outside, hot behind the
-  -- write head; the unwritten buffer is a dotted centerline
-  local run = 0
-  for x = 0, 127 do
-    local a = wave[x + 1]
+  local wph = clamp(C.rec_phase, 0, 1)
+  -- THE VIEW: from the buffer's start, as far as the material, the window or
+  -- the write head reach, 8 s at least
+  local mat = T.mat_hi(wave)
+  local span = max(mat, hi, 8 / secs)
+  if rec then span = max(span, wph + 0.5 / secs) end
+  span = min(span, 1)
+  -- the landing: the view zooms from where it was in 3 frames
+  if T.land then
+    local i = frame - T.land
+    if i >= 3 or i < 0 then T.land = nil
+    else span = T.land_from + (span - T.land_from) * U.ease(3, i + 1) end
+  end
+  T.lo, T.span = 0, span
+  local X0, X1, MID, HALF = T.X0, T.X1, T.MID, T.HALF
+  local w = X1 - X0
+  local n = #wave
+  local wx = M.take_x(wph)
+  -- marked for erase: K1+K3 held past the tap window; the hatch fills the
+  -- wave from the left in step with the footer's ring
+  local hatch = -1
+  if C.k13_frame ~= nil and past_tap(C.k13_frame) and not C.k13_fired then
+    hatch = X0 + floor(clamp((frame - C.k13_frame) / C.ERASE_FRAMES, 0, 1) * w + 0.5)
+  end
+  -- the material, one column for each x: the loudest of its bins
+  local per = span * n / w
+  local cur
+  for x = X0, X1 do
+    local f0 = (x - X0) / w * span
+    local i0 = floor(f0 * n) + 1
+    local a = wave[i0] or 0
+    for i = i0 + 1, min(n, floor(i0 + per)) do
+      if wave[i] > a then a = wave[i] end
+    end
     if a > 0.002 then
-      local h = clamp(sqrt(min(a * 2, 1)) * TK_HALF, 1, TK_HALF)
-      local nx = x / 127
-      local lvl = (nx >= lo and nx <= hi) and 12 or 4
+      local h = clamp(floor(sqrt(min(a * 2, 1)) * HALF + 0.5), 1, HALF)
+      local l = (f0 >= lo and f0 <= hi) and U.VAL or U.LAB
       if rec then
         local d = wx - x
-        if d >= 0 and d < 12 then lvl = 15 - floor(d / 3) end
+        if d >= 0 and d < 10 then l = U.HAND - floor(d / 2) end   -- fresh
       end
-      if marked then lvl = 3 end
-      if lvl ~= run then
-        if run ~= 0 then screen.stroke() end
-        screen.level(lvl)
-        run = lvl
-      end
-      screen.move(x, TK_MID - h)
-      screen.line(x, TK_MID + h)
-    end
-  end
-  if run ~= 0 then screen.stroke() end
-  screen.level(3)
-  for x = 0, 126, 3 do
-    if (wave[x + 1] or 0) <= 0.002 then screen.rect(x, TK_MID, 1, 1) end
-  end
-  screen.fill()
-  if marked then                    -- danger hatch: the object, marked
-    screen.level(11)
-    for y = TK_MID - TK_HALF, TK_MID + TK_HALF do
-      for x = 0, 127, 4 do
-        local xx = x + (y % 4)
-        if (wave[xx + 1] or 0) > 0.002 then screen.rect(xx, y, 1, 1) end
+      if x <= hatch then
+        if cur then screen.fill(); cur = nil end
+        -- the hatch: every other pixel on a diagonal
+        for y = MID - h, MID + h do
+          if (x + y) % 3 == 0 then U.R(x, y, 1, 1, U.LAB) end
+        end
+      else
+        -- one fill for each run of columns at one level
+        if l ~= cur then
+          if cur then screen.fill() end
+          screen.level(l)
+          cur = l
+        end
+        screen.rect(x, MID - h, 1, 2 * h + 1)
       end
     end
-    screen.fill()
   end
-  -- window brackets, with feet (the region that plays)
-  screen.level(15)
-  for k = 1, 2 do
-    local e = (k == 1 and lo or hi) * 127
-    screen.move(e, TK_MID - TK_HALF - 2)
-    screen.line(e, TK_MID + TK_HALF + 2)
+  if cur then screen.fill() end
+  -- the rest of the stage: a hair line
+  local mx = M.take_x(mat)
+  if mx < X1 then U.hl(max(X0, mx + 1), X1, MID, U.HAIR) end
+  -- the window: two brackets. The one a knob moves is 2 px thick and the
+  -- other one drops to VAL (2.5)
+  local fid = C.frame < C.flash_until and C.flash_id
+  local s_id, e_id = C.tid("pos_start"), C.tid("pos_end")
+  local turning = fid == s_id or fid == e_id or fid == "@win_move"
+  local lx, rx = M.take_x(lo), M.take_x(hi)
+  if T.land then   -- the brackets come in from the edges
+    local k = U.ease(3, frame - T.land + 1)
+    lx = floor(X0 + (lx - X0) * k + 0.5)
+    rx = floor(X1 + (rx - X1) * k + 0.5)
   end
-  screen.stroke()
-  screen.level(15)
-  screen.rect(lo * 127 + 1, TK_MID - TK_HALF - 2, 2, 1)
-  screen.rect(lo * 127 + 1, TK_MID + TK_HALF + 2, 2, 1)
-  screen.rect(hi * 127 - 2, TK_MID - TK_HALF - 2, 2, 1)
-  screen.rect(hi * 127 - 2, TK_MID + TK_HALF + 2, 2, 1)
-  screen.fill()
-  if rec then
-    -- no blinking window frame (play-tested as "way too much"): the
-    -- sweeping write head, the big elapsed seconds, the IN meter, the words
-    -- REC TRACK n and the header's blinking track box already say REC.
-    screen.level(15)                -- the write head
-    screen.move(wx, TK_MID - TK_HALF - 2)
-    screen.line(wx, TK_MID + TK_HALF + 2)
-    screen.stroke()
-    -- elapsed seconds: the one number a performer needs
-    -- ...or, armed to start on sound and none yet, WAIT. From x 84 the
-    -- widest count (60.0S, 42px at 2x) ends at 125. From 88 every count
-    -- from 20 s on lost the last two columns of its S off the screen.
-    if C.rec_waiting then
-      ptext("WAIT", 84, 46, 2, 12)   -- steady: the header's track box is the blink
-    else
-      -- (an aligned pass loops in its window: its seconds count by the frame)
-      local el = C.rec_aligned and (frame - (C.rec_arm_frame or frame)) / FPS
-        or ((clamp(C.rec_phase, 0, 1) - C.rec_arm_phase) % 1) * C.BUF_SECS
-      ptext(string.format("%.1fS", el), 84, 46, 2, 15)
-    end
-    -- input meter with the record-ready bracket (peak inside = clean take)
-    ptext("IN", 2, 47, 1, 5)
-    local sig = sqrt(clamp(max(amp_in[1], amp_in[2]), 0, 1))
-    screen.level(1)
-    screen.rect(12, 48, 55, 5)
-    screen.fill()
-    screen.level(11)
-    screen.rect(12, 48, floor(sig * 55), 5)
-    screen.fill()
-    screen.level(8)                 -- the -12..-3dB zone, wordless
-    screen.rect(40, 46, 18, 1)
-    screen.rect(40, 45, 1, 2)
-    screen.rect(57, 45, 1, 2)
-    screen.fill()
+  for e = 1, 2 do
+    local x = e == 1 and lx or rx
+    local held = (e == 1 and fid == s_id) or (e == 2 and fid == e_id) or fid == "@win_move"
+    local l = (turning and not held) and U.VAL or U.HAND
+    U.vl(x, 22, 44, l)
+    if held then U.vl(x + (e == 1 and 1 or -1), 22, 44, l) end
+    local fx = e == 1 and x + 1 or x - 2
+    U.R(fx, 22, 2, 1, l)
+    U.R(fx, 44, 2, 1, l)
   end
-  -- the READ (playback) head, drawn LAST so it never hides behind the solid
-  -- WRITE head. distinct SHAPE, not just tone: a
-  -- DASHED column + a caret above the strip vs the write head's solid line +
-  -- comet-tail glow — so even when they cross you can tell read from write.
-  -- (four) only the focused track: every track has its own take, so the
-  -- other tracks' windows and heads are on other material and do not
-  -- belong over this wave (drawn here, they read as part of this take)
+  -- THE NEEDLE: the focused track's read head
   local focus = cur_track()
   local fmode = focus == 1 and pget("mode", 5) or pget(TK[focus].mode, 1)
-  if C.wave_any and fmode ~= 1 then
-    local phx = clamp(track_phase(), 0, 1) * 127
-    screen.level(15)
-    for y = TK_MID - TK_HALF, TK_MID + TK_HALF, 2 do screen.rect(phx, y, 1, 1) end
-    screen.rect(phx, TK_MID - TK_HALF - 3, 1, 1)          -- caret stem
-    screen.rect(phx - 1, TK_MID - TK_HALF - 4, 3, 1)      -- caret ▽ above the strip
-    screen.fill()
+  if fmode ~= 1 then
+    local hx = M.take_x(clamp(track_phase(), 0, 1))
+    if hx >= X0 and hx <= X1 then U.needle(hx) end
   end
-  -- WHERE THE NEXT PASS WRITES (the sixty-seventh change), while none runs:
-  -- a small solid mark under the strip. A new take starts at the buffer's
-  -- start, an aligned overdub at the play head, a free one at the write head
-  -- (where the last pass stopped). The user could not tell where a press of
-  -- REC would write (doc/ux-feedback.md, items 30 and 34).
-  if not rec and C.wave_any then
+  -- THE FLAG: solid where a pass writes now. Hollow where the next pass
+  -- writes: at the start for a new take, at the play head for an aligned
+  -- overdub, at the write head for a free one (the 67th change's mark)
+  if rec and not C.rec_waiting then
+    U.flag(clamp(wx, X0, X1), true)
+  else
     local at
-    if pget("pre_level", 0) < 0.001 then
-      at = 0
-    elseif C.aligns and C.aligns() then
-      at = fmode ~= 1 and track_phase() or lo
-    else
-      at = C.rec_phase
-    end
-    local mx = clamp(floor(clamp(at, 0, 1) * 127 + 0.5), 1, 126)
-    screen.level(10)
-    screen.rect(mx, TK_MID + TK_HALF + 3, 1, 1)
-    screen.rect(mx - 1, TK_MID + TK_HALF + 4, 3, 1)
-    screen.fill()
+    if pget("pre_level", 0) < 0.001 then at = 0
+    elseif C.aligns and C.aligns() then at = fmode ~= 1 and track_phase() or lo
+    else at = wph end
+    U.flag(clamp(M.take_x(clamp(at, 0, 1)), X0 + 2, X1 - 2), false)
   end
-  take_top_row(frame, rec)   -- last: a message's pocket covers the caret
+  take_top_row(frame, rec, armed)
+  -- the floor: THE MAP stays while a pass runs (its head is the write head
+  -- then), and under it the input as two 1 px lines. The count stands in
+  -- the title row (the 113th change)
+  if rec or armed then
+    T.count(frame, rec, armed, wph)
+    U.map(max(mat, wph), lo, hi, wph)
+    T.meter()
+  else
+    local fm = fmode ~= 1 and clamp(track_phase(), 0, 1) or nil
+    U.map(mat, lo, hi, fm)
+  end
 end
 
 -- ============================================================================
--- 2 · VOICE — how the take plays (mode rail + the mode's own texture)
+-- 2 · VOICE — how the take plays: the window, and each voice's picture
 -- ============================================================================
-local VOICE_RAIL = { { "PLAY", 5 }, { "GRAIN", 2 }, { "WARP", 3 }, { "PV", 4 }, { "CLOUD", 6 } }
-
-local function voice_wy(x, ph, rate)
-  return 33 + sin((x + ph) * 0.35 * rate) * 8
-end
 
 -- EROSION state: how aged the take is. The generation counter counts
 -- completed loop passes while eroding; drawn inside VOICE's PLAY texture
@@ -7215,491 +8039,776 @@ function M.erosion_reset() eros_gen, eros_acc = 0, 0 end
 
 -- GRAIN: the cloud the knobs make. Each grain is a short tick: DENSITY sets
 -- how many (3 to 40), SIZE how long each one is and how long it lives, and
--- grain JITTER how much the lengths differ. The x axis is the buffer, as the
--- window bar below it says, so the cloud sits on the play head and position
--- JITTER widens it over the window. The y axis is the stereo field, left at
--- the top: PAN moves the cloud and SPREAD scatters it. A grain fades in and
--- out over its life and drifts the way SPEED reads, except while a freeze
--- holds the read point (FREEZE, or the PV freeze that Clouds takes as its
--- own). The randoms come from `hash` on the frame, never from math.random,
--- so the orbit keeps its own sequence and a shot repeats. `pairs` (GRAIN):
--- the grains are stereo pairs, so half sit toward the left and half toward
--- the right, 1 - SPREAD from the middle (the engine's law); CLOUD scatters
--- each grain around the pan.
-local GR_MAX, GR_MID, GR_HALF = 40, 34, 11
-local function grain_cloud(frame, scan, pairs)
+-- grain JITTER how much the lengths differ. The x axis is the window, as the
+-- stage shows it, so the cloud sits on the play head and position JITTER
+-- widens it over the window. The y axis is the stereo field, left at the
+-- top: PAN moves the cloud and SPREAD scatters it. A grain fades in and out
+-- over its life and drifts the way SPEED reads, except while a freeze holds
+-- the read point (FREEZE, or the PV freeze that Clouds takes as its own).
+-- The randoms come from `hash` on the frame, never from math.random, so the
+-- orbit keeps its own sequence and a shot repeats. `pairs` (GRAIN): the
+-- grains are stereo pairs, so half sit toward the left and half toward the
+-- right, 1 - SPREAD from the middle (the engine's law); CLOUD scatters each
+-- grain around the pan. `blobs` (CLOUD): soft blocks of 1 to 4 px that swell
+-- and fade. `dim`: the old voice under a voice change.
+local GR_MAX, GR_MID, GR_HALF = 40, 33, 10
+local function grain_cloud(frame, scan, pairs, cx, reach0, blobs, dim)
   local sn = value_norm("size", tp("size", 0.1))
   local dn = value_norm("density", tp("density", 20))
   local spread = clamp(tp("spread", 0.5), 0, 1)
   local pan = clamp(tp("pan", 0), -1, 1)
   local pj = clamp(tp("pos_jitter", 0), 0, 1)
   local gj = clamp(tp("grain_jitter", 0), 0, 1)
-  local lo, hi = track_window()
   local n = 3 + floor(dn * (GR_MAX - 3) + 0.5)
   local life = 2 + floor(sn * 14 + 0.5)
-  local reach = 3 + pj * (hi - lo) * 127
-  local cx = clamp(track_phase(), 0, 1) * 127
+  local reach = reach0 or (3 + pj * 123)
   local held = pget("freeze", 0) == 1 or tp("pv_freeze", 0) == 1
   local drift = held and 0 or scan * 0.6
   for k = 1, n do
     local t = frame + floor(k * life / n)     -- the births are staggered
     local e = floor(t / life)                 -- this grain's generation
     local age = t - e * life
-    local len = max(1, floor((1 + sn * 10) * (1 + gj * (hash(k, e, 3) * 2 - 1)) + 0.5))
-    local x = (cx + (hash(k, e, 1) * 2 - 1) * reach + age * drift) % 128
+    local x = 2 + (cx - 2 + (hash(k, e, 1) * 2 - 1) * reach + age * drift) % 124
     local side = pairs and (k % 2 == 0 and 1 or -1) * (1 - spread) or 0
     local y = GR_MID + floor(clamp(pan + side + (hash(k, e, 2) * 2 - 1) * spread, -1, 1)
       * GR_HALF + 0.5)
-    screen.level(3 + floor(sin(PI * (age + 0.5) / life) * 12 + 0.5))
-    screen.rect(floor(x - len / 2), y, len, 1)
-    screen.fill()
+    local sw = sin(PI * (age + 0.5) / life)
+    local l = dim or (4 + floor(sw * 11 + 0.5))
+    if blobs then
+      local sz = max(1, floor((1 + hash(k, e, 3) * 3) * sw + 0.5))
+      U.R(floor(x - sz / 2), y - floor(sz / 2), sz, sz, l)
+    else
+      local len = max(1, floor((1 + sn * 10) * (1 + gj * (hash(k, e, 3) * 2 - 1)) + 0.5))
+      U.R(floor(x - len / 2), y, len, 1, l)
+    end
   end
 end
 
--- the mode rail: the active word inverted; OFF dims the whole rail
-local function mode_rail(mode)
-  -- five words on 128px: the gap is what the words leave, at most 8
-  local tw = 0
-  for i = 1, #VOICE_RAIL do tw = tw + text_w(VOICE_RAIL[i][1], 1) end
-  local gap = min(8, floor((122 - tw) / (#VOICE_RAIL - 1)))
-  local x = 3
-  for _, m in ipairs(VOICE_RAIL) do
-    local w = text_w(m[1], 1)
-    if m[2] == mode then
-      screen.level(15)
-      screen.rect(x - 2, 11, w + 5, 9)
-      screen.fill()
-      ptext(m[1], x, 13, 1, 0)
-    else
-      ptext(m[1], x, 13, 1, mode == 1 and 2 or 5)
-    end
-    x = x + w + gap
+-- VOICE (doc/ui-design.md, 3.2): the stage is the WINDOW, drawn from the real
+-- take, and each voice draws how it reads it. (Fields of M.VO: this file is
+-- at Lua's limit of 200 locals.)
+M.VO = { A = {}, X0 = 2, X1 = 125, prev = nil, from = nil, at = -99,
+  -- (LIVE is GRAIN on LIVE since the ninety-seventh change: its tag says so)
+  NAME = { "OFF", "GRAIN", "WARP", "PV", "PLAY", "CLOUD", "GRAIN" },
+  -- the grain randoms' words (the 108th change): the scale, by its option
+  SCALE = { false, "OCT", "5TH", "MIN", "MAJ" },
+  -- LIVE's state word (the 109th change): WRITING, FB while the feedback is
+  -- up, and the division while the delay is on the clock. Built once,
+  -- WRITE[fb][sync].
+  WRITE = { [false] = {}, [true] = {} } }
+do
+  local names = { "FREE", "1/16", "1/8", "1/8.", "1/4", "1/4.", "1/2", "1 BAR" }
+  for s = 1, #names do
+    local div = s > 1 and (" " .. names[s]) or ""
+    M.VO.WRITE[false][s] = "WRITING" .. div
+    M.VO.WRITE[true][s] = "WRITING FB" .. div
   end
+end
+function M.VO.writing()
+  local s = clamp(floor(pget(C.tid and C.tid("live_sync") or "live_sync", 1) + 0.5), 1, 8)
+  return M.VO.WRITE[pget(C.tid and C.tid("clouds_fb") or "clouds_fb", 0) > 0.001][s]
+end
+for x = 0, 127 do M.VO.A[x] = 0 end
+M.VO.GEN = {}
+for g = 0, 99 do M.VO.GEN[g] = "GEN " .. g end
+-- the window's loudness for each column of the stage, into M.VO.A
+function M.VO.fill(lo, hi)
+  local A, n = M.VO.A, #wave
+  local span = max(hi - lo, 0.0001)
+  local per = span * n / 123
+  for x = 2, 125 do
+    local i0 = floor((lo + (x - 2) / 123 * span) * n) + 1
+    local a = wave[i0] or 0
+    for i = i0 + 1, min(n, floor(i0 + per)) do
+      if wave[i] > a then a = wave[i] end
+    end
+    A[x] = a > 0.002 and clamp(floor(sqrt(min(a * 2, 1)) * 9 + 0.5), 1, 9) or 0
+  end
+end
+-- the take in the window, at one level (a voice's ground)
+function M.VO.ground(l, x0, x1, half)
+  local A = M.VO.A
+  screen.level(l)
+  for x = max(2, x0 or 2), min(125, x1 or 125) do
+    local a = A[x]
+    if half then a = min(a, half) end
+    if a > 0 then screen.rect(x, 33 - a, 1, 2 * a) end
+  end
+  screen.fill()
+end
+-- the take in the window as its outline: the top and the bottom edge, 1 px,
+-- joined from column to column (a voice that is off, a track that is silent)
+function M.VO.outline(l)
+  local A = M.VO.A
+  local prev = A[2]
+  screen.level(l)
+  for x = 2, 125 do
+    local a = A[x]
+    local lo, hi = min(a, prev), max(a, prev)
+    screen.rect(x, 33 - hi, 1, hi - lo + 1)
+    screen.rect(x, 33 + lo, 1, hi - lo + 1)
+    prev = a
+  end
+  screen.fill()
+end
+-- PLAY: the take solid at VAL, and a comet behind the needle as long as the
+-- speed, on the side the head came from. With erosion the take loses pieces.
+function M.VO.play(frame, hx, scan, dim)
+  local A = M.VO.A
+  M.VO.ground(dim or U.VAL)
+  if dim then return end
+  local n = floor(4 + min(abs(scan), 2) * 6)
+  local dir = scan < 0 and -1 or 1
+  for d = 1, n do
+    local x = hx - d * dir
+    if x >= 2 and x <= 125 and A[x] > 0 then
+      U.R(x, 33 - A[x], 1, 2 * A[x], U.HAND - floor(d * 5 / n))
+    end
+  end
+  local e = on_t2() and 0 or clamp(pget("erode", 0), 0, 1)   -- track 1 only
+  if e > 0 then
+    for x = 2, 125 do
+      if hash(x, 7, eros_gen) < e * 0.7 then
+        U.R(x, 33 - floor(hash(x, 3, 1) * 9), 1, 2 + floor(hash(x, 5, 1) * 5), 0)
+      end
+    end
+  end
+end
+-- a lens-shaped window of WARP, w px each way of cx
+function M.VO.lens(cx, w, l)
+  for x = max(2, cx - w), min(125, cx + w) do
+    local a = floor(9 * cos((x - cx) / w * PI / 2) + 0.5)
+    U.R(x, 33 - a, 1, 1, l)
+    U.R(x, 33 + a, 1, 1, l)
+  end
+end
+-- WARP: four windows overlap round the head. The one that reads is at HAND
+-- and holds its piece of the take at VAL. WINDOW is their width, RANDOM
+-- their scatter.
+function M.VO.warp(frame, hx, dim)
+  if not dim then M.VO.ground(U.RAIL) end
+  local w = 6 + floor(value_norm("warp_window", tp("warp_window", 0.1)) * 22 + 0.5)
+  local rnd = clamp(tp("warp_rand", 0), 0, 1)
+  local hop = w / 2
+  local base = floor((hx - 2) / hop) * hop + 2
+  for k = -2, 1 do
+    local cx = floor(base + k * hop + hop / 2 + (hash(k + base, 9, 1) - 0.5) * rnd * 14)
+    if not dim and k == 0 then M.VO.ground(U.VAL, cx - w + 2, cx + w - 2, 7) end
+    M.VO.lens(cx, w, dim or (k == 0 and U.HAND or U.LAB))
+  end
+end
+-- PV: the take as columns 4 px apart. The columns at the head are bright
+-- and restless; a held head keeps them restless (the sound goes on).
+function M.VO.pv(frame, hx, dim)
+  local A = M.VO.A
+  for x = 3, 125, 4 do
+    local d = abs(x - hx)
+    local wob = (d < 6 and not dim) and floor(hash(x, frame, 3) * 4) or 0
+    local a = max(2, min(20, A[x] * 2 + wob))
+    U.R(x, 44 - a, 2, a, dim or (d < 3 and U.HAND or (d < 10 and U.VAL or U.LAB)))
+  end
+end
+-- one voice's picture; `dim` (a level, or nil) draws it flat at that level:
+-- the old voice under a voice change, a voice that starts or stops
+function M.VO.tex(mode, frame, hx, scan, dim)
+  if mode == 5 then M.VO.play(frame, hx, scan, dim)
+  elseif mode == 3 then M.VO.warp(frame, hx, dim)
+  elseif mode == 4 then M.VO.pv(frame, hx, dim)
+  elseif mode == 2 or mode == 6 then
+    if not dim then M.VO.ground(U.RAIL) end
+    grain_cloud(frame, scan, mode == 2, hx, nil, mode == 6, dim)
+  end
+end
+-- LIVE: the ring. The flag writes round the window, the fresh input bright
+-- behind it, and the POS line from the grains to the flag. Locked: the flag
+-- is hollow and the ring is a take.
+function M.VO.ring(frame, rx, scan, locked)
+  local secs = C.BUF_SECS or 60
+  local lo, hi = track_window()
+  local span = max(hi - lo, 0.0001)
+  local pos = clamp(tp("clouds_pos", 0.5), 0, 1)
+  local dist = min(floor(pos * pos * 4 / secs / span * 123 + 0.5), 120)
+  local wx = 2 + (rx - 2 + dist) % 124
+  M.VO.ground(U.RAIL)
+  if not locked then
+    local A = M.VO.A
+    for i = 1, 30 do
+      local x = wx - i
+      if x >= 2 and A[x] > 0 then U.R(x, 33 - A[x], 1, 2 * A[x], max(U.RAIL + 1, 10 - floor(i / 4))) end
+    end
+  end
+  -- POS: how far behind the flag the grains read
+  if wx > rx + 3 then
+    U.hl(rx, wx - 3, 23, U.LAB)
+    U.vl(rx, 22, 24, U.LAB)
+  end
+  U.flag(wx, not locked, U.VAL)
+  if locked then U.vl(wx, 26, 44, U.LAB) end
+  grain_cloud(frame, scan, true, rx, 7)
 end
 
 local function body_VOICE(frame)
-  local mode = tp("mode", 5)
+  local V = M.VO
+  local mode = clamp(floor(tp("mode", 5) + 0.5), 1, 7)
   local held_pv = tp("pv_freeze", 0) == 1
-  mode_rail(mode)
-  -- HELD: the PV freeze is heard in PV, in GRAIN (the head stops, the
-  -- grains go on) and in CLOUD (the Clouds freeze). In PLAY and WARP it
-  -- waits, dim.
-  -- (under the rail's right end: the five words fill its row)
-  if mode == 1 then ptext_r("OFF", 126, 22, 1, 8)
-  elseif held_pv then
-    ptext_r("HELD", 126, 22, 1, (mode == 4 or mode == 2 or mode == 6) and 12 or 4)
-  end
-  -- the texture IS the mode, drawn from the playing motion (drifts with
-  -- scan, stands still frozen, lies flat when the voice is freed/silent)
   local scan = tp("scan", 1)
-  local rate = max(abs(scan), 0.05)
-  local ph = (held_pv and mode == 4) and 0 or frame * 0.8 * scan
-  -- silent = nothing recorded, OR the engine deck is choked (STOP, or MIX
-  -- thrown fully to tape): the engine halts the read head then, so the
-  -- texture lies flat and the playhead goes, as everywhere else
-  local silent = not C.wave_any or (C.mix_gains()) <= 0.001
-    or (on_t2() and pget(TK[cur_track()].level, 1) <= 0.001)
-  if mode == 1 or silent then
-    screen.level(1)
-    screen.move(0, 33) screen.line(128, 33)
-    screen.stroke()
-    -- nothing to play: the invitation, in TAKE's voice (K2 here is a freeze)
-    if not C.wave_any then ptext_c("EMPTY - REC ON TAKE", 64, 24, 1, 10) end
-  elseif mode == 2 or mode == 6 then   -- GRAIN and CLOUD: the cloud (grain_cloud)
-    grain_cloud(frame, scan, mode == 2)
-  elseif mode == 3 then        -- WARP: an overlapped window ghosts behind
-    local off = 9 + sin(frame * 0.9) * 6 * tp("warp_rand", 0)
-    screen.level(2)
-    for gx = 0, 127 do
-      screen.rect(gx, voice_wy(gx + off, ph, rate), 1, 1)
-    end
-    screen.fill()
-    screen.level(8)
-    for gx = 0, 127 do
-      screen.rect(gx, voice_wy(gx, ph, rate), 1, 1)
-    end
-    screen.fill()
-  elseif mode == 4 then        -- PV: spectral columns under the same curve
-    screen.level(6)
-    for gx = 0, 127, 4 do
-      local h = abs(sin((gx + ph) * 0.35 * rate)) * 14 + 1
-      screen.rect(gx, 45 - h, 2, h)
-    end
-    screen.fill()
-  else                         -- PLAY: one unbroken wave — the exact sample,
-    -- aged by EROSION when it runs (PLAY is the only mode that erodes; the
-    -- controls are this page's alt pair). two passes so every pixel fills at
-    -- its own level: the base wave dims as erosion deepens, then the fuzz
-    -- flecks eat into it. dormant at erode 0 — the wave is untouched.
-    local e = on_t2() and 0 or clamp(pget("erode", 0), 0, 1)   -- track 1 only
-    screen.level(9 - floor(e * 5))
-    for gx = 0, 127 do
-      if e <= 0 or hash(gx, frame % 8, 3) >= e * 0.7 then
-        screen.rect(gx, voice_wy(gx, ph, rate), 1, 1)
-      end
-    end
-    screen.fill()
-    if e > 0 then
-      screen.level(2)
-      for gx = 0, 127 do
-        if hash(gx, frame % 8, 3) < e * 0.7 then
-          screen.rect(gx, voice_wy(gx, ph, rate), 1, 1)
-        end
-      end
-      screen.fill()
-      -- generation counter + progress through the current pass. the mode
-      -- rail runs nearly to the right edge, so the counter sits below it in
-      -- its own pocket (the footer's swelling-value rule).
-      local gtxt = "GEN " .. eros_gen
-      local tw = text_w(gtxt, 1)
-      screen.level(0)
-      screen.rect(124 - tw, 21, tw + 4, 7)
-      screen.fill()
-      ptext(gtxt, 126 - tw, 22, 1, 12)
-      screen.level(5)
-      screen.rect(0, 46, floor(clamp(eros_acc, 0, 1) * 128), 1)
-      screen.fill()
-    end
-  end
-  -- window bar + the playhead (nothing moves that can't be heard)
   local lo, hi = track_window()
-  screen.level(2)
-  screen.move(0, 48) screen.line(128, 48)
-  screen.stroke()
-  screen.level(6)
-  screen.move(lo * 127, 48) screen.line(hi * 127, 48)
-  screen.stroke()
-  if mode ~= 1 and not silent then
-    screen.level(15)
-    local phx = clamp(track_phase(), 0, 1) * 127
-    screen.move(phx, 24) screen.line(phx, 50)
-    screen.stroke()
+  -- a voice change is drawn as it sounds: the old picture fades under the
+  -- new one for 5 frames
+  if V.prev and V.prev ~= mode then V.from, V.at = V.prev, frame end
+  V.prev = mode
+  -- silent = nothing recorded, OR the engine deck is choked (STOP, or MASTER
+  -- thrown fully to tape): the engine halts the read head then, so the
+  -- picture lies dim and the needle goes, as everywhere else (an open LIVE
+  -- ring writes its own material: it is never empty)
+  local ring_open = mode == 7 and not held_pv
+  local empty = not C.wave_any and not ring_open
+  local silent = empty or (C.mix_gains()) <= 0.001
+    or (on_t2() and pget(TK[cur_track()].level, 1) <= 0.001)
+  -- the title row: the voice as a chip (a dim tag where nothing sounds),
+  -- quiet words, one state word
+  U.title()
+  U.t_chip(V.NAME[mode], mode ~= 1 and not silent)
+  if mode == 7 then U.t_tag("LIVE", silent and U.LAB or U.HAND) end
+  -- the grain randoms that are up, as quiet words (the 108th change), each
+  -- only where it clears the state word (LIVE's WRITING leaves room for two)
+  if mode == 2 or mode == 7 then
+    local room = 123 - text_w(mode == 7 and (held_pv and "LOCKED" or V.writing())
+      or (held_pv and "HELD" or ""), 1)
+    local sw = V.SCALE[clamp(floor(tp("grain_scale", 1) + 0.5), 1, 5)]
+    if tp("grain_rev", 0) > 0.001 and U.tx + V.W_REV <= room then U.t_word("REV") end
+    if sw and U.tx + text_w(sw, 1) <= room then U.t_word(sw) end
+    if tp("grain_amp", 0) > 0.001 and U.tx + V.W_AMP <= room then U.t_word("AMP") end
+  end
+  if mode == 5 and not on_t2() and pget("erode", 0) > 0 then U.t_word("ERODE") end
+  if mode == 7 then
+    U.t_state(held_pv and "LOCKED" or V.writing(), held_pv and U.HAND or U.VAL)
+  elseif held_pv and (mode == 4 or mode == 2 or mode == 6) then
+    U.t_state("HELD", U.HAND)
+  elseif mode == 5 and not on_t2() and pget("erode", 0) > 0 then
+    U.t_state(M.VO.GEN[min(eros_gen, 99)], U.VAL)
+  end
+  if empty then
+    -- the one invitation, and K2 records here (the 114th change)
+    U.hl(2, 125, 33, U.HAIR)
+    U.invite(M.TK.EMPTY)
+    U.map(nil, nil, nil, nil)
+    return
+  end
+  V.fill(lo, hi)
+  local ph = clamp(track_phase(), 0, 1)
+  local hx = 2 + floor(clamp((ph - lo) / max(hi - lo, 0.0001), 0, 1) * 123 + 0.5)
+  -- THE FADE (the 121st change): a voice that starts rises out of the take's
+  -- outline over four frames, and one that stops (STOP, a mute, OFF) sinks
+  -- back into it; the needle fades with it. A voice change: the old picture
+  -- falls under the new one over the greys (VAL, LAB, RAIL), as the sound
+  -- crosses over.
+  local k = U.fade(U.SLOT.VOICE + cur_track(), mode ~= 1 and not silent)
+  local ca = frame - V.at
+  local old = V.from and ca >= 0 and ca < 3 and V.from ~= 1 and V.from ~= 7
+  if mode == 7 and k > 0 then
+    V.ring(frame, hx, scan, held_pv)
+  elseif k == 0 and not old then
+    -- OFF, or nothing heard: the take's outline at RAIL, nothing white (the
+    -- 114th change: a filled ground read as a grey slab)
+    V.outline(U.RAIL)
+  else
+    if k < 4 then V.outline(U.RAIL) end
+    local draw_new = mode ~= 1 and mode ~= 7 and k > 0
+    -- the new picture's level while it rises (nil: whole)
+    local nl = k < 4 and U.tween(0, U.VAL, k) or nil
+    if old then nl = min(nl or U.VAL, U.tween(0, U.VAL, ca + 1)) end
+    local ol = old and U.tween(0, U.VAL, 3 - ca) or 0
+    -- the dimmer of the two first, so the one that sounds more lies on top
+    if draw_new and nl and nl < ol then V.tex(mode, frame, hx, scan, nl) end
+    if old then V.tex(V.from, frame, hx, scan, ol) end
+    if draw_new and not (nl and nl < ol) then V.tex(mode, frame, hx, scan, nl) end
+    if draw_new then U.needle(hx, U.tween(0, U.HAND, k)) end
+  end
+  U.map(M.TK.mat_hi(wave), lo, hi, (mode ~= 1 and not silent) and ph or nil, mode == 1 or silent)
+end
+
+-- THE PICKER's words for each voice (by engine mode): what the voice is, in
+-- two lines of 11 letters at most. The knobs it brings are its VOICE face.
+M.PICK_DESC = {
+  { "SILENT", "FREES CPU" }, { "A CLOUD OF", "SMALL BITS" }, { "ANY SPEED", "SAME PITCH" },
+  { "SPECTRAL", "STRETCH" }, { "CLEAN LOOP", "EXACT PITCH" }, { "CLOUDS", "SOFT GRAINS" },
+  { "GRAINS OF", "THE INPUT" },
+}
+-- FILTER's and EFFECT's words (the ninety-eighth change), by the type's value
+M.PICK_FILT = { { "LOW PASS", "CUTS THE HIGH" }, { "HIGH PASS", "CUTS THE LOW" },
+  { "BAND PASS", "KEEPS A BAND" } }
+M.PICK_FX = { { "THE SOUND", "AS IT IS" }, { "DOUBLED", "AND WIDE" }, { "A SWEEPING", "COMB" },
+  { "TAPE THAT", "WOBBLES" }, { "A STRING", "THAT RINGS" }, { "BELL TONES", "OF A RING" },
+  { "A DELAY OF", "ITS OWN" }, { "THE SOUND", "A STEP AWAY" }, { "A SPIRAL", "OUT OF TUNE" },
+  { "A VOICE", "THAT SPEAKS" } }
+function M.draw_pick()
+  local p = C.pick
+  local P = C.PICK[p.kind]
+  local v = P.vals[p.sel]
+  if p.kind == "FILTER" then
+    local d = M.PICK_FILT[v]
+    U.picker(P.words, p.sel, d[1], d[2], label_for("cutoff", true), label_for("resonance", true))
+    return
+  elseif p.kind == "EFFECT" then
+    local d = M.PICK_FX[v]
+    U.picker(P.words, p.sel, d[1], d[2], v > 1 and label_for("effect_amt", true) or nil,
+      v > 1 and (M.FX.RATE_W[v] or label_for("effect_rate", true)) or nil,
+      "SLOT", P.slots, p.slot)
+    return
+  end
+  if p.kind == "SEND" then return M.SP.pick(p) end
+  if P.draw then return P.draw(p, v) end
+  if v == 2 and p.src == 2 then v = 7 end      -- GRAIN on LIVE
+  local rows = C.pick_rows and C.pick_rows()
+  if rows then
+    -- GRAIN brings its rows: they take the place of its words
+    U.picker(P.words, p.sel)
+    M.pick_rows(rows, p, P)
+    return
+  end
+  local d = M.PICK_DESC[v]
+  local face = v ~= 1 and C.VOICE_FACE and C.VOICE_FACE[v]
+  U.picker(P.words, p.sel, d[1], d[2],
+    face and label_for(face[1], true), face and label_for(face[2], true))
+end
+-- THE PICKER'S ROWS (the 114th change): at the right of the rail, one row
+-- every 8 px from y 13. The row in the hand stands on a HAIR band at HAND;
+-- the others' words are at LAB and their values at VAL. K2 steps the hand
+-- down the rows, E2 turns its value.
+function M.pick_rows(rows, p, P)
+  for i = 1, #rows do
+    local row = rows[i]
+    local y = 13 + (i - 1) * 8
+    local cur = i == p.row
+    if cur then U.R(68, y - 2, 60, 9, U.HAIR) end
+    ptext(row.word, 70, y, 1, cur and U.HAND or U.LAB)
+    local s
+    if row.src then
+      s = P.src[p.src]
+    else
+      local id = C.pick_row_id(row)
+      local v = pget(id, 0)
+      if row.names then s = C[row.names][clamp(floor(v + 0.5), 1, #C[row.names])]
+      elseif row.pcti then s = U.PCT[clamp(floor(v + 0.5), 0, 100)] elseif row.pct then s = U.pct(v)
+      elseif row.ms then s = v < 2 and U.ms(v) or U.secs(v)
+      elseif row.track then s = M.MO.TRK[clamp(floor(v + 0.5), 1, 4)]
+      else s = U.NUM[clamp(floor(v + 0.5), 0, 999)] end
+    end
+    ptext_r(s, 126, y, 1, cur and U.HAND or U.VAL)
   end
 end
 
 -- ============================================================================
--- TRACKS (four): the hub. At rest, the four tracks in a list: the focus
--- marked, each track's mode, its window on the take with its head, and its
--- level. With K1 held, the sends as a grid, the S-4's routing: a row is
--- where a sound comes FROM, a column where it goes TO; the diagonal is the
--- track itself. A cell fills with its send level, the focused track's row is
--- the one the encoders reach, and the cursor's cell is framed bright. On the
--- right, the cursor's route in words. A label is bright while its track
--- sounds; everything dims while STOP or the MIX throw silences the engine.
+-- TRACKS (four): the console, on THE ROW LAW (doc/ui-design.md, 2.6 and
+-- 3.3). A row for each track: the cell (white for the focus), the voice, the
+-- window on its take with the head, the mark of a modulator, the pan and the
+-- level bar (travel, meter, knob, 0 dB). With K1 held the same rows show the
+-- sends: six cells, 1 2 3 4, a hairline, D R, the column heads on the floor.
+-- A row is where a sound comes FROM, a column where it goes TO. A word is
+-- bright while its track sounds; everything dims while STOP or the MASTER
+-- throw silences the engine. (Fields of M and M.TR: this file is at Lua's
+-- limit of 200 locals.)
 -- ============================================================================
--- The last two columns are SPACE: how much of the track goes into the
--- shared delay (D) and reverb (R), full by default.
-local RT_X0, RT_Y0, RT_CW, RT_RH = 20, 19, 14, 8
-local RT_CELL = 12
-local RT_ROW = { "T1", "T2", "T3", "T4" }
-local RT_COL = { "1", "2", "3", "4", "D", "R" }
-local RT_TO = { "T1", "T2", "T3", "T4", "DLY", "REV" }
--- the send ids and the percent words, built once (no allocation per frame)
-local RID, PCT = {}, {}
+M.TR = { k = { 0, 0, 0, 0 },
+  MODE = { "OFF", "GRAIN", "WARP", "PV", "PLAY", "CLOUD", "LIVE" },
+  PAN = { "pan", "t2_pan", "t3_pan", "t4_pan" },
+  COL = { "1", "2", "3", "4", "D", "R" },
+  SX0 = 44, SCW = 13,   -- the sends' first cell, and the step between cells
+  RID = {}, FROM = "FROM", TO = "TO",
+}
 for r = 1, 4 do
-  RID[r] = {}
-  for c = 1, 4 do RID[r][c] = "send_" .. r .. "_" .. c end
-  RID[r][5] = r == 1 and "fx_dly" or ("t" .. r .. "_fx_dly")
-  RID[r][6] = r == 1 and "fx_rev" or ("t" .. r .. "_fx_rev")
+  M.TR.RID[r] = {}
+  for c = 1, 4 do M.TR.RID[r][c] = "send_" .. r .. "_" .. c end
+  M.TR.RID[r][5] = r == 1 and "fx_dly" or ("t" .. r .. "_fx_dly")
+  M.TR.RID[r][6] = r == 1 and "fx_rev" or ("t" .. r .. "_fx_rev")
 end
-for v = 0, 100 do PCT[v] = v .. "%" end
+-- the left edge of a sends cell
+function M.TR.cx(c) return M.TR.SX0 + (c - 1) * M.TR.SCW + (c > 4 and 4 or 0) end
 -- A SEND INTO A SILENT EFFECT (C11 of doc/signature-workflow.md): with the
 -- delay's or the reverb's WET at 0 a send into it makes no sound, so its
--- cell is drawn hollow, and opening one says why for a second. (Fields of
--- M: this file is at Lua's limit of 200 locals.)
+-- cell is drawn hollow, and opening one says why in THE SAY.
 M.RT_WET = { [5] = "delay_mix", [6] = "rev_mix" }
 M.RT_MSG = { [5] = "DELAY WET IS 0", [6] = "REVERB WET IS 0" }
-M.rt_prev, M.rt_prev_id, M.rt_msg, M.rt_msg_at = 0, nil, nil, nil
+M.rt_prev, M.rt_prev_id = 0, nil
 local function track_sounds(n)
   if n == 1 then
     return pget("mode", 5) ~= 1 and pget("grain_level", 1) > 0.001 and C.track_gain(1) > 0
   end
   return track_live(n)
 end
-local function route_grid(frame)
-  local audible = (C.mix_gains()) > 0.001
-  local cur = C.route_cur and C.route_cur()
-  -- a send the cursor just opened into an effect whose WET is 0
-  if cur and M.RT_WET[cur.to] then
-    local v = pget(cur.id, 0)
-    if v > 0.001 and M.rt_prev <= 0.001 and M.rt_prev_id == cur.id
-        and pget(M.RT_WET[cur.to], 0) <= 0.001 then
-      M.rt_msg, M.rt_msg_at = cur.to, frame
-    end
-    M.rt_prev, M.rt_prev_id = v, cur.id
-  else
-    M.rt_prev_id = nil
-  end
-  if M.rt_msg_at and frame - M.rt_msg_at < FPS then
-    ptext_c(M.RT_MSG[M.rt_msg], 64, 12, 1, 12)
-  else
-    ptext("TO", 6, 12, 1, 3)       -- columns: where a send goes
-    for c = 1, 6 do
-      ptext_c(RT_COL[c], RT_X0 + (c - 1) * RT_CW + RT_CELL / 2, 12, 1, c > 4 and 7 or 5)
-    end
-  end
-  -- the line between the tracks and the FX
-  screen.level(1)
-  screen.rect(RT_X0 + 4 * RT_CW - 2, RT_Y0 - 1, 1, 4 * RT_RH)
-  screen.fill()
-  for r = 1, 4 do
-    local y = RT_Y0 + (r - 1) * RT_RH
-    ptext(RT_ROW[r], 6, y, 1, (audible and track_sounds(r)) and 13 or 4)
-    if r == cur_track() then ptext(">", 1, y, 1, 15) end
-    for c = 1, 6 do
-      local x = RT_X0 + (c - 1) * RT_CW
-      if r == c then
-        screen.level(2)
-        screen.rect(x + RT_CELL / 2 - 1, y + 2, 2, 1)
-        screen.fill()
-      else
-        local v = clamp(pget(RID[r][c], 0), 0, 1)
-        screen.level(2)
-        screen.rect(x, y, RT_CELL, 6)
-        screen.stroke()
-        if v > 0.001 then
-          local w = max(1, floor(v * (RT_CELL - 2) + 0.5))
-          screen.level(audible and 11 or 4)
-          if M.RT_WET[c] and pget(M.RT_WET[c], 0) <= 0.001 then
-            -- hollow: the effect's WET is 0, so this send makes no sound
-            screen.rect(x + 1, y + 1, w, 1)
-            screen.rect(x + 1, y + 4, w, 1)
-            screen.rect(x + 1, y + 2, 1, 2)
-            screen.rect(x + w, y + 2, 1, 2)
-          else
-            screen.rect(x + 1, y + 1, w, 4)
-          end
-          screen.fill()
-        end
-        if cur and cur.from == r and cur.to == c then
-          screen.level(15)
-          screen.rect(x - 1, y - 1, RT_CELL + 2, 8)
-          screen.stroke()
-        end
-      end
-    end
-  end
-  -- the cursor's route, in words, on the right
-  if cur then
-    ptext_c(RT_ROW[cur.from], 116, 19, 1, 12)
-    ptext_c(">", 116, 27, 1, 6)
-    ptext_c(RT_TO[cur.to], 116, 35, 1, 12)
-    local v = clamp(pget(cur.id, 0), 0, 1)
-    ptext_c(v > 0.001 and PCT[floor(v * 100 + 0.5)] or "OFF", 116, 45, 1, v > 0.001 and 10 or 4)
-  end
+-- the focused track is heard now: it sounds, and STOP and the MASTER throw
+-- leave the engine heard (THE SIGNAL runs the chain only then)
+function M.flows()
+  return track_sounds(cur_track()) and pget("stop_all", 0) ~= 1 and (C.mix_gains()) > 0.001
 end
-
-local TR_MODE = { "OFF", "GRAIN", "WARP", "PV", "PLAY", "CLOUD" }
-local TR_EMPTY = "EMPTY"
-local TR_Y0, TR_RH = 12, 10
-local TR_SX, TR_SW = 46, 49          -- the window strip
-local TR_LX, TR_LW = 102, 24         -- the level bar
-M.TR_ZERO = 22   -- 0 dB on the level bar, in pixels (of TR_LW, see level_bar)
 -- where a level sits on the bar, 0 to 1, in dB
 function M.level_bar(v)
   local lo, hi = C.LEVEL_FLOOR, C.level_db(C.LEVEL_TOP)
   return clamp((C.level_db(v) - lo) / (hi - lo), 0, 1)
 end
+-- the cell and the voice of a row: the same on TRACKS, its sends and the
+-- mix pop. Returns the row's y and whether its track sounds.
+function M.TR.head(n, focus, audible)
+  local U = C.ui
+  local y = U.ROW_Y[n]
+  local mode = clamp(floor(pget(C.MODE_ID[n], 1) + 0.5), 1, #M.TR.MODE)
+  local sounds = audible and track_sounds(n)
+  -- a row whose track starts or stops sounding fades (THE FADE): M.TR.k[n]
+  local k = U.fade(U.SLOT.ROW + n, sounds)
+  M.TR.k[n] = k
+  U.row_cell(U.TRACK[n], y, n == focus, sounds)
+  ptext(M.TR.MODE[mode], 12, y, 1, mode == 1 and U.RAIL or U.tween(U.LAB, U.VAL, k))
+  return y, sounds, mode
+end
+-- the mark, the pan and the level bar of a row (or MUTE in the bar's place)
+function M.TR.tail(n, y, focus, sounds, audible, no_pan)
+  local U = C.ui
+  if C.lfo and C.lfo.moves_track(n) then U.mod_mark(73, y, sounds and U.VAL or U.LAB) end
+  if not no_pan then U.pan_pip(80, y, pget(M.TR.PAN[n], 0), sounds) end
+  if C.solo ~= n and pget(C.MUTE_ID[n], 0) == 1 then
+    ptext("MUTE", 90, y, 1, n == focus and U.VAL or U.LAB)
+    return
+  end
+  local W = U.COL.BAR_W
+  local knob = floor(M.level_bar(pget(C.LEVEL_ID[n], 1)) * W + 0.5)
+  local meter = (C.has_meter and audible) and floor(M.level_bar(C.amp_t[n]) * W + 0.5) or nil
+  if not C.has_meter then meter = sounds and knob or nil end
+  U.level_bar(90, y, W, knob, meter, floor(M.level_bar(1) * W + 0.5), sounds)
+end
+local function route_grid(frame)
+  local U = C.ui
+  local audible = (C.mix_gains()) > 0.001
+  local cur = C.route_cur and C.route_cur()
+  local focus = cur_track()
+  -- a send the cursor just opened into an effect whose WET is 0: the say
+  if cur and M.RT_WET[cur.to] then
+    local v = pget(cur.id, 0)
+    if v > 0.001 and M.rt_prev <= 0.001 and M.rt_prev_id == cur.id
+        and pget(M.RT_WET[cur.to], 0) <= 0.001 then
+      U.say(M.RT_MSG[cur.to], false)
+    end
+    M.rt_prev, M.rt_prev_id = v, cur.id
+  else
+    M.rt_prev_id = nil
+  end
+  for r = 1, 4 do
+    local y, sounds = M.TR.head(r, focus, audible)
+    for c = 1, 6 do
+      local x = M.TR.cx(c)
+      if r == c then
+        U.R(x + 4, y + 2, 2, 1, U.RAIL)       -- the track itself
+      else
+        U.R(x, y, 10, 5, U.HAIR)
+        local v = clamp(pget(M.TR.RID[r][c], 0), 0, 1)
+        if v > 0.001 then
+          local w = max(1, floor(v * 10 + 0.5))
+          if M.RT_WET[c] and pget(M.RT_WET[c], 0) <= 0.001 then
+            -- hollow: the effect's WET is 0, so this send makes no sound
+            U.frame(x, y, max(w, 3), 5, U.LAB)
+            U.R(x + 1, y + 1, max(w, 3) - 2, 3, 0)
+          else
+            U.R(x, y, w, 5, (audible and sounds) and U.VAL or U.LAB)
+          end
+        end
+        if cur and cur.from == r and cur.to == c then U.frame(x - 2, y - 2, 14, 9, U.HAND) end
+      end
+    end
+  end
+  -- the column heads sit on the floor, under the grid
+  for c = 1, 6 do
+    ptext_c(M.TR.COL[c], M.TR.cx(c) + 5, 50, 1, (cur and cur.to == c) and U.HAND or U.LAB)
+  end
+  ptext("TO", 12, 50, 1, U.RAIL)
+  U.vl(M.TR.SX0 + 4 * M.TR.SCW, 10, 54, U.HAIR)
+end
+
 local function body_TRACKS(frame)
   if C.alt then route_grid(frame); return end
+  local U = C.ui
   local audible = (C.mix_gains()) > 0.001
   local focus = cur_track()
+  local SX, SW = U.COL.STRIP, U.COL.STRIP_W
+  -- a copy's source, picked by the first K1+K3 arc: its strip reads FROM,
+  -- and the track in the focus TO (the 111th change; it was a C in the cell)
+  local from = C.copy_armed and floor(pget("copy_from", 1) + 0.5) or nil
   for n = 1, 4 do
-    local y = TR_Y0 + (n - 1) * TR_RH
-    local mode = clamp(floor(pget(C.MODE_ID[n], 1) + 0.5), 1, 6)
-    local sounds = audible and track_sounds(n)
-    if n == focus then
-      screen.level(2)
-      screen.rect(0, y - 2, 128, TR_RH - 1)
-      screen.fill()
-      ptext(">", 1, y, 1, 15)
-    end
-    ptext(RT_ROW[n], 7, y, 1, sounds and 15 or 5)
-    ptext(TR_MODE[mode], 20, y, 1, mode == 1 and 3 or (sounds and 12 or 6))
-    -- a modulator moves one of this track's knobs: a small wave between
-    -- the window strip and the level bar
-    if C.lfo and C.lfo.moves_track(n) then
-      screen.level(sounds and 12 or 4)
-      screen.rect(96, y + 2, 1, 1)
-      screen.rect(97, y + 1, 1, 1)
-      screen.rect(98, y + 2, 1, 1)
-      screen.rect(99, y + 3, 1, 1)
-      screen.rect(100, y + 2, 1, 1)
-      screen.fill()
-    end
+    local y, sounds, mode = M.TR.head(n, focus, audible)
     -- the window on the take, and the head while it sounds
-    local lo, hi = track_window_n(n)
-    screen.level(1)
-    screen.rect(TR_SX, y + 2, TR_SW, 1)
-    screen.fill()
-    if not C.track_has(n) then
-      ptext(TR_EMPTY, TR_SX + 14, y, 1, 3)   -- no material of its own yet
+    if from and (n == from or n == focus) then
+      ptext(n == from and M.TR.FROM or M.TR.TO, SX, y, 1, n == from and U.HAND or U.VAL)
+    elseif not C.track_has(n) then
+      ptext("EMPTY", SX, y, 1, U.RAIL)   -- no material of its own yet
     else
-      screen.level(mode == 1 and 4 or (n == focus and 12 or 8))
-      screen.rect(TR_SX + floor(lo * (TR_SW - 1)), y + 1,
-        max(1, floor((hi - lo) * (TR_SW - 1) + 0.5)), 3)
-      screen.fill()
-      if sounds then
+      local lo, hi = track_window_n(n)
+      U.R(SX, y + 2, SW, 1, U.RAIL)
+      U.R(SX + floor(lo * (SW - 1)), y + 1, max(1, floor((hi - lo) * (SW - 1) + 0.5)), 3,
+        mode == 1 and U.RAIL or (n == focus and U.VAL or U.LAB))
+      if M.TR.k[n] > 0 then
         local ph = n == 1 and C.play_phase or (C.play_phases[n] or 0)
-        screen.level(15)
-        screen.rect(TR_SX + floor(clamp(ph, 0, 1) * (TR_SW - 1)), y - 1, 1, 7)
-        screen.fill()
+        U.R(SX + floor(clamp(ph, 0, 1) * (SW - 1)), y - 1, 1, 7, U.tween(0, U.HAND, M.TR.k[n]))
       end
     end
-    -- the level in dB (silence to the top, 0 dB marked), or the mute
-    if C.solo ~= n and pget(C.MUTE_ID[n], 0) == 1 then
-      ptext("MUTE", TR_LX, y, 1, n == focus and 12 or 7)
-    else
-      local lv = M.level_bar(pget(C.LEVEL_ID[n], 1))
-      screen.level(1)
-      screen.rect(TR_LX, y + 1, TR_LW, 3)
-      screen.fill()
-      local kx = floor(lv * TR_LW + 0.5)
-      if C.has_meter then
-        -- the knob's travel dim, the track's sound over it (after its level),
-        -- and the knob itself a tick. A track that is not heard lies flat
-        screen.level(3)
-        screen.rect(TR_LX, y + 1, kx, 3)
-        screen.fill()
-        local mw = floor(M.level_bar(C.amp_t[n]) * TR_LW + 0.5)
-        if audible and mw > 0 then   -- (a track that is OFF can play a send)
-          screen.level(12)
-          screen.rect(TR_LX, y + 1, mw, 3)
-          screen.fill()
-        end
-        screen.level(sounds and 15 or 5)
-        screen.rect(TR_LX + min(kx, TR_LW - 1), y - 1, 1, 7)
-        screen.fill()
-      else
-        screen.level(sounds and 11 or 4)
-        screen.rect(TR_LX, y + 1, kx, 3)
-        screen.fill()
-      end
-      -- 0 dB: a dot over and under the bar
-      screen.level(7)
-      screen.rect(TR_LX + M.TR_ZERO, y, 1, 1)
-      screen.rect(TR_LX + M.TR_ZERO, y + 4, 1, 1)
-      screen.fill()
-    end
+    M.TR.tail(n, y, focus, sounds, audible)
   end
 end
 
+-- THE MIX POP (the ninety-fourth change; doc/ui-design.md 2.8, 3.5): K1
+-- held and E1 turned, on every page but TRACKS. The TRACKS rows over the
+-- page, a line at y 53. The strip shows what E2 turns: the pan (a handle
+-- off the middle), or on DELAY and REVERB the track's send into that effect.
+-- E3 is the level. The header and the footer stay.
+function M.draw_mix_pop()
+  local U = C.ui
+  local audible = (C.mix_gains()) > 0.001
+  local focus = cur_track()
+  local page = PAGES[C.page]
+  local send = page == "DELAY" or page == "REVERB"
+  local SX, SW = U.COL.STRIP, U.COL.STRIP_W
+  local e2, e3 = C.enc_param(2), C.enc_param(3)
+  local t2, t3 = is_turning(e2), is_turning(e3)
+  U.R(0, 8, 128, 46, 0)
+  for n = 1, 4 do
+    local y, sounds = M.TR.head(n, focus, audible)
+    if send then
+      local v = clamp(pget(M.TR.RID[n][page == "DELAY" and 5 or 6], 0), 0, 1)
+      U.R(SX, y + 1, SW, 3, U.HAIR)
+      if v > 0.001 then
+        U.R(SX, y + 1, max(1, floor(v * SW)), 3, sounds and U.VAL or U.LAB)
+        U.R(SX + min(floor(v * SW), SW - 1), y - 1, 1, 7, n == focus and U.HAND or U.VAL)
+      end
+    else
+      local v = clamp(pget(M.TR.PAN[n], 0), -1, 1)
+      local mid = SX + 15
+      U.R(SX, y + 2, SW, 1, U.RAIL)
+      U.R(mid, y, 1, 5, U.LAB)
+      local px = mid + floor(v * 15 + 0.5)
+      if px ~= mid then
+        U.R(min(px, mid), y + 1, abs(px - mid) + 1, 3, n == focus and U.VAL or U.LAB)
+      end
+      U.R(px, y - 1, 1, 7, n == focus and U.HAND or U.VAL)
+    end
+    -- the mark, a short level bar and the level in dB at its end (the 111th
+    -- change: the pop is the mixer, so each row says its number)
+    if C.lfo and C.lfo.moves_track(n) then U.mod_mark(73, y, sounds and U.VAL or U.LAB) end
+    local lv = pget(C.LEVEL_ID[n], 1)
+    if C.solo ~= n and pget(C.MUTE_ID[n], 0) == 1 then
+      ptext_r("MUTE", 126, y, 1, n == focus and U.VAL or U.LAB)
+    else
+      local W = M.POP_BAR_W
+      local knob = floor(M.level_bar(lv) * W + 0.5)
+      local meter = (C.has_meter and audible) and floor(M.level_bar(C.amp_t[n]) * W + 0.5) or nil
+      if not C.has_meter then meter = sounds and knob or nil end
+      U.level_bar(M.POP_BAR_X, y, W, knob, meter, floor(M.level_bar(1) * W + 0.5), sounds)
+      ptext_r(U.dbn(lv), 126, y, 1,
+        n == focus and (t3 and U.HAND or U.VAL) or (sounds and U.VAL or U.LAB))
+    end
+  end
+  -- the floor: the column heads, or the value of E2 while it turns, named
+  -- (PAN R12), under its own column: a value pop would cover track 4's bar
+  -- (doc/ui-design-review.md, 10)
+  if t2 then
+    ptext_c(send and fmt_value(e2) or U.pan(pget(M.TR.PAN[focus], 0)), SX + 15, 48, 1, U.HAND)
+  else
+    ptext_c(send and M.POP_SEND or M.POP_PAN, SX + 15, 48, 1, U.LAB)
+  end
+  ptext_r(M.POP_DB, 126, 48, 1, t3 and U.VAL or U.LAB)
+  U.hl(0, 127, 54, U.LAB)
+end
+M.POP_BAR_X, M.POP_BAR_W, M.POP_PAN, M.POP_SEND, M.POP_DB = 80, 19, "PAN", "SEND", "DB"
+
 -- ============================================================================
--- 3 · TAPE — the second deck: the REELS (two reels spin at the effective
---     rate — reverse spins backward, stopped stands still — above the loop
---     track + head, with the loop readout on the right)
+-- 3 · TAPE — the second deck (doc/ui-design.md 3.4, the hundredth change).
+--     The stage is the tape between its two reels: the reels turn at the
+--     effective rate (reverse backward, STOP still) and the pack moves from
+--     the left reel to the right one as the loop goes round. The loop is the
+--     strip between them, zoomed onto the loop. THE NEEDLE is the head, THE
+--     FLAG while a pass records, with the fresh sound bright behind it. The
+--     floor is THE MAP. The title row: PLAY or REC, the source as a tag
+--     (always), REV DUB FRZ, the loop's length. (Fields of M.TP: this file
+--     is at Lua's limit of 200 locals.)
 -- ============================================================================
-local REEL_X = { 46, 86 }   -- the two reel centers
-local reel_angle = 0        -- persistent spin accumulator, driven by tape rate
--- a line of text over the reels, in a black pocket so that the spokes do not
--- cross it. The SOURCE knob (K1+E3) picks what a pass records.
-local TAPE_NO_SOUND = "NO SOUND - K1+E3 SOURCE"
-local function tape_say(msg, lvl)
-  local w = text_w(msg, 1)
-  screen.level(0)
-  screen.rect(64 - floor(w / 2) - 3, 25, w + 6, 8)   -- under the SRC flag's rows
+M.TP = { ang = 0, X0 = 29, X1 = 99, HX = 64, CY = 33, RX = { 15, 113 }, BLEND = {},
+  NO_SOUND = "NO SOUND - K1+E3 SOURCE" }
+for i = 0, 100 do M.TP.BLEND[i] = "WET " .. i .. "%" end
+-- the source of a pass in words: WET (the default: what four plays), DRY
+-- (the line input alone) or the blend. Reads the EFFECTIVE source.
+function M.TP.src()
+  local src = C.eff_cut_source()
+  if src > 0.98 then return "WET", false end
+  if src < 0.02 then return "DRY", true end
+  return M.TP.BLEND[floor(src * 100 + 0.5)], true
+end
+-- a reel: the flange (a ring at RAIL), the pack of tape on it (a disc of
+-- radius `pack`), three windows cut through the pack that turn with the
+-- reel, and the hub
+function M.TP.reel(cx, pack, ang, l)
+  local cy = M.TP.CY
+  screen.level(U.RAIL)        -- (the flange: RAIL since the 117th change; HAIR did not read)
+  screen.circle(cx, cy, 11)
+  screen.stroke()
+  screen.level(U.RAIL)
+  screen.circle(cx, cy, pack)
   screen.fill()
-  ptext_c(msg, 64, 26, 1, lvl)
+  screen.level(0)
+  for k = 0, 2 do
+    local a = ang + k * 2.094
+    screen.move(cx + cos(a) * 3.5, cy + sin(a) * 3.5)
+    screen.line(cx + cos(a) * (pack + 0.5), cy + sin(a) * (pack + 0.5))
+  end
+  screen.stroke()
+  screen.level(l)
+  screen.circle(cx, cy, 2.5)
+  screen.fill()
+  U.R(cx, cy, 1, 1, 0)
+end
+-- the tape: two edges that leave each pack at its top and its bottom and
+-- run straight between the reels, past the head
+function M.TP.band(pl, pr, l)
+  local P = M.TP
+  local cy = P.CY
+  screen.level(l)
+  screen.move(P.RX[1], cy - pl - 0.5); screen.line(P.X0, 22.5)
+  screen.line(P.X1, 22.5); screen.line(P.RX[2], cy - pr - 0.5)
+  screen.move(P.RX[1], cy + pl + 0.5); screen.line(P.X0, 43.5)
+  screen.line(P.X1, 43.5); screen.line(P.RX[2], cy + pr + 0.5)
+  screen.stroke()
+end
+-- the sound on the tape, running past a head that stands still: column x
+-- reads the place `ph + (x - HX) / w * span`, wrapped into the loop [wlo,
+-- whi). The loop's splice is a dotted line where the wrap falls. The ends
+-- of the band fade, so the tape comes out of and goes into the reels.
+function M.TP.strip(ph, span, wlo, whi, l)
+  local P = M.TP
+  local x0, x1, hx = P.X0 + 1, P.X1 - 1, P.HX
+  local n = #twave
+  local w = x1 - x0
+  local wspan = max(whi - wlo, 0.0001)
+  local per = span * (n - 1) / w
+  local splice
+  for pass = 1, 2 do
+    screen.level(pass == 1 and U.LAB or l)
+    for x = x0, x1 do
+      local edge = x - x0 < 6 or x1 - x < 6
+      if (pass == 1) == edge and (x - hx) % 2 == 0 then
+        local raw = ph + (x - hx) / w * span
+        local p = wlo + (raw - wlo) % wspan
+        local i0 = floor(p * (n - 1)) + 1
+        local a = twave[i0] or 0
+        if per > 1 then
+          for i = i0 + 1, min(n, floor(i0 + per)) do
+            local b = twave[i]
+            if b > a then a = b end
+          end
+        end
+        if a > 0.002 then
+          local h = floor(clamp(sqrt(min(a * 2, 1)) * 8, 1, 8) + 0.5)
+          screen.rect(x, P.CY - h, 1, 2 * h + 1)
+        end
+        if pass == 2 and x > x0 + 1 then
+          local prev = ph + (x - 2 - hx) / w * span
+          if floor((raw - wlo) / wspan) ~= floor((prev - wlo) / wspan) then splice = x end
+        end
+      end
+    end
+    screen.fill()
+  end
+  if splice then
+    for y = 24, 42, 3 do U.R(splice, y, 1, 1, U.VAL) end
+  end
 end
 local function body_TAPE(frame)
+  local P = M.TP
   local a2, b2 = pget("loop_start", 0), pget("loop_end", 1)
   local lo, hi = min(a2, b2), max(a2, b2)
   local lspan = max(hi - lo, 0.001)
-  -- the reels spin at the effective rate: reverse -> backward, stopped -> still.
-  -- STOP halts the tape head (the rate law folds it), so it halts the reels
-  local r = pget("tape_rate", 1) * (pget("tape_reverse", 0) == 1 and -1 or 1)
-    * (1 - pget("stop_all", 0))
-  reel_angle = reel_angle + r * 0.35
-  for _, cx in ipairs(REEL_X) do
-    screen.level(4)
-    screen.circle(cx, 24, 8)
-    screen.stroke()
-    screen.level(6)                      -- hub
-    screen.rect(cx - 1, 23, 3, 3)
-    screen.fill()
-    screen.level(10)                     -- three spokes, inner r2.5 -> r6.5
-    for k = 0, 2 do
-      local a = reel_angle + k * 2.094
-      local ca, sa = cos(a), sin(a)
-      screen.move(cx + ca * 2.5, 24 + sa * 2.5)
-      screen.line(cx + ca * 6.5, 24 + sa * 6.5)
-    end
-    screen.stroke()
-  end
-  screen.level(4)                        -- straight tape guides between the reels
-  screen.move(46, 16) screen.line(86, 16)
-  screen.move(46, 32) screen.line(86, 32)
-  screen.stroke()
-  -- the loop below, as what is ON it: the strip is the loop (or the pass
-  -- that is still open), with the head, and under it where that sits in the
-  -- 60s of tape
+  local len = C.TAPE_LEN or 60
   local _, tape_g = C.mix_gains()
   local heard = tape_g > 0.001
-  local td = C.tape_deck
-  local vlo, vspan = deck_view(a2, b2, td and td.mat_lo, td and td.mat_hi, C.TAPE_LEN or 60)
-  local x0, x1 = 2, 125
   local recording = pget("tape_rec", 0) == 1 and pget("tape_freeze", 0) == 0
-  if C.twave_any or recording then
-    screen.level(heard and 10 or 5)
-    wave_lane(twave, x0, x1, 42, 5, 1, 5, vlo, vspan)
-    if lspan < 0.999 then               -- the loop's two ends
-      screen.level(6)
-      screen.rect(x0 - 1, 36, 1, 13)
-      screen.rect(x1 + 1, 36, 1, 13)
-      screen.fill()
-    end
-    local hx = view_x(clamp(C.tape_phase, 0, 1), x0, x1, vlo, vspan)
-    if hx then
-      screen.level(heard and 15 or 7)
-      screen.rect(hx, 36, 1, 13)
-      screen.fill()
-    end
-    view_map(x0, x1, 51, vlo, vspan, heard and 8 or 4)
-  else
-    screen.level(2)
-    screen.rect(x0, 42, x1 - x0 + 1, 1)
-    screen.fill()
+  local empty = not C.twave_any and not recording
+  -- the title row
+  U.title()
+  if recording then U.t_chip("REC", true)
+  elseif empty then U.t_chip("STOP", false)
+  else U.t_chip("PLAY", heard) end
+  local sw, odd = P.src()
+  U.t_tag(sw, odd and U.VAL or U.LAB)
+  if pget("tape_reverse", 0) == 1 then U.t_word("REV") end
+  if pget("tape_pre", 0) > 0.001 then U.t_word("DUB") end
+  if pget("tape_freeze", 0) == 1 then U.t_word("FRZ") end
+  if not empty and not heard and not recording then U.t_state("SEE MASTER")
+  elseif not empty then U.t_state(U.secs(lspan * len), U.VAL) end
+  -- the reels turn at the effective rate: reverse -> backward, stopped ->
+  -- still. STOP halts the tape head (the rate law folds it), so it halts the
+  -- reels. The pack winds from left to right once a loop.
+  local r = pget("tape_rate", 1) * (pget("tape_reverse", 0) == 1 and -1 or 1)
+    * (1 - pget("stop_all", 0))
+  P.ang = P.ang + r * 0.3
+  local ph = clamp((C.tape_phase - lo) / lspan, 0, 1)
+  if empty then ph = 0.5 end
+  local live = heard or recording
+  local rl = live and U.VAL or U.LAB
+  local pl, pr = 5 + floor((1 - ph) * 5 + 0.5), 5 + floor(ph * 5 + 0.5)
+  P.reel(P.RX[1], pl, P.ang, rl)
+  P.reel(P.RX[2], pr, P.ang, rl)
+  P.band(pl, pr, live and U.LAB or U.RAIL)
+  local hx = P.HX
+  if empty then
+    U.hl(P.X0 + 2, P.X1 - 2, P.CY, U.HAIR)
+    U.invite("EMPTY - K2 REC")
+    U.map(nil, nil, nil, nil)
+    return
   end
-  ptext_r(string.format("%.1fS", lspan * (C.TAPE_LEN or 60)), 126, 12, 1, 5)
-  src_flag(2, 20)
+  -- the loop, as what is ON it, running past the head. With no loop set the
+  -- strip shows the material (deck_view), and the tape wraps round the deck.
+  local td = C.tape_deck
+  local _, vspan = deck_view(a2, b2, td and td.mat_lo, td and td.mat_hi, len)
+  local wlo, whi = lo, hi
+  if hi - lo >= 0.999 then wlo, whi = 0, 1 end
+  local tph = clamp(C.tape_phase, 0, 1)
+  P.strip(tph, vspan, wlo, whi, heard and U.VAL or U.LAB)
   if recording then
-    chip("REC", 2, 12)                -- steady: the header T is the blink
-    -- a pass that hears nothing says so while it runs: a silent source
-    -- looks like a tape that does not record
-    if (C.tape_quiet or 0) > FPS then tape_say(TAPE_NO_SOUND, 10) end
+    -- the fresh sound behind the flag, bright (when the pass hears one)
+    for d = 1, C.tape_heard and 8 or 0 do
+      local x = hx - d * (r < 0 and -1 or 1)
+      U.R(x, 30, 1, 7, U.HAND - floor(d / 2) * 2)
+    end
+    U.flag(hx, true)
+  else
+    U.needle(hx, heard and U.HAND or U.VAL)
+  end
+  -- THE MAP zooms as TAKE's stage does (the 117th change): from the tape's
+  -- start to a quarter past the loop's end (or as far as the material while
+  -- no loop is set), 8 s at least, so a loop of a few seconds is not a stub
+  -- on a 60 s rail
+  local mat = td and td.mat_hi or 1
+  local mspan = (hi - lo >= 0.999) and mat or (hi + (hi - lo) * 0.25)
+  mspan = max(mspan, tph, 8 / len)
+  U.map(mat, lo, hi, tph, not heard, mspan)
+  -- a pass that hears nothing says so while it runs (a silent source looks
+  -- like a tape that does not record), as long as it is true; what the pass
+  -- that just closed did, for two seconds
+  if recording then
+    if (C.tape_quiet or 0) > FPS then U.say_band(P.NO_SOUND) end
   elseif C.tape_msg and (frame - (C.tape_msg_at or -1e9)) < FPS * 2 then
-    tape_say(C.tape_msg, 12)          -- what the pass that just closed did
-  elseif not C.twave_any then
-    ptext_c("EMPTY - K2 REC", 64, 26, 1, 10)
-  elseif not heard then
-    -- a loop that plays unheard is the tape's commonest puzzle: say where
-    -- the sound went
-    ptext_r("SILENT", 126, 20, 1, 9)
-    ptext_r("SEE MIX", 126, 28, 1, 5)
+    U.say_band(C.tape_msg)
   end
 end
 
 -- ============================================================================
 -- 5 · FILTER — tone (approx DFM1 response, with labeled measurement rails;
---     drive = grit on the line, not a number)
+--     drive = grit on the line, not a number). The ninety-eighth change: the
+--     title row with the type as a chip, DRIVE and CRUSH as quiet words, OPEN
+--     at HAND while the throw holds, and THE CHAIN. OPEN keeps the carved
+--     curve as a ghost. The spectrum under the curve moves only while the
+--     track sounds. (Fields of M.FI and M.FX: this file is at Lua's limit of
+--     200 locals.)
 -- ============================================================================
-local function body_FILTER(frame)
-  local cut = tp("cutoff", 20000)
-  local ft = tp("filt_type", 1)
-  local res = tp("resonance", 0)
-  local drv = tp("drive", 0)
-  local crush = tp("crush", 0)
-  screen.level(2)
-  for i = 1, 3 do
-    for y = FILT_TOP, FILT_BOT, 2 do
-      screen.rect(FILT_GRID_X[i], y, 1, 1)
-    end
-  end
-  for x = 0, 127, 4 do screen.rect(x, FILT_DB0_Y, 1, 1) end
-  screen.fill()
-  for i = 1, 3 do
-    ptext(FILT_GRID_LBL[i], FILT_GRID_X[i] - 5, FILT_BOT + 2, 1, 3)
-  end
+M.FI = { G = {}, OPEN = { "OPEN", "OPEN2", "OPEN3", "OPEN4" } }
+for x = 1, 128 do M.FI.G[x] = 0 end
+-- the response of (ft, cut, res) into Y[1..128], in screen rows
+function M.FI.curve(ft, cut, res, Y)
   local rq = max(1 - res * 0.92, 0.05)
   local rq2 = rq * rq
   local px_per_db = (FILT_BOT - FILT_TOP) / FILT_DB_RANGE
@@ -7718,29 +8827,64 @@ local function body_FILTER(frame)
     end
     local y = FILT_TOP + (FILT_DB_TOP - 4.342944819 * log(h2)) * px_per_db
     if y < FILT_TOP then y = FILT_TOP elseif y > FILT_BOT then y = FILT_BOT end
-    FILT_Y[x + 1] = y
+    Y[x + 1] = y
   end
-  -- passband filled dim (hiding the rails it covers), curve bright on top
+end
+local function body_FILTER(frame)
+  local cut = tp("cutoff", 20000)
+  local ft = tp("filt_type", 1)
+  local res = tp("resonance", 0)
+  local drv = tp("drive", 0)
+  local crush = tp("crush", 0)
+  local n = cur_track()
+  local live = track_sounds(n)
+  local mem = C.throw_mem and C.throw_mem[M.FI.OPEN[n]]
+  -- the title row: the type, the colour, the throw, the chain
+  U.title()
+  U.t_chip(params:string(C.tid("filt_type")), live)
+  if drv > 0.005 then U.t_word("DRIVE") end
+  if crush > 0.005 then U.t_word("CRUSH") end
+  if mem then U.t_word("OPEN", U.HAND) end
+  U.chain("F", M.flows())
+  -- the rails and their names on the floor
+  screen.level(U.HAIR)
+  for i = 1, 3 do
+    for y = FILT_TOP, FILT_BOT, 2 do screen.rect(FILT_GRID_X[i], y, 1, 1) end
+  end
+  screen.fill()
+  for i = 1, 3 do
+    ptext(FILT_GRID_LBL[i], FILT_GRID_X[i] - 5, FILT_BOT + 3, 1, U.LAB)
+  end
+  M.FI.curve(ft, cut, res, FILT_Y)
+  -- passband filled dim, the spectrum under it (still while silent)
   screen.level(2)
   for x = 0, 127 do
     local y = FILT_Y[x + 1]
     if y < FILT_BOT then
-      screen.move(x, y)
-      screen.line(x, FILT_BOT)
+      screen.move(x + 0.5, y)
+      screen.line(x + 0.5, FILT_BOT)
     end
   end
   screen.stroke()
-  local ssd = floor(frame / 4)
-  screen.level(4)
+  local ssd = live and floor(frame / 4) or 0
+  screen.level(live and 4 or 3)
   for x = 0, 127, 5 do
     local under = FILT_BOT - FILT_Y[x + 1]
     if under > 1 then
-      local th = hash(x, 3, ssd) * under
-      screen.rect(x, FILT_BOT - th, 1, th)
+      local th = floor(hash(x, 3, ssd) * under)
+      if th > 0 then screen.rect(x, FILT_BOT - th, 1, th) end
     end
   end
   screen.fill()
-  screen.level(10)
+  -- OPEN: the carved curve stays as a ghost at LAB until the second tap
+  if mem then
+    local G = M.FI.G
+    M.FI.curve(ft, mem[C.tid("cutoff")] or cut, mem[C.tid("resonance")] or res, G)
+    screen.level(U.LAB)
+    for x = 0, 127, 2 do screen.rect(x, floor(G[x + 1]), 1, 1) end
+    screen.fill()
+  end
+  screen.level(live and U.VAL or U.LAB)
   if crush > 0.005 then
     -- CRUSH draws the curve as stairs: held in steps as wide as the rate
     -- falls, and in rows as coarse as the bits fall
@@ -7762,597 +8906,1294 @@ local function body_FILTER(frame)
     screen.level(7)
     for x = 0, 127, 2 do
       if hash(x, 9, ssd) < drv * 0.35 then
-        screen.rect(x, FILT_Y[x + 1] - 2 - hash(x, 11, ssd) * 2, 1, 1)
+        screen.rect(x, FILT_Y[x + 1] - 2 - floor(hash(x, 11, ssd) * 2), 1, 1)
       end
     end
     screen.fill()
   end
   -- the cutoff as a grabbable node: E2 moves exactly this dot
   local nx = floor(clamp(log(cut / 20) / log(1000), 0, 1) * 127 + 0.5)
-  screen.level(15)
-  screen.rect(nx - 1, FILT_Y[nx + 1] - 1, 3, 3)
-  screen.fill()
-  chip(params:string(C.tid and C.tid("filt_type") or "filt_type"), 2, 12)
+  U.R(nx - 1, floor(FILT_Y[nx + 1]) - 1, 3, 3, U.HAND)
 end
 
 -- ============================================================================
--- 5b · EFFECT — the focused track's effect slot. One trace, drawn the way the
---      effect moves the sound, so the type reads without its name:
---        CHORUS  the wave and two copies that drift apart and back
---        FLANGE  the wave and a train of close echoes that sweeps
---        WOBBLE  one wave whose time bends
---        RESON   a string that rings, more waves for a higher note
---        RING    the wave cut into beats
---      OFF, or a silent track, lies flat and dim.
+-- 5b · EFFECT — the focused track's two effect slots, in series
+--      (the ninety-eighth change; two halves since the 115th; THE TEN
+--      MACHINES, the 128th change, a proposal).
+--      THE SLOT IN THE HAND OPENS. The slot the encoders turn has a stage
+--      of 84 px, and the other one stands beside it at 35 px, the same
+--      picture small. K1 moves the hand, and the two stages trade their
+--      widths in three frames (a landing). The order never changes: slot 1
+--      is on the left, the sound goes to the right.
+--      Each type is a small machine that the track's sound drives, so the
+--      ten are told apart without their names:
+--        OFF     a wire, and the sound on it, dim
+--        CHORUS  a rope: the voice and two copies of it that slide along
+--                it, a quarter turn apart, and braid
+--        FLANGE  the sound as bars, and the comb's notches through it as
+--                contour lines that run with the sound and sweep
+--        WOBBLE  a plate that turns untrue: it tilts and rocks, and the
+--                sound runs in along its grooves
+--        RESON   a string between a nut and a bridge: as long as the note
+--                is low, lifted by each hit, ringing as long as the decay
+--        RING    a ribbon that twists: the sound times a sine, the front
+--                face bright and the back face dim
+--        ECHO    a hall: one frame for each echo, further in and dimmer,
+--                and a hit steps into it at the echo's own time
+--        PITCH   pendulums: the copy's is shorter and swings faster for a
+--                step up, longer and slower for a step down
+--        SHIFT   a barber pole: stripes that run one way for ever
+--        VOWEL   a mouth: as open as the first formant, as wide as the
+--                second, and it moves with the sound
+--      ONE LANGUAGE: 1 px strokes, the object in the greys and the sound
+--      as its light. Every picture draws through one table of levels
+--      (M.FX.LUT), which dims the slot that is not in the hand, lays a
+--      silent track's picture dim and still, and carries THE FADE of a
+--      type change. Nothing moves while the track does not sound.
+--      THE VALUES: under the open stage, the slot's two knobs by the names
+--      and in the units of this type (`CENT 33`, `TIME 190MS`). A value
+--      whose knob turns is a chip, so EFFECT has no value pop. The small
+--      slot keeps two bars. (Fields of M.FX: this file is at Lua's limit
+--      of 200 locals.)
 -- ============================================================================
-local FX_YM = 31
-local FX_Y = {}
-for i = 1, 128 do FX_Y[i] = FX_YM end
-local function fx_stroke(level)
-  screen.level(level)
-  for x = 1, 127 do
-    screen.move(x - 1, FX_Y[x])
-    screen.line(x, FX_Y[x + 1])
+M.FX = { CY = 33, NX = 43, BIG = 84, SMALL = 35, GAP = 5,
+  X0 = { 2, 91 }, W = { 84, 35 },
+  IN = {}, LUT = {}, PROF = {}, M1 = {}, M2 = {}, M3 = {}, OFFS = {}, SHADE = {},
+  OFF = "OFF", SEP = ">", nb = 0, q = 0, lo = 0, span = 1, step = 1,
+  lv = 0, e = 0, ls = 0, spd = 0, a2 = 0, a3 = 0, xs = 0, yr = -99,
+  hand = 1, hand_at = -99, pos = 0, pos_from = 0,
+  -- each track's slots' own motion: their phase, the copies' pendulums,
+  -- RESON's ring, the mouth's level, the type each shows, the type it
+  -- showed before, the frame of the change, and the last frame the track
+  -- was drawn. [track][slot], made here, so a frame makes nothing.
+  PH = {}, P2 = {}, P3 = {}, EN = {}, LS = {}, CUR = {}, OLD = {}, AT = {}, SEEN = {}, PIC = {},
+  -- the new effects' words: PITCH's steps (as the floor says them and as
+  -- ratios too), VOWEL's vowels
+  -- and each one's mouth (half its width and half its height on the open
+  -- stage: the jaw opens with the first formant, the lips spread with the
+  -- second), the picker's name for RATE where it is not RATE
+  STEP_W = { "-24ST", "-12ST", "-7ST", "-5ST", "+7ST", "+12ST", "+19ST", "+24ST" },
+  STEP_V = { "-24", "-12", "-7", "-5", "+7", "+12", "+19", "+24" },
+  STEP_R = { 0.25, 0.5, 0.667, 0.749, 1.498, 2, 2.997, 4 },
+  VOWEL_W = { "U", "O", "A", "E", "I" },
+  VW = { 8, 12, 21, 27, 32 }, VH = { 6, 9, 10, 6, 3 },
+  RATE_W = { [7] = "TIME", [8] = "STEP", [9] = "HZ", [10] = "VOWEL" },
+  -- the two knobs' names by type, and their values as words: AV[type] and
+  -- RV[type][0..100], built once. RESON's note, PITCH's step and VOWEL's
+  -- vowel are read from their own tables.
+  -- CHORUS's wave, built once: sin and cos of a turn of 26 px at each column
+  CS = {}, CC = {},
+  AN = { "", "CENT", "FB", "WOW", "RING", "MIX", "FB", "MIX", "MIX", "MIX" },
+  RN = { "", "RATE", "RATE", "RATE", "KEY", "FREQ", "TIME", "STEP", "UP", "SAYS" },
+  AV = {}, RV = {}, NOTE = {},
+  AID = { "effect_amt", "effect2_amt" }, RID = { "effect_rate", "effect2_rate" } }
+for j = 0, 42 do M.FX.IN[j] = 0 end
+-- THE LIGHT: LUT[g][l] is level l at a gain of g sixteenths. 16: the slot
+-- in the hand. 11: the other slot. 3: a silent track (nothing above RAIL).
+-- From 3 up a lit pixel stays lit; under 3 (a picture that fades) it may
+-- go out.
+for g = 0, 16 do
+  M.FX.LUT[g] = {}
+  for l = 0, 15 do
+    M.FX.LUT[g][l] = l == 0 and 0 or max(g >= 3 and 1 or 0, floor(l * g / 16 + 0.5))
   end
-  screen.stroke()
 end
--- the plain wave, `sh` columns late, at height `h`
-local function fx_wave(sh, h)
-  for x = 0, 127 do FX_Y[x + 1] = FX_YM + h * sin((x - sh) * 0.16) end
+-- the shapes, built once: a quarter circle (PROF), a string's first three
+-- modes (M1 to M3), the barber pole's rows (how far a stripe leans at each
+-- row of a cylinder, and how bright that row is)
+for i = 0, 128 do
+  M.FX.PROF[i] = sqrt(1 - (i / 128) ^ 2)
+  M.FX.M1[i], M.FX.M2[i], M.FX.M3[i] = sin(PI * i / 128), sin(2 * PI * i / 128), sin(3 * PI * i / 128)
 end
-local function body_EFFECT(frame)
-  local fx = floor(tp("effect", 1) + 0.5)
-  -- the second slot, named top right while it is on (K1+E2 and K1+E3 turn
-  -- its knobs; its type is in PARAMS for now)
-  if floor(tp("effect2", 1) + 0.5) > 1 then
-    ptext_r("+ " .. params:string(C.tid and C.tid("effect2") or "effect2"), 126, 12, 1,
-      track_sounds(cur_track()) and 10 or 4)
+for c = 0, 127 do M.FX.CS[c], M.FX.CC[c] = sin(2 * PI * c / 26), cos(2 * PI * c / 26) end
+for dy = -8, 8 do
+  M.FX.OFFS[dy] = floor(5.5 * math.asin(dy / 8.6) + 0.5)
+  M.FX.SHADE[dy] = abs(dy) <= 2 and 15 or (abs(dy) <= 5 and 10 or (abs(dy) <= 7 and 5 or 3))
+end
+for m = 36, 84 do M.FX.NOTE[m] = NOTE_NAMES[m % 12 + 1] .. (floor(m / 12) - 1) end
+for t = 1, 4 do
+  M.FX.PH[t], M.FX.P2[t], M.FX.P3[t], M.FX.EN[t], M.FX.LS[t] = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }
+  M.FX.CUR[t], M.FX.OLD[t], M.FX.AT[t] = { 0, 0 }, { 0, 0 }, { -99, -99 }
+  M.FX.SEEN[t] = -99
+  for _, id in ipairs({ "effect_amt", "effect_rate", "effect2_amt", "effect2_rate" }) do
+    M.NO_POP[t == 1 and id or ("t" .. t .. "_" .. id)] = true
   end
-  local a = tp("effect_amt", 0.5)
-  local r = tp("effect_rate", 0.5)
-  local live = track_sounds(cur_track())
-  if fx <= 1 then
-    -- OFF: the sound passes untouched. A dim word and one flat dim line
-    ptext("OFF", 5, 14, 1, 4)
-    screen.level(2)
-    screen.rect(4, FX_YM, 120, 1)
-    screen.fill()
+end
+for fx = 2, 10 do
+  local AV, RV = {}, {}
+  M.FX.AV[fx], M.FX.RV[fx] = AV, RV
+  for i = 0, 100 do
+    local v = i / 100
+    local hz
+    if fx == 2 then AV[i] = tostring(floor(8 + 42 * v + 0.5)); RV[i] = string.format("%.1fHZ", 0.1 * 60 ^ v)
+    elseif fx == 3 then AV[i] = floor(90 * sqrt(v) + 0.5) .. "%"; RV[i] = string.format("%.2fHZ", 0.05 * 100 ^ v)
+    elseif fx == 4 then AV[i] = tostring(i); RV[i] = string.format("%.1fHZ", 0.3 * 6 ^ v)
+    elseif fx == 5 then AV[i] = string.format("%.2fS", 0.05 + 3 * v * v)
+    elseif fx == 6 then
+      hz = 20 * 200 ^ v
+      AV[i] = i .. "%"
+      RV[i] = hz >= 1000 and string.format("%.1fK", hz / 1000) or tostring(floor(hz + 0.5))
+    elseif fx == 7 then
+      local s = 0.03 * 40 ^ v
+      AV[i] = floor(80 * sqrt(v) + 0.5) .. "%"
+      RV[i] = s >= 1 and string.format("%.2fS", s) or string.format("%dMS", floor(s * 1000 + 0.5))
+    elseif fx == 9 then
+      hz = 2 * 500 ^ v
+      AV[i] = i .. "%"
+      RV[i] = hz >= 100 and string.format("%dHZ", floor(hz + 0.5)) or string.format("%.1fHZ", hz)
+    else AV[i] = i .. "%" end
+  end
+end
+-- a knob's value as this type says it (a string made at load)
+function M.FX.amt_word(fx, a) return M.FX.AV[fx][floor(a * 100 + 0.5)] end
+function M.FX.rate_word(fx, r)
+  local F = M.FX
+  if fx == 5 then return F.NOTE[floor(36 + r * 48 + 0.5)] end
+  if fx == 8 then return F.STEP_V[floor(r * 7 + 0.5) + 1] end
+  if fx == 10 then return F.VOWEL_W[floor(r * 4 + 0.5) + 1] end
+  return F.RV[fx][floor(r * 100 + 0.5)]
+end
+-- the focused track's sound `lag` frames ago: the take behind the read
+-- head, wrapped in the window. The head is read in whole frames, so a
+-- piece of sound keeps its height as it runs across a stage.
+function M.FX.at(lag)
+  local F = M.FX
+  if F.nb == 0 then return 0 end
+  local p = F.lo + ((F.q - lag) * F.step - F.lo) % F.span
+  return sqrt(min((wave[floor(p * F.nb) + 1] or 0) * 2, 1))
+end
+-- the recent sound into IN[0..NX-1], the newest first, a frame of sound
+-- each. 0 while the track is silent.
+function M.FX.listen(live)
+  local F, IN = M.FX, M.FX.IN
+  F.nb = live and #wave or 0
+  if F.nb == 0 then
+    for j = 0, F.NX - 1 do IN[j] = 0 end
     return
   end
-  chip(params:string(C.tid and C.tid("effect") or "effect"), 2, 12)
-  local hi = live and 12 or 4
-  local lo = live and 5 or 2
-  local t = frame / FPS
-  if fx == 2 then
-    local d = (2 + a * 7) * sin(t * 6.2832 * 0.1 * 60 ^ r * 0.25)
-    fx_wave(0, 9) fx_stroke(lo)
-    fx_wave(d, 9) fx_stroke(hi)
-    fx_wave(-d, 9) fx_stroke(hi)
-  elseif fx == 3 then
-    local d = 2.5 + 2 * sin(t * 6.2832 * 0.05 * 100 ^ r * 0.25)
-    fx_wave(0, 9) fx_stroke(hi)
-    local h = 9
-    for k = 1, 1 + floor(a * 3 + 0.5) do
-      h = h * (0.45 + a * 0.3)
-      fx_wave(d * k, h) fx_stroke(lo)
+  local lo, hi = track_window()
+  F.lo, F.span = lo, max(hi - lo, 0.0001)
+  F.step = 1 / 15 / (C.BUF_SECS or 60)
+  F.q = floor(clamp(track_phase(), 0, 1) / F.step + 0.5)
+  for j = 0, F.NX - 1 do IN[j] = F.at(j) end
+end
+function M.FX.tw(lo, hi, f) return floor(lo + (hi - lo) * f + 0.5) end
+-- A LINE, column by column: row y at column x, joined to the column before
+-- it. A run of one row is one rect. `line0` starts a line, `line1(x)`
+-- closes it one column past its end. The caller sets the level and fills.
+function M.FX.line0() M.FX.yr = -99 end
+function M.FX.line(x, y)
+  local F = M.FX
+  local yr = F.yr
+  if yr == -99 then F.xs, F.yr = x, y
+  elseif y ~= yr then
+    screen.rect(F.xs, yr, x - F.xs, 1)
+    if y > yr + 1 then screen.rect(x, yr + 1, 1, y - yr - 1)
+    elseif y < yr - 1 then screen.rect(x, y + 1, 1, yr - y - 1) end
+    F.xs, F.yr = x, y
+  end
+end
+function M.FX.line1(x)
+  if M.FX.yr ~= -99 then screen.rect(M.FX.xs, M.FX.yr, x - M.FX.xs, 1) end
+end
+-- how far a slot's phase moves in a frame. The engine's rates reach 6 Hz
+-- and 4 kHz; the pictures keep their order and run between 0.05 and 2.5
+-- turns a second, which 15 frames a second can show.
+function M.FX.speed(fx, r)
+  if fx == 2 then return 0.0419 * 25 ^ r end       -- CHORUS 0.1 to 2.5 Hz
+  if fx == 3 then return 0.0209 * 40 ^ r end       -- FLANGE 0.05 to 2 Hz
+  if fx == 4 then return 0.1257 * 6 ^ r end        -- WOBBLE 0.3 to 1.8 Hz, the wow's own
+  if fx == 5 then return 2.3 end                   -- RESON: the string's blur
+  if fx == 6 then return 0.1047 * 8 ^ r end        -- RING 0.25 to 2 lobes a second
+  if fx == 8 then return 0.21 end                  -- PITCH: the dry pendulum, a swing in two seconds
+  if fx == 9 then return 0.3 * 7 ^ r end           -- SHIFT 0.3 to 2.1 px a frame
+  return 0
+end
+
+-- ---- the ten machines: PIC[type](x, w, a, r, ph, T) -----------------------
+-- x, w: the stage's left column and its width (rows 22 to 44, the middle
+-- row CY). a, r: AMOUNT and RATE. ph: the slot's phase. T: the levels
+-- (LUT[gain]). M.FX.lv is the sound now, .ls the same with a slow fall, .e
+-- RESON's ring, .a2 and .a3 the phases of PITCH's other pendulums.
+
+-- OFF: a wire, and the sound on it
+M.FX.PIC[1] = function(x, w, a, r, ph, T)
+  local F, IN = M.FX, M.FX.IN
+  screen.level(T[3])
+  screen.rect(x, F.CY, w, 1)
+  for j = 0, w // 2 - 1 do
+    local h = floor(IN[j] * 4 + 0.5)
+    if h > 0 then screen.rect(x + 2 * j, F.CY - h, 1, 2 * h + 1) end
+  end
+  screen.fill()
+end
+-- CHORUS: a rope. The voice is a wave as tall as the sound that passes.
+-- The two copies are the same wave, each early or late by its side's
+-- delay: they slide along the voice a quarter turn apart (the two sides'
+-- LFOs), further for more depth. The strands between the two copies are
+-- the chorus: wide where they part, gone where they meet.
+M.FX.PIC[2] = function(x, w, a, r, ph, T)
+  local F, IN = M.FX, M.FX.IN
+  local cy = F.CY
+  local D = (0.25 + 0.75 * a) * 2.2
+  local CS, CC = F.CS, F.CC
+  -- sin(k c - t) = sin(k c) cos(t) - cos(k c) sin(t): two sines a frame,
+  -- not two a column
+  local t1, t2 = D * sin(ph), D * cos(ph)
+  local c1, s1, c2, s2 = cos(t1), sin(t1), cos(t2), sin(t2)
+  local l = T[F.tw(0, 9, sqrt(a))]
+  if l > 0 then
+    screen.level(l)
+    for c = 0, w - 1, 2 do
+      local A = 10 * IN[c // 2]
+      local y1 = (A * (CS[c] * c1 - CC[c] * s1) + 0.5) // 1
+      local y2 = (A * (CS[c] * c2 - CC[c] * s2) + 0.5) // 1
+      if y2 < y1 then y1, y2 = y2, y1 end
+      screen.rect(x + c, cy + y1, 1, y2 - y1 + 1)
     end
-  elseif fx == 4 then
-    local w = t * (1 + r * 4)
-    for x = 0, 127 do
-      FX_Y[x + 1] = FX_YM + 9 * sin((x + a * 20 * sin(w + x * 0.05)) * 0.16)
-    end
-    fx_stroke(hi)
-  elseif fx == 5 then
-    local n = 1 + floor(r * 7 + 0.5)
-    local ring = (0.35 + a * 0.65) * (0.6 + 0.4 * cos(t * 9))
-    for x = 0, 127 do
-      FX_Y[x + 1] = FX_YM + 12 * ring * sin(x * 3.14159 * n / 127)
-    end
-    fx_stroke(hi)
-    screen.level(lo)
-    screen.rect(0, FX_YM - 3, 1, 7)
-    screen.rect(127, FX_YM - 3, 1, 7)
     screen.fill()
-  elseif fx == 7 then
-    -- ECHO: one burst and its repeats, as far apart as the time is long and
-    -- fading as the feedback says
-    local gap = 10 + r * 44
-    local g = 1
-    for n = 0, 5 do
-      local x0 = 6 + floor(n * gap)
-      if x0 > 120 or g < 0.06 then break end
-      screen.level(n == 0 and hi or max(1, floor(lo + (hi - lo) * g)))
-      for x = x0, min(127, x0 + 6) do
-        local h = 10 * g * sin((x - x0) * 0.52)
-        screen.rect(x, FX_YM - h, 1, max(1, 2 * h))
+  end
+  screen.level(T[15])
+  local xs, yr = x, cy
+  for c = 1, w - 1 do
+    local y = cy + (10 * IN[c // 2] * CS[c] + 0.5) // 1
+    if y ~= yr then
+      local xx = x + c
+      screen.rect(xs, yr, xx - xs, 1)
+      if y > yr + 1 then screen.rect(xx, yr + 1, 1, y - yr - 1)
+      elseif y < yr - 1 then screen.rect(xx, y + 1, 1, yr - y - 1) end
+      xs, yr = xx, y
+    end
+  end
+  screen.rect(xs, yr, x + w - xs, 1)
+  screen.fill()
+end
+-- FLANGE: a comb. The sound is bars, a frame of sound each, and the
+-- notches cut through them, evenly spaced (one for each multiple of 1
+-- over the delay). Each bar keeps the notches of its own moment, so the
+-- sweep is drawn along the sound as contour lines that crowd and spread.
+-- What the comb lets through is bright, what it takes is the ghost.
+M.FX.PIC[3] = function(x, w, a, r, ph, T)
+  local F, IN = M.FX, M.FX.IN
+  local cy = F.CY
+  local p = sqrt(a)
+  local nb = w // 2
+  local lg, lt = T[F.tw(10, 1, p)], T[F.tw(10, 15, p)]
+  screen.level(lg)
+  for j = 0, nb - 1 do
+    local h = floor(IN[j] * 11 + 0.5)
+    screen.rect(x + 2 * j, cy - h, 1, 2 * h + 1)
+  end
+  screen.fill()
+  if lt == lg then return end
+  screen.level(lt)
+  -- sin(ph - j spd) by a rotation, one step a bar: two sines a frame
+  local sn, cs, sk, ck = sin(ph), cos(ph), sin(F.spd), cos(F.spd)
+  for j = 0, nb - 1 do
+    local h = (IN[j] * 11 + 0.5) // 1
+    local s = 4.6 * 1.8 ^ (-sn)     -- 2.6 to 8.3 rows between notches
+    sn, cs = sn * ck - cs * sk, cs * ck + sn * sk
+    local xx = x + 2 * j
+    local nk = (s * 0.5 + 0.5) // 1
+    local c = min(h, nk - 1)
+    if c >= 0 then screen.rect(xx, cy - c, 1, 2 * c + 1) end
+    local y = s * 1.5
+    while nk < h do
+      local nx = (y + 0.5) // 1
+      local hi = min(h, nx - 1)
+      if hi > nk then
+        screen.rect(xx, cy - hi, 1, hi - nk)
+        screen.rect(xx, cy + nk + 1, 1, hi - nk)
+      end
+      nk, y = nx, y + s
+    end
+  end
+  screen.fill()
+end
+-- WOBBLE: a plate that turns untrue. It tilts one way and the other on
+-- the wow (0.3 to 1.8 Hz), as far as the depth, and shivers with the
+-- flutter. The sound runs in along its grooves: the rim is the sound now.
+-- No dry sound: the plate is all there is. At depth 0 it lies still.
+-- (one half of an ellipse as a line, from its middle out to both ends at
+-- once: each column's height is read once for the two sides)
+function M.FX.arc(cx, cy, A, tk, B)
+  local PROF = M.FX.PROF
+  local y0 = cy + (B + 0.5) // 1
+  local xs, yr, xe, yl = cx, y0, cx - 1, y0
+  for dx = 1, A do
+    local p = B * PROF[dx * 128 // A] + 0.5
+    local y = cy + (p + tk * dx) // 1
+    if y ~= yr then
+      local xx = cx + dx
+      screen.rect(xs, yr, xx - xs, 1)
+      if y > yr + 1 then screen.rect(xx, yr + 1, 1, y - yr - 1)
+      elseif y < yr - 1 then screen.rect(xx, y + 1, 1, yr - y - 1) end
+      xs, yr = xx, y
+    end
+    y = cy + (p - tk * dx) // 1
+    if y ~= yl then
+      local xx = cx - dx
+      screen.rect(xx + 1, yl, xe - xx, 1)
+      if y > yl + 1 then screen.rect(xx, yl + 1, 1, y - yl - 1)
+      elseif y < yl - 1 then screen.rect(xx, y + 1, 1, yl - y - 1) end
+      xe, yl = xx, y
+    end
+  end
+  screen.rect(xs, yr, cx + A + 1 - xs, 1)
+  screen.rect(cx - A, yl, xe - cx + A + 1, 1)
+end
+M.FX.PIC[4] = function(x, w, a, r, ph, T)
+  local F, IN = M.FX, M.FX.IN
+  local cx = x + w // 2
+  local A = floor(w * 0.45)
+  local B0 = w > 58 and 7 or 4
+  local tk = a * B0 * 0.75 * sin(ph) / A
+  local B = B0 * (1 + 0.45 * a * cos(ph))
+  local cy = F.CY + floor(a * 1.2 * sin(7 * ph) + 0.5)
+  -- the plate's edge, under the rim
+  screen.level(T[2])
+  F.arc(cx, cy + 2, A, tk, B)
+  screen.fill()
+  for i = 0, 2 do
+    local Ai = floor(A * (1 - 0.3 * i) + 0.5)
+    local Bi = B * (1 - 0.3 * i)
+    screen.level(T[F.tw(3, 15, IN[i * 6])])
+    F.arc(cx, cy, Ai, tk, -Bi)
+    F.arc(cx, cy, Ai, tk, Bi)
+    screen.fill()
+  end
+  screen.level(T[F.tw(5, 15, IN[18])])
+  screen.rect(cx - 1, cy, 3, 1)
+  screen.fill()
+end
+-- RESON: a string tuned to a note, between a nut and a bridge. The lower
+-- the note the longer the string (half as long for two octaves). Each hit
+-- sets it ringing and the ring falls by 60 dB in the decay's time (0.05 to
+-- 3 s): the lens is how far it swings now, the bright line the string.
+M.FX.PIC[5] = function(x, w, a, r, ph, T)
+  local F = M.FX
+  local cy = F.CY
+  local m = floor(36 + r * 48 + 0.5)
+  local L = floor((w - 7) * 2 ^ (-(m - 36) / 32) + 0.5)
+  local x0 = x + 3
+  local e = F.e
+  local amp = min(1, a * (3.26 - 2.21 * a)) * sqrt(e) * 11
+  -- the rest of the string behind the bridge, the nut and the bridge
+  screen.level(T[2])
+  screen.rect(x0 + L, cy, x + w - x0 - L, 1)
+  screen.fill()
+  screen.level(T[8])
+  screen.rect(x + 1, cy - 4, 2, 9)
+  screen.rect(x0 + L, cy - 3, 2, 7)
+  screen.fill()
+  if amp >= 1 then
+    local M1, M2, M3 = F.M1, F.M2, F.M3
+    -- the lens: a column of light every 2 px, as tall as the swing
+    screen.level(T[F.tw(1, 3, e)])
+    for c = 1, L - 1, 2 do
+      local h = floor(amp * M1[c * 128 // L] + 0.5)
+      screen.rect(x0 + c, cy - h, 1, 2 * h + 1)
+    end
+    screen.fill()
+    local c1, c2, c3 = 0.75 * cos(ph), 0.3 * cos(2 * ph + 1), 0.2 * cos(3 * ph + 2)
+    screen.level(T[F.tw(6, 15, e)])
+    F.line0()
+    for c = 0, L - 1 do
+      local i = c * 128 // L
+      F.line(x0 + c, cy + floor(amp * (c1 * M1[i] + c2 * M2[i] + c3 * M3[i]) + 0.5))
+    end
+    F.line1(x0 + L)
+    screen.fill()
+  else
+    screen.level(T[6])
+    screen.rect(x0, cy, L, 1)
+    screen.fill()
+  end
+end
+-- RING: a ribbon that twists. The sound times a sine changes its sign
+-- with the sine: where the product is positive the ribbon shows its front
+-- (bright), where it is negative its back (dim), and between the two it is
+-- seen edge on. The twist is as long as the carrier is slow. At amount 0
+-- the ribbon lies flat; the dry sound leaves as the amount rises (an equal
+-- power crossfade), so the twist closes all the way only at the top.
+M.FX.PIC[6] = function(x, w, a, r, ph, T)
+  local F, IN = M.FX, M.FX.IN
+  local cy = F.CY
+  local cd, sd = cos(a * PI / 2), 1.414 * sin(a * PI / 2)
+  local k = 2 * PI / (40 * 0.2 ^ r)        -- a turn of 40 px to 8 px
+  local lf, lb = T[F.tw(10, 15, a)], T[4]
+  local cur = -1
+  -- sin(k c - ph) by a rotation, one step a column
+  local sn, cs, sk, ck = -sin(ph), cos(ph), sin(k), cos(k)
+  for c = 0, w - 1 do
+    local m = cd + sd * sn
+    sn, cs = sn * ck + cs * sk, cs * ck - sn * sk
+    local l = m >= 0 and lf or lb
+    if m < 0 then m = -m end
+    local h = (IN[c // 2] * 6.4 * m + 0.5) // 1
+    if l ~= cur then
+      if cur >= 0 then screen.fill() end
+      screen.level(l)
+      cur = l
+    end
+    screen.rect(x + c, cy - h, 1, 2 * h + 1)
+  end
+  screen.fill()
+end
+-- ECHO: a hall. The first frame is the sound now. Each frame further in is
+-- one echo: as much dimmer as the feedback says, and lit by the sound of
+-- one, two, three echo times ago, so a hit steps into the hall at the
+-- delay's own time. The frames stand closer for a short time.
+M.FX.PIC[7] = function(x, w, a, r, ph, T)
+  local F = M.FX
+  local cy = F.CY
+  local p = sqrt(a)
+  local fb = 0.8 * p
+  local tf = 0.03 * 40 ^ r * 15            -- the echo's time in frames
+  local q = 0.84 - 0.3 * r
+  local vx = x + floor(w * 0.7)
+  local g, s, n = 1, 1, 0
+  while g > 0.04 and 11 * s >= 1.5 do
+    local x0, x1 = vx - floor((vx - x) * s + 0.5), vx + floor((x + w - 1 - vx) * s + 0.5)
+    local hh = floor(11 * s + 0.5)
+    local lag = floor(n * tf + 0.5)
+    local snd = lag < F.NX and F.IN[lag] or F.at(lag)
+    screen.level(T[F.tw(F.tw(1, 4, g), 15, g * snd)])
+    screen.rect(x0, cy - hh, x1 - x0 + 1, 1)
+    screen.rect(x0, cy + hh, x1 - x0 + 1, 1)
+    screen.rect(x0, cy - hh + 1, 1, 2 * hh - 1)
+    screen.rect(x1, cy - hh + 1, 1, 2 * hh - 1)
+    screen.fill()
+    n = n + 1
+    g = n == 1 and p or g * fb
+    s = s * q
+  end
+end
+-- PITCH: pendulums. The first is the sound: it swings once in two
+-- seconds. The copy's pendulum swings as much faster as its step is high
+-- (twice for an octave up, half for an octave down), and is shorter for
+-- it. Above the amount's middle the dry one dims and the feedback stacks
+-- the step again: a third pendulum, a step further. Each bob leaves a
+-- ghost where it was a frame ago.
+function M.FX.pend(px, len, th, dth, sw, lr, lb, rb)
+  if lb <= 0 then return end
+  local top = M.FX.CY - 11
+  for pass = 1, 3 do
+    local an = sw * sin(th - (3 - pass) * dth)
+    local bx, by = px + floor(len * sin(an) + 0.5), top + floor(len * cos(an) + 0.5)
+    if pass == 3 and lr > 0 then
+      screen.level(lr)
+      local n = by - top - rb
+      for i = 1, n do screen.rect(px + floor((bx - px) * i / (n + rb) + 0.5), top + i, 1, 1) end
+      screen.fill()
+    end
+    screen.level(pass == 3 and lb or max(1, lb * pass // 5))
+    if rb > 1 then screen.rect(bx - rb + 1, by - rb, 2 * rb - 1, 2 * rb + 1) end
+    screen.rect(bx - rb, by - rb + 1, 2 * rb + 1, 2 * rb - 1)
+    screen.fill()
+  end
+end
+M.FX.PIC[8] = function(x, w, a, r, ph, T)
+  local F = M.FX
+  local k = F.STEP_R[floor(r * 7 + 0.5) + 1]
+  local big = w > 58
+  local gap = w * 0.29
+  local px = x + floor(w * 0.5 - gap + 0.5)
+  local sw = big and 0.62 or 0.3
+  local lit = 0.5 + 0.5 * F.ls
+  local g0, g1, g2 = min(1, 2 - 2 * a), sqrt(a), max(a - 0.5, 0) * 1.8
+  -- the beam they hang from
+  screen.level(T[3])
+  screen.rect(x + 2, F.CY - 11, w - 4, 1)
+  screen.fill()
+  F.pend(px, 13, ph, F.spd, sw, T[F.tw(2, 8, g0)], T[F.tw(3, 11, g0 * lit)], big and 3 or 2)
+  F.pend(px + floor(gap + 0.5), floor(clamp(13 * k ^ -0.5, 6, 18) + 0.5), F.a2, min(F.spd * k, 1.1), sw,
+    T[F.tw(1, 10, g1)], T[F.tw(0, 15, g1 * (0.6 + 0.4 * lit))], (k > 1.9 and 2 or (k < 0.6 and 4 or 3)) - (big and 0 or 1))
+  if g2 > 0 then
+    F.pend(px + floor(2 * gap + 0.5), floor(clamp(13 / k, 5, 18) + 0.5), F.a3, min(F.spd * k * k, 1.3), sw,
+      T[F.tw(0, 6, g2)], T[F.tw(0, 12, g2 * lit)], (k > 1.4 and 2 or (k < 0.7 and 4 or 3)) - (big and 0 or 1))
+  end
+end
+-- SHIFT: a barber pole. Every frequency moves up by the same hertz, and
+-- with the feedback it climbs again and again: stripes that run one way
+-- for ever, faster for more hertz. The pole is the sound (its light is
+-- the level). Above the amount's middle the dry sound leaves and a second
+-- set of stripes runs between the first.
+M.FX.PIC[9] = function(x, w, a, r, ph, T)
+  local F, OFFS, SHADE = M.FX, M.FX.OFFS, M.FX.SHADE
+  local cy = F.CY
+  local lit = 0.3 + 0.7 * F.ls
+  local dry = min(1, 2 - 2 * a) * lit
+  local o = floor(ph)
+  -- the pole: three bands, the middle one the nearest
+  screen.level(T[F.tw(1, 3, dry)])
+  screen.rect(x, cy - 8, w, 17)
+  screen.fill()
+  screen.level(T[F.tw(1, 5, dry)])
+  screen.rect(x, cy - 5, w, 11)
+  screen.fill()
+  screen.level(T[F.tw(1, 8, dry)])
+  screen.rect(x, cy - 2, w, 5)
+  screen.fill()
+  local p = sqrt(a) * lit
+  if p <= 0 then return end
+  for pass = 1, (a > 0.5) and 2 or 1 do
+    local f = pass == 1 and p or (a - 0.5) * 1.4 * lit
+    for band = 1, pass == 1 and 4 or 2 do
+      local sh = band == 1 and 15 or (band == 2 and 10 or (band == 3 and 5 or 3))
+      local l = T[F.tw(band == 1 and 4 or (band == 2 and 3 or 1), sh, f)]
+      screen.level(l)
+      for dy = -8, 8 do
+        if SHADE[dy] == sh then
+          local xs = (o + OFFS[dy] + (pass - 1) * 8) % 16 - 16
+          while xs < w do
+            local x0, x1 = max(xs, 0), min(xs + (pass == 1 and 5 or 2), w)
+            if x1 > x0 then screen.rect(x + x0, cy + dy, x1 - x0, 1) end
+            xs = xs + 16
+          end
+        end
       end
       screen.fill()
-      g = g * (0.15 + a * 0.7)
     end
-  else
-    local k = 0.25 + r * 1.6
-    for x = 0, 127 do
-      FX_Y[x + 1] = FX_YM + 11 * sin(x * 0.16) * ((1 - a) + a * sin(x * k + t * 3))
-    end
-    fx_stroke(hi)
   end
+end
+-- VOWEL: a mouth. The jaw is as open as the first formant is high and the
+-- lips as wide as the second: U small and round, O taller, A wide open, E
+-- wide and half shut, I a wide slit. It moves with the sound, and the
+-- sound that passes it is the bars between the lips. The lips are as
+-- bright as the amount.
+M.FX.PIC[10] = function(x, w, a, r, ph, T)
+  local F, IN, PROF = M.FX, M.FX.IN, M.FX.PROF
+  local cy = F.CY
+  local cx = x + w // 2
+  local sc = w / 82
+  local q = r * 4
+  local i = min(floor(q), 3)
+  local W = floor((F.VW[i + 1] + (F.VW[i + 2] - F.VW[i + 1]) * (q - i)) * sc + 0.5)
+  local H = (F.VH[i + 1] + (F.VH[i + 2] - F.VH[i + 1]) * (q - i)) * (w > 58 and 1 or 0.6)
+  H = max(1, H * (0.3 + 0.7 * F.ls))
+  -- the sound between the lips
+  screen.level(T[10])
+  for j = (cx - W - x + 1) // 2, (cx + W - x) // 2 do
+    local dx = abs(x + 2 * j - cx)
+    if dx < W then
+      local e = floor(H * PROF[dx * 128 // W] + 0.5) - 1
+      local h = min(floor(IN[j] * 11 + 0.5), e)
+      if h >= 0 then screen.rect(x + 2 * j, cy - h, 1, 2 * h + 1) end
+    end
+  end
+  screen.fill()
+  -- the lips: the upper one with its bow (two rises and a dip between
+  -- them), the lower one full
+  screen.level(T[F.tw(3, 15, sqrt(a))])
+  local tu, tl = w > 58 and 3 or 1.5, w > 58 and 3 or 1.6
+  for dx = -W - 2, W + 2 do
+    local ad = abs(dx)
+    local e = ad < W and floor(H * PROF[ad * 128 // W] + 0.5) or 0
+    local u = PROF[ad * 128 // (W + 3)]
+    local bow = 3 * ad < W and 0.55 + 0.45 * 3 * ad / W or 1
+    local a1 = floor(tu * u * bow + 0.5)
+    local a2 = floor(tl * u + 0.5)
+    if ad > W then a1, a2 = 0, 0 end
+    screen.rect(cx + dx, cy - e - a1, 1, a1 + 1)
+    if e > 0 or a2 > 0 then screen.rect(cx + dx, cy + e + (e > 0 and 0 or 1), 1, a2 + (e > 0 and 1 or 0)) end
+  end
+  screen.fill()
+end
+-- one picture at a gain of g sixteenths
+function M.FX.draw(fx, x, w, a, r, ph, g)
+  if g <= 0 then return end
+  M.FX.PIC[fx](x, w, a, r, ph, M.FX.LUT[g])
+end
+local function body_EFFECT(frame)
+  local F = M.FX
+  local fx1 = floor(tp("effect", 1) + 0.5)
+  local fx2 = floor(tp("effect2", 1) + 0.5)
+  local t = cur_track()
+  local live = track_sounds(t)
+  local runs = live and M.flows()
+  local hand = C.alt and 2 or 1
+  local PH, CUR, OLD, AT = F.PH[t], F.CUR[t], F.OLD[t], F.AT[t]
+  local seen = frame - F.SEEN[t]
+  F.SEEN[t] = frame
+  -- THE SLOT IN THE HAND OPENS: the two stages trade their widths in three
+  -- frames. A page you come back to stands as the hand says.
+  if hand ~= F.hand then F.hand, F.hand_at, F.pos_from = hand, frame, F.pos end
+  if U.still or seen > 8 or seen < 0 then F.hand_at = -99 end
+  F.pos = F.pos_from + (hand - 1 - F.pos_from) * U.ease(3, min(3, frame - F.hand_at + 1))
+  F.W[1] = floor(F.BIG - (F.BIG - F.SMALL) * F.pos + 0.5)
+  F.W[2] = F.BIG + F.SMALL - F.W[1]
+  F.X0[2] = 2 + F.W[1] + F.GAP
+  -- the title row: each slot's type above its stage. The slot in the hand
+  -- is the chip, the other one a tag, an off slot a dim tag. (U.title
+  -- starts the row: without it the chip took a new fade slot every frame,
+  -- so the kit's fade table grew by an entry a frame and the chip's slot
+  -- walked into the other objects' slots. Found in the 128th change.)
+  U.title()
+  for s = 1, 2 do
+    local fx = s == 1 and fx1 or fx2
+    local name = params:string(C.tid(s == 1 and "effect" or "effect2"))
+    U.tx = F.X0[s]
+    if fx <= 1 then U.t_tag(name, U.LAB)
+    elseif s == hand then U.t_chip(name, live)
+    else U.t_tag(name, U.VAL) end
+  end
+  -- the stage and the floor follow what is HEARD: STOP and the MASTER
+  -- throw lay the machines dim and still too, as a silent track (the
+  -- title's chip keeps the kit's law, the track's own state)
+  F.listen(runs)
+  F.lv = runs and F.IN[0] or 0
+  -- a track that starts or stops being heard fades (THE FADE)
+  local kl = U.fade(U.SLOT.DIM + 10 + t, runs)
+  for s = 1, 2 do
+    local fx = clamp(s == 1 and fx1 or fx2, 1, #F.PIC)
+    local aid, rid = C.tid(F.AID[s]), C.tid(F.RID[s])
+    local a = clamp(pget(aid, 0.5), 0, 1)
+    local r = clamp(pget(rid, 0.5), 0, 1)
+    local x0, w = F.X0[s], F.W[s]
+    local hd = s == hand
+    -- the slot's own motion runs only while the track is heard. RESON's
+    -- ring rises with the sound and falls in its own decay; the mouth and
+    -- the wheels' light fall in a third of a second
+    local EN, LS, P2, P3 = F.EN[t], F.LS[t], F.P2[t], F.P3[t]
+    if runs and seen > 0 and not U.still then
+      local n = min(seen, 2)
+      local sp = F.speed(fx, r)
+      PH[s] = (PH[s] + n * sp) % (fx == 9 and 48 or 2 * PI)
+      if fx == 8 then
+        local k = F.STEP_R[floor(r * 7 + 0.5) + 1]
+        P2[s] = (P2[s] + n * min(sp * k, 1.1)) % (2 * PI)
+        P3[s] = (P3[s] + n * min(sp * k * k, 1.3)) % (2 * PI)
+      end
+      EN[s] = max(F.lv, EN[s] * 0.001 ^ (1 / (15 * (0.05 + 3 * a * a))))
+      LS[s] = max(F.lv, LS[s] * 0.7)
+    elseif not runs then EN[s], LS[s] = 0, 0
+    elseif U.still then EN[s], LS[s] = F.lv, F.lv end
+    F.e, F.ls, F.a2, F.a3, F.spd = EN[s], LS[s], P2[s], P3[s], F.speed(fx, r)
+    -- the light: the hand's slot whole, the other one a step down, a silent
+    -- track's dim
+    local g = U.tween(3, hd and 16 or 11, kl)
+    -- a type change crossfades the two pictures (THE FADE): the old one
+    -- falls as the new one rises, the dimmer of the two drawn first. A page
+    -- you come back to, and a track the focus lands on, show their type at
+    -- once (each track keeps its own state).
+    if fx ~= CUR[s] then
+      OLD[s], CUR[s] = CUR[s], fx
+      AT[s] = (U.still or seen > 8 or seen < 0 or OLD[s] == 0) and -99 or frame
+    end
+    local k, ph = frame - AT[s] + 1, PH[s]
+    if U.still or k > 3 or k < 1 then
+      F.draw(fx, x0, w, a, r, ph, g)
+    elseif k <= 2 then
+      F.draw(fx, x0, w, a, r, ph, U.tween(0, g, k))
+      F.draw(OLD[s], x0, w, a, r, ph, U.tween(0, g, 4 - k))
+    else
+      F.draw(OLD[s], x0, w, a, r, ph, U.tween(0, g, 4 - k))
+      F.draw(fx, x0, w, a, r, ph, U.tween(0, g, k))
+    end
+    -- the floor. The open stage: the slot's two knobs, each by its name in
+    -- this type and its value in this type's unit; a value whose knob turns
+    -- is a chip. The small stage: two bars.
+    if fx > 1 then
+      if hd then
+        for k2 = 1, 2 do
+          local str = k2 == 1 and F.amt_word(fx, a) or F.rate_word(fx, r)
+          local name = (k2 == 1 and F.AN or F.RN)[fx]
+          -- (the rate's value ends 3 px inside the stage, so its chip ends
+          -- on the stage's last column: it ran 3 px past it, off the
+          -- screen on slot 2)
+          local bx = k2 == 1 and x0 or x0 + w - 3 - text_w(name, 1) - 4 - text_w(str, 1)
+          ptext(name, bx, 48, 1, runs and U.LAB or U.RAIL)
+          bx = bx + text_w(name, 1) + 4
+          if is_turning(k2 == 1 and aid or rid) then
+            U.chip(str, bx - 3, 46, U.HAND)     -- (a pixel clear of its name)
+          else ptext(str, bx, 48, 1, runs and U.VAL or U.LAB) end
+        end
+      else
+        for k2 = 1, 2 do
+          local bx = x0 + (k2 - 1) * 18
+          U.R(bx, 50, 16, 1, U.RAIL)
+          U.R(bx, 49, floor((k2 == 1 and a or r) * 16 + 0.5), 3, U.LAB)
+        end
+      end
+    end
+  end
+  -- the slots are in series
+  ptext_c(F.SEP, 2 + F.W[1] + F.GAP // 2, 31, 1, runs and U.LAB or U.RAIL)
 end
 
 -- ============================================================================
--- 6 · DELAY / REVERB — the time-smear, split into two stations. DELAY draws
---     the onset + echo taps decaying by feedback; REVERB draws the tail as a
---     slope + shimmer motes. shared time axis, rails at 1s/2s, dormant flat
---     at mix 0. (was one merged SPACE page, split after play-testing.)
+-- 6 · DELAY / REVERB — the two shared effects (doc/ui-design.md 3.5, the
+--     ninety-ninth change). The title row: the time or the decay as a chip
+--     (a dim tag at wet 0), the throws as quiet words at HAND, THE CHAIN.
+--     The stage: the echoes, or four rooms as wide as the screen. The floor:
+--     THE SENDS ROW, who feeds the effect. A picture moves only while a track
+--     that sends is sounding. (Fields of M.SP: this file is at Lua's limit of
+--     200 locals.)
 -- ============================================================================
-local SPC_BASE, SPC_X0 = 48, 8
-local SPC_PPS = 49                    -- pixels per second on the time axis
-
--- shared chrome: the time baseline, the dormant stub, and the 1s/2s rails.
--- returns true if the page is live (caller draws the effect), false if it
--- already drew the dormant stub and should bail.
-local function spc_frame(live)
-  screen.level(live and 4 or 2)
-  screen.move(4, SPC_BASE) screen.line(124, SPC_BASE)
-  screen.stroke()
-  if not live then                    -- dormant: a stub of an onset
-    screen.level(4)
-    screen.rect(SPC_X0, SPC_BASE - 5, 2, 5)
-    screen.fill()
-    return false
+M.SP = { BASE = 44, X0 = 4, PPS = 60,
+  DLY = { "fx_dly", "t2_fx_dly", "t3_fx_dly", "t4_fx_dly" },
+  REV = { "fx_rev", "t2_fx_rev", "t3_fx_rev", "t4_fx_rev" },
+  HINT = "NO SEND - K3+E2",
+  -- THE SEND's sentence (the 122nd change): SAYS[base][track][percent], built once
+  SAYS = { fx_dly = {}, fx_rev = {} },
+  GAP = { 4, 3, 2, 1 }, PERIOD = 14 }
+for base, word in pairs({ fx_dly = " INTO DELAY ", fx_rev = " INTO REVERB " }) do
+  for n = 1, 4 do
+    M.SP.SAYS[base][n] = {}
+    for v = 0, 100 do M.SP.SAYS[base][n][v] = "T" .. n .. word .. v .. "%" end
   end
-  -- time rails: 1s and 2s, labeled
-  screen.level(2)
-  for i = 1, 2 do
-    local tx = SPC_X0 + i * SPC_PPS
-    for y = 14, SPC_BASE - 1, 2 do screen.rect(tx, y, 1, 1) end
-  end
-  screen.fill()
-  ptext("1S", SPC_X0 + SPC_PPS - 3, SPC_BASE + 2, 1, 3)
-  ptext("2S", SPC_X0 + 2 * SPC_PPS - 3, SPC_BASE + 2, 1, 3)
-  return true
 end
-
-local function spc_onset()             -- the shared onset spike
-  screen.level(15)
-  screen.rect(SPC_X0, SPC_BASE - 34, 2, 34)
-  screen.fill()
+-- the track THE SEND holds on this page (K3 held), or nil
+function M.SP.hand()
+  local p = C.pick
+  if p and p.kind == "SEND" and p.page == C.page then return p.sel end
+  return nil
 end
-
--- SPACE is sends: an effect that is up while no track sends into it makes
--- no sound, and the page must say why
-local SPC_DLY = { "fx_dly", "t2_fx_dly", "t3_fx_dly", "t4_fx_dly" }
-local SPC_HINT = "NO SEND - TRACKS K1"
-local function no_send(ids)
+-- THE SEND drawn: the page stays as it is (its stage answers the send as it
+-- turns), the floor's row holds the track in the hand, and the title row
+-- says what E2 has set
+function M.SP.pick(p)
+  C.say_text = nil     -- (the hand's sentence takes the say's place)
+  local v = pget(C.tid_n and C.tid_n(p.sel, p.base) or p.base, 0)
+  U.say_band(M.SP.SAYS[p.base][p.sel][clamp(floor(v * 100 + 0.5), 0, 100)], U.HAND)
+end
+-- no track sends into the effect
+function M.SP.no_send(ids)
   for n = 1, 4 do if pget(ids[n], 0) > 0.005 then return false end end
   return true
 end
+-- a track that sends into it is sounding
+function M.SP.fed(ids)
+  for n = 1, 4 do
+    if pget(ids[n], 0) > 0.01 and track_sounds(n) then return true end
+  end
+  return false
+end
 local function body_DELAY(frame)
+  local S = M.SP
   local emix = pget("delay_mix", 0)
-  if not spc_frame(emix > 0.005) then return end
-  if no_send(SPC_DLY) then ptext_c(SPC_HINT, 64, 12, 1, 9) end
-  spc_onset()
-  -- echo taps: spacing = delay_time, height decaying by the ACTUAL feedback
-  -- coefficient (the knob is curved through ctx.delay_fb_curve, so the taps
-  -- match what you hear — the animation stays honest)
-  local sp = max(pget("delay_time", 0.3) * SPC_PPS, 6)
+  local live = emix > 0.005
+  local mem = C.throw_mem or {}
+  local sync = floor(pget("delay_sync", 1) + 0.5)
+  local time = pget("delay_time", 0.3)
+  U.title()
+  U.t_chip(sync > 1 and params:string("delay_sync") or U.ms(time), live)
+  if mem.INF then U.t_word("INF", U.HAND) end
+  if mem.KILL then U.t_word("KILL", U.HAND) end
+  if pget("dly_rev", 0) > 0.005 then U.t_word(">REV") end
+  U.chain("D", M.flows())
+  -- the base line, a tick at each second
+  local nosend = live and S.no_send(S.DLY)
+  U.hl(S.X0, 124, S.BASE, (live and not nosend) and U.RAIL or U.HAIR)
+  for k = 1, 2 do U.R(S.X0 + k * S.PPS, S.BASE + 1, 1, 2, nosend and U.HAIR or U.RAIL) end
+  U.sends_row(S.DLY, cur_track(), track_sounds, live, S.hand())
+  if not live then                      -- wet 0: a stub of an onset, dim
+    U.R(S.X0, S.BASE - 4, 2, 4, U.RAIL)
+    return
+  end
+  -- up with nothing sent into it: no echoes to draw, the invitation on a
+  -- hair line (the 112th change; the bars cut through the words)
+  if nosend then
+    U.hl(S.X0, 124, 33, U.HAIR)
+    U.invite(S.HINT)
+    return
+  end
+  local fed = S.fed(S.DLY)
+  -- the echoes brighten as a feed starts and dim as it stops (THE FADE)
+  local kf = U.fade(U.SLOT.FED, fed)
+  -- the onset and the echo taps: spaced by the time, falling by the ACTUAL
+  -- feedback coefficient (the knob is curved through ctx.delay_fb_curve, so
+  -- the taps match what you hear)
+  U.R(S.X0, S.BASE - 20, 2, 20, U.tween(U.LAB, U.HAND, kf))
+  local sp = max(time * S.PPS, 6)
   local fbk = pget("delay_fb", 0.3)
   local fb = max(C.delay_fb_curve and C.delay_fb_curve(fbk) or fbk, 0.05)
-  local h = 30 * (0.4 + emix * 0.6)
-  local x = SPC_X0 + sp
+  local h = 20 * (0.4 + emix * 0.6)
+  -- the light walks the echoes at the delay's own time while it is fed
+  local lit = fed and (floor(frame / max(1, time * FPS)) % 8) + 1 or 0
+  local x, k = S.X0 + sp, 1
   while x <= 124 and h >= 1.5 do
-    screen.level(max(4, floor(4 + (h / 30) * 10)))
-    screen.rect(floor(x), SPC_BASE - h, 2, h)
-    screen.fill()
+    local l = k == lit and U.HAND or U.tween(U.LAB, U.VAL, kf)
+    local hh = floor(h + 0.5)
+    U.R(floor(x), S.BASE - hh, 2, hh, l)
     h = h * fb
     x = x + sp
+    k = k + 1
   end
 end
 
--- REVERB: FOUR SQUARES (doc/space-plan.md, 12.2). The room spreads a sound in
--- four steps, and each step turns every echo into eight. So the page draws
--- four squares around one point, each denser than the one inside it.
---   SIZE   is the size of the squares
---   DECAY  is how long a square glows after the sound reached it
---   DAMP   is the weight of the lines: a dark room draws them double
---   the four tracks stand at the four corners, and a line from a corner to
---   the squares is that track's send, as bright as it is open
--- A pulse leaves the centre only while a track that sends is sounding: the
--- picture moves when sound goes in, and rests when none does.
-local RV_GAP = { 4, 3, 2, 1 }                  -- a dot every so many pixels, ring 1 to 4
-local RV_CX, RV_CY = 64, 31
-local RV_TX = { 5, 119, 5, 119 }               -- the tracks' corners
-local RV_TY = { 13, 13, 45, 45 }
-local RV_SEND = { "fx_rev", "t2_fx_rev", "t3_fx_rev", "t4_fx_rev" }
-local RV_NAME = { "1", "2", "3", "4" }
-local RV_PERIOD = 14                           -- frames from one pulse to the next
+-- REVERB: FOUR ROOMS as wide as the screen (the four squares of the 18th
+-- change, doc/space-plan.md 12.2, on the screen's shape). The room spreads a
+-- sound in four steps, and each step turns every echo into eight: each room
+-- is denser than the one inside it.
+--   SIZE   is the size of the rooms
+--   DECAY  is how long a room glows after the pulse reached it
+--   DAMP   is a second dim line on the outer two
+-- The inner room is the brightest: a ring's top level falls by 2 for each
+-- step out. A pulse leaves the middle only while a track that sends is
+-- sounding. The shimmer is motes that climb through the room.
 local function body_REVERB(frame)
+  local S = M.SP
   local vmix = pget("rev_mix", 0)
   local live = vmix > 0.005
+  local mem = C.throw_mem or {}
+  local decay = pget("rev_decay", 2)
+  local shim = pget("shimmer", 0)
+  U.title()
+  U.t_chip(U.secs(decay), live)
+  if mem.WASH then U.t_word("WASH", U.HAND) end
+  if mem.BLOOM then U.t_word("BLOOM", U.HAND)
+  elseif shim > 0.01 then U.t_word("SHIM") end
+  U.chain("R", M.flows())
+  U.sends_row(S.REV, cur_track(), track_sounds, live, S.hand())
   local size = clamp((pget("rev_size", 1) - 0.5) / 4.5, 0, 1)
-  local r1 = 4 + size                            -- the squares: 4, 8, 12, 16 up to 5, 10, 15, 20
+  local hw4, hh4 = 34 + floor(size * 28 + 0.5), 6 + floor(size * 5 + 0.5)
   local damp = pget("rev_damp", 0.3)
-  local tau = max(pget("rev_decay", 2), 0.1) * FPS / 6.9     -- frames for one e-fold
-  -- who feeds the room
-  local feeding = false
-  for n = 1, 4 do
-    local v = pget(RV_SEND[n], 0)
-    local on = live and v > 0.01 and track_sounds(n)
-    if on then feeding = true end
-    ptext(RV_NAME[n], RV_TX[n], RV_TY[n], 1, on and 12 or 3)
-    if live and v > 0.01 then
-      local r4 = floor(r1 * 4 + 0.5)
-      local sx = RV_TX[n] < 64 and 1 or -1
-      local sy = RV_TY[n] < 30 and 1 or -1
-      screen.level(on and floor(3 + 9 * clamp(v, 0, 1)) or 2)
-      screen.move(RV_TX[n] + (sx > 0 and 6 or -2), RV_TY[n] + (sy > 0 and 6 or -2))
-      screen.line(RV_CX - sx * r4, RV_CY - sy * r4)
-      screen.stroke()
-    end
-  end
-  -- the four squares
-  local p = frame % RV_PERIOD
+  local tau = max(decay, 0.1) * FPS / 6.9     -- frames for one e-fold
+  local fed = live and S.fed(S.REV)
+  -- up with nothing sent into it: the rooms at HAIR behind the invitation
+  -- (the 112th change)
+  local nosend = live and S.no_send(S.REV)
+  local p = frame % S.PERIOD
   for k = 1, 4 do
-    local r = floor(r1 * k + 0.5)
-    local lv = live and 3 or 1
-    if feeding then
-      local age = (p - 2 * k) % RV_PERIOD          -- frames since the pulse reached this square
-      lv = floor(3 + 12 * (0.25 + 0.75 * vmix) * exp(-age / tau) + 0.5)
+    local hw, hh = floor(hw4 * k / 4 + 0.5), max(1, floor(hh4 * k / 4 + 0.5))
+    local top = U.HAND - 2 * (k - 1)
+    local lv = (live and not nosend) and U.LAB - (k > 2 and 1 or 0) or U.HAIR
+    if fed then
+      local age = (p - 2 * k) % S.PERIOD          -- frames since the pulse reached this room
+      lv = max(U.RAIL, floor(U.RAIL + (top - U.RAIL) * (0.25 + 0.75 * vmix) * exp(-age / tau) + 0.5))
     end
-    screen.level(clamp(lv, 1, 15))
-    local gap = RV_GAP[k]
-    for d = -r, r - 1, gap do
-      screen.rect(RV_CX + d, RV_CY - r, 1, 1)       -- top, left to right
-      screen.rect(RV_CX + r, RV_CY + d, 1, 1)       -- right, down
-      screen.rect(RV_CX - d, RV_CY + r, 1, 1)       -- bottom, right to left
-      screen.rect(RV_CX - r, RV_CY - d, 1, 1)       -- left, up
+    local gap = S.GAP[k]
+    screen.level(lv)
+    for d = -hw, hw - 1, gap do
+      screen.rect(64 + d, 33 - hh, 1, 1)
+      screen.rect(64 - d, 33 + hh, 1, 1)
     end
-    if damp > 0.5 and r > 2 then                    -- a dark room: the lines are double
-      for d = -r + 1, r - 2, gap do
-        screen.rect(RV_CX + d, RV_CY - r + 1, 1, 1)
-        screen.rect(RV_CX + r - 1, RV_CY + d, 1, 1)
-        screen.rect(RV_CX - d, RV_CY + r - 1, 1, 1)
-        screen.rect(RV_CX - r + 1, RV_CY - d, 1, 1)
+    for d = -hh, hh - 1, gap do
+      screen.rect(64 + hw, 33 + d, 1, 1)
+      screen.rect(64 - hw, 33 - d, 1, 1)
+    end
+    screen.fill()
+    if damp > 0.5 and k > 2 and live and not nosend then    -- a dark room: a second dim line
+      screen.level(U.RAIL)
+      for d = -hw + 2, hw - 3, gap + 1 do
+        screen.rect(64 + d, 33 - hh + 1, 1, 1)
+        screen.rect(64 - d, 33 + hh - 1, 1, 1)
       end
+      screen.fill()
     end
-    screen.fill()
-  end
-  if live and no_send(RV_SEND) then
-    screen.level(0)
-    screen.rect(24, 11, 80, 7)
-    screen.fill()
-    ptext_c(SPC_HINT, 64, 12, 1, 9)
   end
   -- the point the sound enters at
-  screen.level(feeding and 15 or (live and 5 or 2))
-  screen.rect(RV_CX - 1, RV_CY - 1, 2, 2)
-  screen.fill()
-  -- shimmer: motes that climb off the outer square
-  local shim = pget("shimmer", 0)
-  if live and shim > 0.01 then
-    local r4 = floor(r1 * 4 + 0.5)
+  U.R(63, 32, 2, 2, fed and U.HAND or (live and U.LAB or U.RAIL))
+  -- the shimmer: motes that climb through the room
+  if live and not nosend and shim > 0.01 then
     local spd = 0.4 + value_norm("shimmer_pitch", pget("shimmer_pitch", 12)) * 1.4
-    screen.level(7)
+    screen.level(fed and U.VAL or U.LAB)
     for i = 1, 3 + floor(shim * 9) do
-      local mx = RV_CX - r4 + hash(i, 3, 0) * 2 * r4
-      local ph = (frame * spd + hash(i, 5, 0) * 100) % 8
-      screen.rect(mx, RV_CY - r4 - 2 - ph, 1, 1)
+      local mx = 64 - hw4 + floor(hash(i, 3, 0) * 2 * hw4)
+      local ph = fed and floor((frame * spd + hash(i, 5, 0) * 100) % (2 * hh4)) or floor(hash(i, 5, 0) * 2 * hh4)
+      screen.rect(mx, 33 + hh4 - ph, 1, 1)
     end
     screen.fill()
   end
+  if nosend then U.invite(S.HINT) end
 end
 
 -- ============================================================================
--- 8 · MIX — the console (in meter → the two decks at their REAL gains →
---     master VU). this console is the engine <> tape crossfade.
+-- 8 · MASTER (the page MIX) — the console on THE ROW LAW: IN with its two
+--     ways out as words and a stereo meter, ENG and TAPE with what each
+--     holds and its REAL gain, the crossfade handle between their two bars,
+--     OUT with a stereo meter and the level bar (doc/ui-design.md, 3.6).
 -- ============================================================================
--- one console meter: frame, the signal bar (sqrt law), and a peak pip that
--- decays slowly. `k` picks its peak slot; the pip decays once per frame.
-local function vu(x, sig, k, newframe)
-  screen.level(1)
-  screen.rect(x - 1.5, 18.5, 8, 31)
-  screen.stroke()
-  if sig > 0.01 then
-    screen.level(11)
-    screen.rect(x, 48 - sig * 28, 5, sig * 28)
-    screen.fill()
+-- a stereo pair at the meter's law (sqrt), with its peak pips that fall
+-- slowly. k is the pair's first slot in vu_peak.
+M.vu_l, M.vu_r = 0, 0
+local function vu_pair(amp, k, newframe)
+  local l, r = sqrt(clamp(amp[1], 0, 1)), sqrt(clamp(amp[2], 0, 1))
+  if newframe then
+    vu_peak[k] = max(l, vu_peak[k] - 0.0045)
+    vu_peak[k + 1] = max(r, vu_peak[k + 1] - 0.0045)
   end
-  if newframe then vu_peak[k] = max(sig, vu_peak[k] - 0.0045) end
-  if vu_peak[k] > 0.02 then
-    screen.level(15)
-    screen.rect(x, 48 - vu_peak[k] * 28 - 1, 5, 1)
-    screen.fill()
-  end
+  M.vu_l, M.vu_r = l, r
 end
 
--- MIX with K1 held (the seventieth change): the input's two ways to the
--- output. The user heard the input pass through and could not tell how
--- (doc/ux-feedback.md, item 35). MON is the norns's own monitor: it runs with
--- or without a script. DRY is four's dry/wet: the input as it comes, mixed
--- with what four plays. Neither has a filter or an effect on it, and with
--- both up the input is heard twice, 6 ms apart (the limiter's delay).
+-- MASTER with K1 held (the seventieth change; a diagram since the 116th): the
+-- input's two ways to the output. The user heard the input pass through and
+-- could not tell how (doc/ux-feedback.md, item 35). MON is the norns's own
+-- monitor: it runs with or without a script. DRY is four's dry/wet: the input
+-- as it comes, mixed with what four plays. IN branches into the two paths and
+-- they join at OUT; a path is lit while it is up, and its level is a bar on
+-- it. With both up the input is heard twice, 6 ms apart (the limiter's
+-- delay): OUT says 2X. Neither path has a filter or an effect on it, and the
+-- diagram draws none.
+M.MI = { ROWS = { { "MON", "NORNS", 19 }, { "DRY", "FOUR", 37 } }, X0 = 16, X1 = 106,
+  BX = 54, BW = 46, TWICE = "2X" }
 function M.mix_input(frame)
-  ptext("THE INPUT GOES OUT TWO WAYS", 2, 12, 1, 8)
+  local U, I = C.ui, M.MI
+  local newframe = C.frame ~= vu_last_frame
+  vu_pair(amp_in, 1, newframe)
+  if newframe then vu_last_frame = C.frame end
+  local inl = M.vu_l > 0.01 or M.vu_r > 0.01
   local p = params.lookup["monitor_level"] and params:lookup_param("monitor_level")
   local cs = p and p.controlspec
   local mon = (cs and cs.unmap) and cs:unmap(params:get("monitor_level"))
     or pget("monitor_level", 0)
+  mon = clamp(mon, 0, 1)
   local dry = sqrt(clamp(1 - pget("dry_wet", 0.5), 0, 1))
+  local turn = C.frame <= (C.flash_until or -1) and C.flash_id
+  -- IN, and its stem into the branch
+  ptext("IN", 2, 26, 1, inl and U.HAND or U.VAL)
+  U.hl(11, I.X0, 28, U.LAB)
+  local any = false
   for i = 1, 2 do
-    local y = 20 + (i - 1) * 11
-    local v = i == 1 and clamp(mon, 0, 1) or dry
-    ptext(i == 1 and "MON" or "DRY", 2, y, 1, 12)
-    screen.level(2)
-    screen.rect(20, y, 60, 5)
-    screen.fill()
-    screen.level(v > 0.001 and 12 or 1)
-    screen.rect(20, y, floor(v * 60 + 0.5), 5)
-    screen.fill()
-    ptext_r(i == 1 and "NORNS" or "FOUR", 126, y, 1, 5)
+    local r = I.ROWS[i]
+    local y = r[3]
+    local v = i == 1 and mon or dry
+    local up = v > 0.001
+    if up then any = true end
+    local hand = turn == (i == 1 and "monitor_level" or "dry_wet")
+    local l = up and U.LAB or U.RAIL
+    -- the branch, the path, the join
+    U.vl(I.X0, min(y, 28), max(y, 28), l)
+    U.hl(I.X0, I.X1, y, l)
+    U.vl(I.X1, min(y, 28), max(y, 28), l)
+    -- the path's name over it, and its level as a bar on it
+    ptext(r[1], I.X0 + 4, y - 7, 1, hand and U.HAND or (up and U.VAL or U.LAB))
+    ptext(r[2], I.X0 + 22, y - 7, 1, up and U.LAB or U.RAIL)
+    U.R(I.BX, y - 1, I.BW, 3, U.HAIR)
+    if up then U.R(I.BX, y - 1, max(1, floor(v * I.BW + 0.5)), 3, hand and U.HAND or U.VAL) end
   end
-  ptext("NO FILTER OR FX ON EITHER", 2, 42, 1, 5)
-  if mon > 0.001 and dry > 0.001 then
-    ptext("BOTH UP: HEARD TWICE", 2, 49, 1, 10)
-  end
+  -- OUT, where they join
+  U.hl(I.X1, 112, 28, any and U.LAB or U.RAIL)
+  ptext("OUT", 113, 26, 1, any and U.VAL or U.LAB)
+  if mon > 0.001 and dry > 0.001 then ptext(I.TWICE, 115, 34, 1, U.HAND) end
 end
 
+-- the take or the loop as one 1 px line, its loudness over the strip (MASTER)
+function M.MI.line(bins, x0, x1, ym, lo, span, l)
+  local n = #bins
+  local w = x1 - x0
+  local per = span * (n - 1) / w
+  local prev
+  screen.level(l)
+  for x = x0, x1 do
+    local i0 = floor((lo + (x - x0) / w * span) * (n - 1)) + 1
+    local a = bins[i0] or 0
+    if per > 1 then
+      for i = i0 + 1, min(n, floor(i0 + per)) do
+        local b = bins[i]
+        if b > a then a = b end
+      end
+    end
+    local h = floor(sqrt(min(a * 2, 1)) * 3 + 0.5)
+    local y = ym - h
+    local y0 = prev and min(prev, y) or y
+    local y1 = prev and max(prev, y) or y
+    screen.rect(x, y0, 1, y1 - y0 + 1)
+    prev = y
+  end
+  screen.fill()
+end
+
+-- MASTER at rest (the 116th change): four rows, one level bar style in the
+-- right column. IN: its two ways out as words, its meter. ENG and TAPE: what
+-- each holds as a 1 px line with its head, and its REAL gain (the ONE law,
+-- C.mix_gains). The crossfade is one fader between them, in the column the
+-- pan has on TRACKS: up is the engine, down the tape. OUT: its level and
+-- meter.
 local function body_MIX(frame)
   if C.alt then return M.mix_input(frame) end
-  -- each lane's energy is its deck's REAL gain: the ONE law itself
-  -- (C.mix_gains — trim x crossfade plateau x master x STOP), not a mirror
-  local mixv = pget("mix", 0.5)
+  local U = C.ui
+  local SX, BX, BW = U.COL.STRIP, U.COL.BAR, U.COL.BAR_W
+  local SW = U.COL.STRIP_W
+  local mixv = clamp(pget("mix", 0.5), 0, 1)
   local eng_g, tape_g = C.mix_gains()
   local eng_on = pget("mode", 5) ~= 1 and eng_g > 0.001 and C.wave_any
   local tape_on = C.twave_any and tape_g > 0.001
-  -- the tape lane shows what the TAPE page shows: the loop, not the 60s
+  local newframe = C.frame ~= vu_last_frame
+  -- IN
+  vu_pair(amp_in, 1, newframe)
+  local inl = M.vu_l > 0.01 or M.vu_r > 0.01
+  ptext("IN", 3, 12, 1, inl and U.VAL or U.LAB)
+  ptext("MON", SX, 12, 1, pget("monitor_level", 0) > 0.001 and U.VAL or U.RAIL)
+  ptext("DRY", SX + 19, 12, 1, pget("dry_wet", 0.5) < 0.999 and U.VAL or U.RAIL)
+  U.level_bar(BX, 12, BW, nil, floor(max(M.vu_l, M.vu_r) * BW + 0.5))
+  -- ENG
+  local y = 22
+  ptext("ENG", 3, y, 1, eng_g > 0.001 and U.VAL or U.RAIL)
+  if C.wave_any then
+    M.MI.line(wave, SX, SX + SW - 1, y + 3, 0, max(M.TK.mat_hi(wave), 0.001),
+      eng_on and U.LAB or U.RAIL)
+    if eng_on then
+      U.R(SX + floor(clamp(C.play_phase / max(M.TK.mat_hi(wave), 0.001), 0, 1) * (SW - 1)),
+        y - 1, 1, 7, U.HAND)
+    end
+  else
+    U.R(SX, y + 2, SW, 1, U.HAIR)
+  end
+  U.level_bar(BX, y, BW, nil, floor(clamp(eng_g, 0, 1) * BW + 0.5))
+  -- TAPE: the loop, as the TAPE page shows it
+  y = 32
   local ttd = C.tape_deck
   local tvlo, tvspan = deck_view(pget("loop_start", 0), pget("loop_end", 1),
     ttd and ttd.mat_lo, ttd and ttd.mat_hi, C.TAPE_LEN or 60)
-  local newframe = C.frame ~= vu_last_frame
-  -- input meter, left
-  ptext("IN", 3, 12, 1, 5)
-  vu(5, sqrt(clamp(max(amp_in[1], amp_in[2]), 0, 1)), 1, newframe)
-  -- the engine deck lane (the real take, at the deck's real gain)
-  ptext("ENG", 18, 13, 1, 5)
-  if not eng_on then
-    screen.level(1)
-    screen.move(18, 23.5) screen.line(104, 23.5)
-    screen.stroke()
-  else
-    screen.level(12)
-    wave_lane(wave, 18, 104, 23.5, clamp(eng_g, 0, 1) * 5, 0.5, 5)
-    if pget("mode", 5) ~= 1 then
-      screen.level(15)
-      local phx = 18 + clamp(C.play_phase, 0, 1) * 86
-      screen.move(phx, 19) screen.line(phx, 28)
-      screen.stroke()
-    end
-  end
-  -- the crossfade rail + tick (the tick stays put in STOP: settings held)
-  screen.level(2)
-  screen.move(18, 32.5) screen.line(104, 32.5)
-  screen.stroke()
-  screen.level(15)
-  screen.rect(18 + mixv * 84, 30, 3, 6)
-  screen.fill()
-  -- the tape deck lane (the real loop; the head is ALWAYS running on it)
-  if not tape_on then
-    screen.level(1)
-    screen.move(18, 41.5) screen.line(104, 41.5)
-    screen.stroke()
-  else
-    screen.level(10)
-    wave_lane(twave, 18, 104, 41.5, clamp(tape_g, 0, 1) * 4, 0.5, 4, tvlo, tvspan)
-  end
+  ptext("TAPE", 3, y, 1, tape_g > 0.001 and U.VAL or U.RAIL)
   if C.twave_any then
-    local hx = view_x(clamp(C.tape_phase, 0, 1), 18, 104, tvlo, tvspan)
-    if hx then
-      screen.level(tape_on and 15 or 4)
-      screen.move(hx + 0.5, 38) screen.line(hx + 0.5, 45)
-      screen.stroke()
-    end
+    M.MI.line(twave, SX, SX + SW - 1, y + 3, tvlo, tvspan, tape_on and U.LAB or U.RAIL)
+    local hx = view_x(clamp(C.tape_phase, 0, 1), SX, SX + SW - 1, tvlo, tvspan)
+    if hx then U.R(floor(hx), y - 1, 1, 7, tape_on and U.HAND or U.LAB) end
+  else
+    U.R(SX, y + 2, SW, 1, U.HAIR)
   end
-  ptext("TAPE", 18, 47, 1, 5)
-  -- master VU, right
-  vu(114, sqrt(clamp(max(amp_out[1], amp_out[2]), 0, 1)), 2, newframe)
+  U.level_bar(BX, y, BW, nil, floor(clamp(tape_g, 0, 1) * BW + 0.5))
+  -- THE CROSSFADE: one fader between the two rows it feeds (the handle stays
+  -- put in STOP: settings held)
+  local fx = U.COL.PAN + 3
+  U.vl(fx, 21, 38, U.RAIL)
+  local hy = 21 + floor(mixv * 15 + 0.5)
+  U.R(fx - 2, hy, 5, 3, U.HAND)
+  -- OUT
+  vu_pair(amp_out, 3, newframe)
   if newframe then vu_last_frame = C.frame end
-  ptext("OUT", 112, 12, 1, 5)
+  y = 42
+  ptext("OUT", 3, y, 1, U.VAL)
+  local ol = pget("out_level", 1) / 1.5
+  U.level_bar(BX, y, BW, floor(ol * BW + 0.5), floor(max(M.vu_l, M.vu_r) * BW + 0.5),
+    floor(BW / 1.5 + 0.5), true)
 end
 
 -- ============================================================================
--- 9 · PADS — the take chopped into 8 playable slices: the window zoomed full
---     width over 8 numbered cells, each with its own voice + pitch sound-lock;
---     lit while sounding, the cursor squared for editing.
+-- 9 · PADS — the take as eight tiles (doc/ui-design.md 3.7, the hundred and
+--     first change). The title row: the chip PAD n with its sound lock, CHOP
+--     or AUTO, KEYS (a chip while the keys play the pads) and the voice pips.
+--     The tiles have the real edges (the cuts after a chop), a tile is at
+--     HAND for the one frame of its hit and at VAL while it rings, and the
+--     cursor is framed. Under them the pad numbers and the slice voice's line,
+--     and the sequencer's row on the floor at all times. (Fields of M.PD:
+--     this file is at Lua's limit of 200 locals.)
 -- ============================================================================
+M.PD = { X0 = 4, W = 120, NAME = {}, LOCK = { [0] = {}, [1] = {} }, NUM = {},
+  hit = {}, at = {}, CHOP = "CHOP", AUTO = "AUTO" }
+for i = 0, 7 do M.PD.NAME[i] = "PAD " .. (i + 1); M.PD.hit[i] = false end
+for t = 0, 1 do
+  for p = -48, 48 do
+    M.PD.LOCK[t][p] = (t == 1 and "SLICE" or "GRAIN") .. (p ~= 0 and ((p > 0 and " +" or " ") .. p) or "")
+  end
+end
+for i = 1, 16 do M.PD.NUM[i] = tostring(i) end
+-- tile i's two edges, 0..1 of the window: the cuts after a chop, else eighths
+function M.PD.edges(i, wlo, wspan)
+  local cuts = C.pad_cuts
+  if cuts and #cuts >= 9 then
+    return clamp((cuts[i + 1] - wlo) / wspan, 0, 1), clamp((cuts[i + 2] - wlo) / wspan, 0, 1)
+  end
+  return i / 8, (i + 1) / 8
+end
 local function body_PADS(frame)
+  local P = M.PD
   for i = 0, 7 do pad_lit[i] = false end
   local used = 0
   for _, padi in pairs(C.pad_held) do
     pad_lit[padi] = true
     used = used + 1
   end
-  local routed = pget("pad_input", 0) == 1
-  ptext(routed and "PLAY>PADS" or "PLAY>DRONE", 2, 12, 1, routed and 12 or 5)
-  -- the SELECTED pad's sound-lock: voice + pitch (the cursor editor). e.g. SLC+5
-  local cvi = clamp(floor(pget("seq_slice", 0) + 0.5), 0, 7)
-  local cp = C.pad_pitch and (C.pad_pitch[cvi] or 0) or 0
-  local lk = ((C.pad_type and C.pad_type[cvi] or 0) == 1 and "SLC" or "GRN")
-    .. (cp ~= 0 and ((cp > 0 and "+" or "") .. cp) or "")
-  ptext_c(lk, 72, 12, 1, 6)
-  ptext_r(used .. "/" .. floor(pget("voices", 8) + 0.5) .. "V", 126, 12, 1, 5)
+  local cur = clamp(floor((C.pad_cursor or 0) + 0.5), 0, 7)
+  -- the title row
+  U.title()
+  U.t_chip(P.NAME[cur], true)
+  local cp = clamp(floor((C.pad_pitch and C.pad_pitch[cur] or 0) + 0.5), -48, 48)
+  U.t_word(P.LOCK[(C.pad_type and C.pad_type[cur] or 0) == 1 and 1 or 0][cp], U.VAL)
+  if C.pad_notes then U.t_word(P.AUTO) elseif C.pad_cuts then U.t_word(P.CHOP) end
+  local nv = clamp(floor(pget("voices", 8) + 0.5), 1, 16)
+  for i = 1, nv do U.R(127 - (nv - i + 1) * 2, 13, 1, 5, i <= used and U.HAND or U.RAIL) end
+  local kx = 127 - nv * 2 - 4 - text_w("KEYS", 1)
+  if pget("pad_input", 0) == 1 then
+    U.R(kx - 3, 11, text_w("KEYS", 1) + 6, 9, U.VAL)
+    ptext("KEYS", kx, 13, 1, 0)
+  else
+    ptext("KEYS", kx, 13, 1, U.RAIL)
+  end
   if not C.wave_any and pget("rec", 0) == 0 then
-    ptext_c("EMPTY - K2 REC", 64, 28, 1, 10)
+    U.invite("EMPTY - K2 REC")
     return
   end
-  -- THE TAKE: the window zoomed full width, divided into 8 (a pad is
-  -- self-evidently an eighth of what you recorded)
-  local bx0, bx1, by = 4, 124, 22
-  local sw = (bx1 - bx0) / 8
   local wlo, _, wspan = window_bounds()
-  screen.level(8)
-  wave_lane(wave, bx0, bx1, by, 4, 1, 4, wlo, wspan)
-  -- the slice boundaries, ON the wave. Even eighths when nothing has been
-  -- chopped; the REAL cut positions once something has, because the whole
-  -- point of a chop is that the slices are not evenly spaced and the picture
-  -- has to say so.
-  local cuts = C.pad_cuts
-  screen.level(4)
-  if cuts then
-    for i = 1, #cuts do
-      local f = (cuts[i] - wlo) / wspan
-      if f >= 0 and f <= 1 then
-        screen.rect(bx0 + f * (bx1 - bx0), by - 5, 1, 10)
+  local bx0, bw = P.X0, P.W
+  for i = 0, 7 do
+    local e0, e1 = P.edges(i, wlo, wspan)
+    local tx0 = bx0 + floor(e0 * bw + 0.5)
+    local tx1 = bx0 + floor(e1 * bw + 0.5) - 2
+    if tx1 >= tx0 then
+      local lit = pad_lit[i]
+      -- the hit: the first frame a pad sounds is white, then VAL while it rings
+      -- (kept by the frame: a redraw between two frames keeps the hit white)
+      if lit and not P.hit[i] then P.at[i] = frame end
+      P.hit[i] = lit
+      local first = lit and P.at[i] == frame
+      local here = i == cur
+      if lit then
+        U.R(tx0, 23, tx1 - tx0 + 1, 18, (first or here) and U.HAND or U.VAL)
+        screen.level(0)
+      else
+        U.R(tx0, 23, tx1 - tx0 + 1, 18, U.HAIR)
+        screen.level(here and U.HAND or U.LAB)
+      end
+      -- the tile holds the slice its pad plays
+      local s = C.pad_slice_of and C.pad_slice_of(i) or i
+      local s0, s1 = P.edges(clamp(s, 0, 7), wlo, wspan)
+      if tx1 - 1 > tx0 + 1 then
+        wave_lane(wave, tx0 + 1, tx1 - 1, 32, 7, 1, 7, wlo + s0 * wspan, max((s1 - s0) * wspan, 0.0001))
+      end
+      if here then U.frame(tx0 - 1, 22, tx1 - tx0 + 3, 20, U.HAND) end
+      if C.pad_pitch and (C.pad_pitch[i] or 0) ~= 0 then
+        U.R(tx1 - 2, 24, 2, 2, lit and 0 or U.HAND)
+      end
+      local cx = floor((tx0 + tx1) / 2)
+      ptext(P.NUM[s + 1] or "?", cx - 1, 45, 1, here and U.HAND or U.LAB)
+      if (C.pad_type and C.pad_type[i] or 0) == 1 then
+        U.R(tx0, 43, tx1 - tx0 + 1, 1, here and U.HAND or U.LAB)
       end
     end
-  else
-    for i = 0, 8 do screen.rect(bx0 + i * sw, by - 5, 1, 10) end
   end
-  screen.fill()
+  -- the head
   if pget("mode", 5) ~= 1 then
     local ph = (clamp(C.play_phase, 0, 1) - wlo) / wspan
-    if ph >= 0 and ph <= 1 then
-      screen.level(13)
-      screen.rect(bx0 + ph * (bx1 - bx0), by - 5, 1, 10)
-      screen.fill()
-    end
+    if ph >= 0 and ph <= 1 then U.R(bx0 + floor(ph * bw), 22, 1, 20, U.HAND) end
   end
-  -- the 8 slice cells, aligned under their eighths
-  for i = 0, 7 do
-    local cx = bx0 + i * sw
-    local cur = i == C.pad_cursor
-    local lit = pad_lit[i]
-    if cur then
-      -- the selected cell is a SQUARE that stands 1px proud on every side, so
-      -- it reads as picked instead of as one more small rectangle in the row
-      screen.level(15)
-      screen.rect(cx + sw / 2 - 7, 26.5, 14, 14)
-      screen.stroke()
-    else
-      screen.level(4)
-      screen.rect(cx + 1.5, 28.5, sw - 3, 10)
-      screen.stroke()
-    end
-    if lit then
-      screen.level(cur and 15 or 9)
-      screen.rect(cx + 3, 30, sw - 6, 7)
-      screen.fill()
-    end
-    local sl = (C.pad_slice_of and C.pad_slice_of(i) or i) + 1
-    ptext_c(tostring(sl), cx + sw / 2, 31, 1, lit and 0 or (cur and 15 or 6))
-    -- SOUND-LOCK markers: a bottom bar = SLICE voice, a top-corner dot = pitched
-    if (C.pad_type and C.pad_type[i] or 0) == 1 then
-      screen.level(lit and 0 or (cur and 15 or 6))
-      screen.rect(cx + sw / 2 - 2, 36, 4, 1)
-      screen.fill()
-    end
-    if C.pad_pitch and (C.pad_pitch[i] or 0) ~= 0 then
-      screen.level(cur and 15 or 6)
-      screen.rect(cx + sw / 2 + 3, 28, 1, 1)
-      screen.fill()
-    end
-  end
-  -- the row below the slices is the sequencer's, at all times: its steps
-  -- under the pads, the hits as bars, the rests as dots. Running, it is
-  -- bright and the step the clock is on lights (a tall bar while its pad
-  -- sounds, a bright dot on a rest); stopped, the pattern waits dim. A CHOP
-  -- in force says so on the line below it: what the pads now mean.
+  -- the floor: the sequencer's row at all times, its steps across the
+  -- tiles, the hits as bars, the rests as dots. Running, the step the clock
+  -- is on is at HAND; stopped, the pattern waits dim.
   local seq = C.seq
   if seq then
     local run = pget("step_run", 0) == 1
-    local n = floor(pget("step_len", 4) + 0.5)
-    local sw2 = floor(112 / n)
-    local x0 = 64 - floor(sw2 * n / 2)
-    for s = 0, n - 1 do
-      local x = x0 + s * sw2
-      local now = run and s == seq.step
-      if seq.hits[s + 1] then
-        screen.level(now and 15 or (run and 6 or 3))
-        if now then screen.rect(x + 1, 42, sw2 - 2, 5)
-        else screen.rect(x + 1, 43, sw2 - 2, 3) end
+    local n = clamp(floor(pget("step_len", 4) + 0.5), 1, 64)
+    local sw = floor(120 / n)
+    for st = 0, n - 1 do
+      local x = 4 + st * sw
+      local now = run and st == seq.step
+      if seq.hits[st + 1] then
+        U.R(x, now and 51 or 52, max(1, sw - 2), now and 3 or 2, now and U.HAND or (run and U.VAL or U.RAIL))
       else
-        screen.level(now and 15 or (run and 3 or 2))
-        screen.rect(x + floor(sw2 / 2), 44, 1, 1)
+        U.R(x + floor(sw / 2) - 1, 52, 1, 2, now and U.HAND or U.RAIL)
       end
-      screen.fill()
     end
-  end
-  if C.pad_notes then
-    -- an autosample: its notes, which a MIDI keyboard plays
-    ptext_c(("AUTO - %d NOTES, KEYS PLAY"):format(#C.pad_notes), 64, 49, 1, 5)
-  elseif C.pad_cuts then
-    local n = #C.pad_cuts - 1
-    ptext_c(("CHOP - %d SLICES ON THE HITS"):format(n), 64, 49, 1, 5)
   end
 end
 
 -- ============================================================================
--- 10 · MOTION — the gesture loop (dynamic lanes: one automation CURVE per
---     recorded param, named with its page's own word; one playhead crosses
---     every lane with a live-value dot)
+-- 10 · MOTION — the gesture loop (doc/ui-design.md 3.8, the hundred and
+--     second change). The title row: the loop's state as a chip (PLAY, REC,
+--     or a dim STOP), the pass length as a quiet word, the loop's length.
+--     Then three rows on THE ROW LAW, the lanes first and the eight
+--     modulators after them, grouped by track (the 118th change), with a bar
+--     at x 126 that shows where the three are in the stack. A lane: the cell
+--     is the track its knob belongs to (empty for a shared knob), the word
+--     its knob, the strip its curve over the loop. One needle, the loop's
+--     head, crosses every lane. A modulator reads `LFO1 ~ CUT`: the cell is
+--     its track, then its name, a glyph of its shape, the knob it moves, and
+--     its wave as high as its depth with a dot that rides it. With nothing
+--     recorded the title row asks `K2 ARM - THEN MOVE A KNOB`. (Fields of
+--     M.MO: this file is at Lua's limit of 200 locals.)
 -- ============================================================================
--- MOTION's modulator rows (MOTION hosts the two LFOs): below the lanes, one
--- row each, selected by the same E2 walk. The name column says which one
--- and what it moves ("1>CUT", "2 OFF"); the row draws two cycles of its
--- wave, as tall as its depth (upside down for a negative depth), with a dot
--- where the wave is now. ENV draws the input's envelope as a bar, and PRESS
--- the keyboard's pressure. A
--- modulator that also goes out to other gear says where on the right (>CC
--- the MIDI CC, >CV crow, >OUT both). Dim and flat while it moves nothing.
-local LFO_N = 4
-local LFO_PID = {}
-for k = 1, LFO_N do
-  LFO_PID[k] = { target = "lfo" .. k .. "_target", depth = "lfo" .. k .. "_depth",
-    shape = "lfo" .. k .. "_shape" }
+M.MO = { TRK = { "T1", "T2", "T3", "T4" }, Y = { 24, 34, 44 }, GX0 = 50, GX1 = 120, CELL = {}, LOOP = {},
+  NAME = {}, OFF = "OFF", NONE = "--", SHARED = "", ARM = "MOVE A KNOB",
+  EMPTY = "K2 ARM - THEN MOVE A KNOB", PID = {}, GLYPH = {} }
+for k = 1, 8 do
+  M.MO.NAME[k] = "LFO" .. k
+  M.MO.PID[k] = { target = "lfo" .. k .. "_target", depth = "lfo" .. k .. "_depth",
+    shape = "lfo" .. k .. "_shape", track = "lfo" .. k .. "_track",
+    src = "lfo" .. k .. "_src" }
 end
-local LFO_TAG = { "1>", "2>", "3>", "4>" }
-local LFO_OFF = { "1 OFF", "2 OFF", "3 OFF", "4 OFF" }
-local LFO_NONE = "--"   -- a target its track does not have
-local LFO_GX1 = 110
-local function lfo_row(k, yb, selected, gx0)
+-- THE SHAPE GLYPHS: 7 x 5, one for each shape, as the pixels to light (built
+-- once): SINE TRI SQUARE RAMP RANDOM ENV PRESS
+do
+  local G = {
+    { ".#.....", "#.#....", "...#...", "....#.#", ".....#." },
+    { "...#...", "..#.#..", ".#...#.", "#.....#", "......." },
+    { "####...", "...#...", "...#...", "...#...", "...####" },
+    { "....#..", "...##..", "..#.#..", ".#..#..", "#...#.." },
+    { "..###..", "..#.#..", "###.#..", "....###", "......." },
+    { ".#.....", "#.##...", "#...##.", "#.....#", "......." },
+    { "...#...", "...#...", ".#####.", "..###..", "...#..." },
+  }
+  for s = 1, #G do
+    local pts = {}
+    for y = 1, 5 do
+      for x = 1, 7 do
+        if G[s][y]:sub(x, x) == "#" then pts[#pts + 1] = x - 1; pts[#pts + 1] = y - 1 end
+      end
+    end
+    M.MO.GLYPH[s] = pts
+  end
+end
+function M.MO.glyph(s, x, y, l)
+  local pts = M.MO.GLYPH[s]
+  if not pts then return end
+  screen.level(l)
+  for i = 1, #pts, 2 do screen.rect(x + pts[i], y + pts[i + 1], 1, 1) end
+  screen.fill()
+end
+-- the cell of a lane: the track its knob belongs to, or nothing for a shared
+-- one (worked out once for each id)
+function M.MO.cell(id)
+  local c = M.MO.CELL[id]
+  if c then return c end
+  local n = id:match("^t(%d)_")
+  c = n or (params.lookup["t2_" .. id] and "1" or M.MO.SHARED)
+  M.MO.CELL[id] = c
+  return c
+end
+-- a modulator's row at text row y
+local function lfo_row(k, y, selected)
   local L = C.lfo
   if not L then return end
-  local P = LFO_PID[k]
+  local O = M.MO
+  local P = O.PID[k]
   local picked = L.TARGETS[floor(pget(P.target, 1) + 0.5) - 1]
-  -- the knob it moves on its own track ("T2 CUT"): nil when that track has
-  -- no such knob
+  -- the knob it moves on its own track: nil when that track has no such knob
   local tid = picked and L.target_of(k)
   local depth = pget(P.depth, 0)
   local live = tid ~= nil and abs(depth) >= 0.001
-  local lvl = selected and 11 or (live and 7 or 4)
-  if picked then
-    local word = tid and (SHORT[tid] or "?") or LFO_NONE
-    local x = 2 + text_w(LFO_TAG[k], 1) + 1
-    ptext(LFO_TAG[k], 2, yb - 6, 1, lvl)
-    ptext(word, x, yb - 6, 1, lvl)
-    -- a long name ("T2 DENS") pushes the wave to the right of it
-    gx0 = max(gx0, x + text_w(word, 1) + 3)
-  else
-    ptext(LFO_OFF[k], 2, yb - 6, 1, lvl)
-  end
+  U.row_cell(U.TRACK[clamp(floor(pget(P.track, 1) + 0.5), 1, 4)], y, selected, live)
+  local lvl = selected and U.VAL or (live and U.LAB + 1 or U.LAB)
+  local shape = floor(pget(P.shape, 1) + 0.5)
+  ptext(O.NAME[k], 12, y, 1, lvl)
+  O.glyph(shape, 33, y, selected and U.HAND or (live and U.VAL or U.LAB))
+  -- the knob, by its own word (the cell already says the track)
+  local word = picked and (tid and (SHORT[picked] or "?") or O.NONE) or O.OFF
+  ptext(word, 43, y, 1, picked and lvl or U.RAIL + 1)
+  local gx0 = max(O.GX0, 43 + text_w(word, 1) + 4)
   -- does it also go out? The tag sits after the wave, and a wide one (>OUT)
-  -- ends at 125 and pulls the wave's end back: from LFO_GX1 + 3 it ran two
-  -- columns off the screen.
+  -- pulls the wave's end back
   local tag
   if floor(pget("out_src", 1) + 0.5) == k + 3 then
     local cc = pget("out_midi", 0) > 0
     local cv = pget("out_crow", 0) == 1
     if cc or cv then tag = cc and cv and ">OUT" or (cc and ">CC" or ">CV") end
   end
-  local tx = tag and min(LFO_GX1 + 3, 126 - text_w(tag, 1)) or nil
-  local w = (tx and min(LFO_GX1, tx - 3) or LFO_GX1) - gx0
-  local mid = yb - 4
-  local shape = floor(pget(P.shape, 1) + 0.5)
+  local tx = tag and min(O.GX1 + 2, 124 - text_w(tag, 1)) or nil
   local m = L.mods[k]
+  -- FOLLOW: an ENV that follows a track names it where the wave starts
+  if live and shape == 6 then
+    local src = floor(pget(P.src, 1) + 0.5)
+    if src > 1 then
+      local sw = L.SRC[src]
+      ptext(sw, gx0, y, 1, lvl)
+      gx0 = gx0 + text_w(sw, 1) + 2
+    end
+  end
+  local w = (tx and min(O.GX1, tx - 3) or O.GX1) - gx0
+  local mid = y + 2
   if not live then
-    screen.level(2)
-    screen.rect(gx0, mid, w, 1)
-    screen.fill()
+    U.R(gx0, mid, w, 1, U.HAIR)
   else
     local a = max(1, abs(depth) * 4)
     local sg = depth < 0 and -1 or 1
-    screen.level(selected and 11 or 6)
-    local lv = shape == 6 and L.env or shape == 7 and L.press or nil
+    screen.level(selected and U.VAL or U.LAB + 1)
+    local lv = shape == 6 and m.env or shape == 7 and L.press or nil
     if lv then                                -- ENV, PRESS: a level, as a bar
-      screen.rect(gx0, mid, max(1, floor(lv * w)), 1)
+      screen.rect(gx0, mid - 1, max(1, floor(lv * w)), 3)
     else
       for x = 0, w do
         local ph = (x / w * 2) % 1
@@ -8362,68 +10203,62 @@ local function lfo_row(k, yb, selected, gx0)
       end
     end
     screen.fill()
-    -- where it is now
+    -- the dot that rides it at its rate
     local v = lv and (lv * 2 - 1) or (m.out * 2 - 1)
     local dx = lv and gx0 + lv * w or gx0 + m.phase * w / 2
-    screen.level(15)
-    screen.rect(floor(dx) - 1, floor(mid - v * a * sg + 0.5) - 1, 3, 3)
-    screen.fill()
+    U.R(floor(dx) - 1, floor(mid - v * a * sg + 0.5) - 1, 3, 3, U.HAND)
   end
-  if tag then ptext(tag, tx, yb - 6, 1, 6) end
-  if selected then
-    screen.level(15)
-    screen.move(0, yb - 8) screen.line(0, yb + 2)
-    screen.stroke()
-    screen.rect(1, yb - 8, 1, 1)
-    screen.rect(1, yb + 2, 1, 1)
-    screen.fill()
-  end
+  if tag then ptext(tag, tx, y, 1, 6) end
 end
 
 local function body_MOTION(frame)
+  local O = M.MO
   local mo = C.motion
   local ll = mo.loop_len
   local ids = mo.lane_ids
   local nlane = #ids
   local armed = pget("motion_rec", 0) == 1
   local playing = pget("motion_play", 0) == 1
-  local top, rh = 15, 10
-  local gx0, gx1 = 33, 124
+  local gx0, gx1 = O.GX0, O.GX1
   -- the selection over every row: 0 none, 1..nlane the lanes, then the
-  -- four modulators
+  -- eight modulators in their places, grouped by track
+  local L = C.lfo
+  local nlfo = L and L.N or 0
+  if L then L.order() end
   local focus = floor(pget("mod_focus", 1) + 0.5)
-  local sel = focus > 1 and nlane + focus - 1
+  local sel = (focus > 1 and L) and nlane + L.POS[focus - 1]
     or clamp(floor(pget("motion_lane", 0) + 0.5), 0, nlane)
+  -- the title row
+  U.title()
+  local bars = C.motion.BAR_NAMES[floor(pget("motion_bars", 1) + 0.5)] or "FREE"
   if nlane == 0 then
-    -- no lanes: the invitation in one line, the four modulator rows below
     if armed then
-      chip("REC", 2, 12)              -- steady: the header M is the blink
-      ptext_c("MOVE A KNOB", 64, 12, 1, 8)
+      U.t_chip("REC", false)
+      U.t_word(O.ARM, U.VAL)
+      U.t_state(bars, U.LAB)
     else
-      ptext_c("EMPTY - K2 ARM", 64, 12, 1, 10)
+      -- nothing recorded: the row asks, and the modulators stand under it
+      ptext_c(O.EMPTY, 64, 13, 1, U.VAL)
     end
-    for k = 1, LFO_N do lfo_row(k, 26 + (k - 1) * 8, sel == k, gx0) end
-    return
+  else
+    if armed then U.t_chip("REC", true)
+    elseif playing and ll > 0 then U.t_chip("PLAY", true)
+    else U.t_chip("STOP", false) end
+    U.t_word(bars)
+    if ll > 0 then U.t_state(O.LOOP[min(600, floor(ll / FPS * 10 + 0.5))] or "", U.LAB) end
   end
-  if ll > 0 then
-    ptext_r(string.format("LOOP %.1fS", ll / FPS), 126, 9, 1, 5)
-  end
-  local nrow = nlane + LFO_N
-  local VIS = 4
-  local shown = min(nrow, VIS)
-  -- scroll: the VIS-row window follows the selection so every row is
-  -- reachable (a scrollbar on the right edge shows where in the stack you are)
+  local nrow = nlane + nlfo
+  local VIS = 3
+  -- scroll: the window follows the selection so every row is reachable
   local off = 0
   if nrow > VIS then
     local fsel = sel > 0 and sel or 1
-    off = clamp(fsel - VIS, 0, nrow - VIS)     -- keep the selected row visible:
-    if fsel - 1 < off then off = fsel - 1 end  --   between the top and bottom row
+    off = clamp(fsel - VIS, 0, nrow - VIS)
+    if fsel - 1 < off then off = fsel - 1 end
   end
-  -- the lane rows in the window (the rails, the playhead and the armed frame
-  -- span these, not the modulators)
-  local lshown = clamp(nlane - off, 0, shown)
+  local lshown = clamp(nlane - off, 0, VIS)
   -- drawing length: the loop once set, else the furthest event so far
-  local dl = ll                          -- playhead / rails denominator (loop_len)
+  local dl = ll
   if dl == 0 then
     for i = 1, nlane do
       local L = mo.lanes[ids[i]]
@@ -8432,224 +10267,192 @@ local function body_MOTION(frame)
   end
   if dl < 1 then dl = 1 end
   -- events live in the rec_len timebase; plotting them against rec_len keeps
-  -- the step-curve aligned with the playhead when motion_len retimes the loop.
-  -- IDENTITY when not retimed (rec_len == loop_len == dl) or mid-first-pass.
+  -- the step-curve aligned with the playhead when motion_len retimes the loop
   local el = mo.rec_len or 0
   if el < 1 then el = dl end
-  -- quarter rails through the loop
-  if lshown > 0 then
-    screen.level(2)
-    for k = 0, 4 do
-      local x = gx0 + floor((gx1 - gx0) * k / 4)
-      for y = top - 2, top + lshown * rh - 2, 2 do screen.rect(x, y, 1, 1) end
-    end
-    screen.fill()
-  end
-  local phx = gx0 + (clamp(mo.playhead, 0, dl) / dl) * (gx1 - gx0)
-  for row = 1, shown do
-    local li = off + row                  -- the row index this row shows
+  local phx = floor(gx0 + (clamp(mo.playhead, 0, dl) / dl) * (gx1 - gx0) + 0.5)
+  for row = 1, VIS do
+    local li = off + row
+    local y = O.Y[row]
+    if li > nrow then break end
     if li > nlane then
-      lfo_row(li - nlane, top + (row - 1) * rh + 8, li == sel, gx0)
-      goto continue
-    end
-    local id = ids[li]
-    local L = mo.lanes[id]
-    local yb = top + (row - 1) * rh + 8   -- the lane's value baseline
-    local selected = li == sel
-    ptext(SHORT[id] or string.upper(id), 2, yb - 6, 1, selected and 11 or 5)
-    if selected then
-      screen.level(15)
-      screen.move(0, yb - 8) screen.line(0, yb + 2)
-      screen.stroke()
-      screen.rect(1, yb - 8, 1, 1)
-      screen.rect(1, yb + 2, 1, 1)
-      screen.fill()
-    end
-    -- the recorded motion as a STEP CURVE (hold value between events)
-    local n = L.n
-    local lp = lookup_p(id)               -- once per lane, not once per event
-    if n > 0 then
-      screen.level(selected and 11 or 7)
-      local py = yb - pnorm(lp, L.v[1]) * 8
-      screen.move(gx0, py)
-      if n <= gx1 - gx0 then
-        for e = 1, n do
-          local ex = gx0 + (L.f[e] / el) * (gx1 - gx0)
-          local ey = yb - pnorm(lp, L.v[e]) * 8
-          screen.line(ex, py)
-          screen.line(ex, ey)
-          py = ey
-        end
-      else
-        -- more events than pixel columns (a long continuous gesture: up to
-        -- 900 a lane). Drawing each one sent thousands of segments a frame
-        -- through the screen for the same pixels, so collapse each COLUMN to
-        -- one vertical over the values the curve visits there.
-        local col, ylo, yhi
-        for e = 1, n do
-          local c = floor(gx0 + (L.f[e] / el) * (gx1 - gx0))
-          local ey = yb - pnorm(lp, L.v[e]) * 8
-          if c ~= col then
-            if col then
-              screen.line(col, ylo); screen.line(col, yhi); screen.line(col, py)
-            end
-            screen.line(c, py)            -- the hold, up to this column
-            col, ylo, yhi = c, min(py, ey), max(py, ey)
-          else
-            if ey < ylo then ylo = ey end
-            if ey > yhi then yhi = ey end
+      lfo_row(L.ORD[li - nlane], y, li == sel)
+    else
+      local id = ids[li]
+      local L = mo.lanes[id]
+      local selected = li == sel
+      U.row_cell(O.cell(id), y, selected, playing)
+      ptext(SHORT[id] or string.upper(id), 12, y, 1, selected and U.VAL or U.LAB + 1)
+      local yb = y + 6                      -- the lane's value baseline
+      -- the recorded motion as a STEP CURVE (hold value between events)
+      local n = L.n
+      local lp = lookup_p(id)               -- once per lane, not once per event
+      if n > 0 then
+        screen.level(armed and selected and U.HAND or (selected and U.VAL or U.LAB + 1))
+        local py = yb - pnorm(lp, L.v[1]) * 7
+        screen.move(gx0, py)
+        if n <= gx1 - gx0 then
+          for e = 1, n do
+            local ex = gx0 + (L.f[e] / el) * (gx1 - gx0)
+            local ey = yb - pnorm(lp, L.v[e]) * 7
+            screen.line(ex, py)
+            screen.line(ex, ey)
+            py = ey
           end
-          py = ey
+        else
+          -- more events than pixel columns: one vertical for each column
+          local col, ylo, yhi
+          for e = 1, n do
+            local c = floor(gx0 + (L.f[e] / el) * (gx1 - gx0))
+            local ey = yb - pnorm(lp, L.v[e]) * 7
+            if c ~= col then
+              if col then
+                screen.line(col, ylo); screen.line(col, yhi); screen.line(col, py)
+              end
+              screen.line(c, py)
+              col, ylo, yhi = c, min(py, ey), max(py, ey)
+            else
+              if ey < ylo then ylo = ey end
+              if ey > yhi then yhi = ey end
+            end
+            py = ey
+          end
+          screen.line(col, ylo); screen.line(col, yhi); screen.line(col, py)
         end
-        screen.line(col, ylo); screen.line(col, yhi); screen.line(col, py)
+        -- (while a pass records, the curve is drawn only behind the head)
+        screen.line((armed and ll == 0) and phx or gx1, py)
+        screen.stroke()
+      else
+        U.R(gx0, yb - 1, gx1 - gx0, 1, U.HAIR)
       end
-      screen.line(gx1, py)
-      screen.stroke()
+      -- the value sounding right now, where the head crosses
+      if ll > 0 then
+        local vy = floor(yb - pnorm(lp, pget(id, 0)) * 7 + 0.5)
+        U.R(phx - 1, vy - 1, 3, 3, U.HAND)
+      end
     end
-    -- the value sounding right now, where the playhead crosses
-    if ll > 0 then
-      local vy = yb - pnorm(lp, pget(id, 0)) * 8
-      screen.level(15)
-      screen.rect(phx - 1, vy - 1, 3, 3)
-      screen.fill()
-    end
-    ::continue::
   end
-  -- one playhead crosses every lane
-  if lshown > 0 and ll > 0 then
-    screen.level(playing and 10 or 3)
-    screen.move(phx, top - 3)
-    screen.line(phx, top + lshown * rh - 3)
-    screen.stroke()
-  elseif lshown > 0 and armed then
-    screen.level(15)
-    screen.move(gx1, top - 3)
-    screen.line(gx1, top + lshown * rh - 3)
-    screen.stroke()
+  -- one needle, the loop's head, crosses every lane
+  if lshown > 0 and (ll > 0 or armed) then
+    local x = ll > 0 and phx or gx1
+    U.vl(x, O.Y[1] - 2, O.Y[lshown] + 6, (playing or armed) and U.HAND or U.RAIL)
   end
-  if armed and lshown > 0 then           -- armed frame, steady (header M blinks)
-    screen.level(15)
-    screen.rect(gx0 - 2.5, top - 4.5, gx1 - gx0 + 6, lshown * rh + 5)
-    screen.stroke()
-  end
-  -- scrollbar (right edge): the VIS-row window's place in the whole stack
+  -- the bar at x 126: the three rows' place in the whole stack
   if nrow > VIS then
-    local sy0, sy1 = top - 2, top + shown * rh - 3
-    screen.level(2)
-    screen.rect(127, sy0, 1, sy1 - sy0)
-    screen.fill()
-    local th0 = sy0 + (sy1 - sy0) * (off / nrow)
-    local th1 = sy0 + (sy1 - sy0) * ((off + VIS) / nrow)
-    screen.level(9)
-    screen.rect(127, th0, 1, max(1, th1 - th0))
-    screen.fill()
+    local sy0, sy1 = O.Y[1] - 2, O.Y[VIS] + 6
+    U.R(126, sy0, 1, sy1 - sy0 + 1, U.HAIR)
+    local th0 = sy0 + floor((sy1 - sy0) * (off / nrow) + 0.5)
+    local th1 = sy0 + floor((sy1 - sy0) * ((off + VIS) / nrow) + 0.5)
+    U.R(126, th0, 1, max(1, th1 - th0), U.LAB)
   end
 end
 
 -- ============================================================================
--- 11 · SCENE — states and the way back (the slot row + the morph rail; undo
---     is the ◄ cell, a slot you can see)
+-- 11 · SCENE — states and the way back (doc/ui-design.md 3.9, the hundred
+--     and third change). The title row: the tempo and the recall's quantize
+--     word (the chip ORBIT while the orbit runs), `K1+E3 FADES` at rest while
+--     B is filled. The bank: the < cell (the way back) and eight tiles. B is
+--     the white tile (a frame when empty), A a bar under its cell, the scene
+--     that plays wears a black ring inside its tile, a queued recall is lit
+--     at VAL. The fade: A and B at 2x at the two ends, a bar that grows
+--     behind the handle, the bright end swaps at the middle, where a tick
+--     marks where the switches cross. A capture or a recall says its
+--     sentence in THE SAY. (Fields of M.SC: this file is at Lua's limit of
+--     200 locals.)
 -- ============================================================================
--- SCENE slot cells: an empty cell is a dotted box; the selected cell is
--- bracketed one pixel OUTSIDE its edge on both sides, on the slot row (y 20
--- and 35)
-local function dotted_box(x0, x1, y0, y1)
-  for xx = x0, x1, 2 do
-    screen.rect(xx, y0, 1, 1)
-    screen.rect(xx, y1, 1, 1)
-  end
-  for yy = y0, y1, 2 do
-    screen.rect(x0, yy, 1, 1)
-    screen.rect(x1, yy, 1, 1)
-  end
-  screen.fill()
+M.SC = { X0 = 38, X1 = 104, FADES = "K1+E3 FADES", LAND = "K2 TO LAND THE REST",
+  LETGO = "LET GO OF K1 THEN K2", PLUS = "+K2", LIVE = "LIVE",
+  BACK = "K2 = THE WAY BACK", FILLS = "< FILLS ON RECALL/CHAOS", EMPTY = "EMPTY - K3 CAP",
+  SLOT_EMPTY = {} }
+for i = 1, 8 do M.SC.SLOT_EMPTY[i] = "SLOT " .. i .. " EMPTY - K3 CAP" end
+-- the chain's word (the 106th change): the rule and the bars left, built once,
+-- CHAIN[rule][left] (rule 2 to 4, left 0 to 64)
+M.SC.CHAIN = {}
+for r, w in pairs({ [2] = "NEXT", [3] = "RND", [4] = "SAME" }) do
+  M.SC.CHAIN[r] = {}
+  for b = 0, 64 do M.SC.CHAIN[r][b] = w .. " " .. b end
 end
-local function slot_brackets(x0, x1)
-  screen.level(15)
-  screen.rect(x0, 20, 4, 1)
-  screen.rect(x1 - 3, 20, 4, 1)
-  screen.rect(x0, 35, 4, 1)
-  screen.rect(x1 - 3, 35, 4, 1)
-  screen.rect(x0, 21, 1, 2)
-  screen.rect(x1, 21, 1, 2)
-  screen.rect(x0, 33, 1, 2)
-  screen.rect(x1, 33, 1, 2)
-  screen.fill()
-end
-
+function M.SC.cell_x(i) return 16 + (i - 1) * 14 end
 local function body_SCENE(frame)
+  local S = M.SC
   local sc = C.scene
   local sel = clamp(floor(pget("scene_slot", 1) + 0.5), 0, 8)
   local sel_a = clamp(floor(pget("scene_slot_a", 0) + 0.5), 0, 8)
   local a_end = sc.a_end()             -- the A the fader starts from (0 = LIVE)
   local amt = pget("scene_morph_amt", 0)
-  -- status row: the message line outranks the morph cue
+  local orbit = pget("orbit_on", 0) == 1
   local msg_live = sc.msg ~= nil and (frame - sc.msg_at) < FPS * 1.2
+  -- the title row
+  U.title()
+  if orbit then
+    U.t_chip("ORBIT", true)
+  elseif C.clock_word then
+    local cw, cx = C.clock_word(), U.tx
+    U.t_word(cw, U.VAL)
+    U.t_beat(cx, text_w(cw, 1))
+  end
+  if not orbit and amt <= 0.001 and sel >= 1 and sc.slots[sel] then
+    U.t_word(S.FADES)                  -- at rest with B filled (DECISION 2)
+  end
+  -- a chain that runs takes the quantize word's place: its rule and the bars
+  -- left (the 106th change)
+  local ch = sc.chain
+  local cw = ch and S.CHAIN[floor(pget("scene_rule", 1) + 0.5)]
+  if cw then
+    U.t_state(cw[clamp(ch.left, 0, 64)], 9)
+  else
+    U.t_state(params:string("scene_recall_mode"), U.LAB)
+  end
+  -- what the page just did, and the cue at the end of a fade: K1 held makes
+  -- K2 the STOP, so the cue says to let go first (the review, finding 4)
   if msg_live then
-    chip(sc.msg, 64 - floor((text_w(sc.msg, 1) + 5) / 2), 11)
+    U.say_band(sc.msg)
   elseif amt >= 0.999 and sc.engaged and sc.unlanded(sel) then
-    -- K1 held makes K2 the STOP (C9 of the plan): the cue says so
-    ptext_c(C.alt and "LET GO OF K1 THEN K2" or "K2 TO LAND THE REST", 64, 13, 1, 5)
-  else
-    -- at rest with B filled, the row says how to fade (C12 of the plan)
-    if amt <= 0.001 and sel >= 1 and sc.slots[sel] then
-      ptext_c("K1+E3 FADES", 64, 13, 1, 5)
-    end
-    ptext_r(params:string("scene_recall_mode"), 126, 13, 1, 5)
-    -- the clock (the seventieth change): "120 BPM", or "120 MIDI" when
-    -- another clock leads. K1+E2 sets it.
-    if pget("orbit_on", 0) ~= 1 and C.clock_word then
-      ptext(C.clock_word(), 2, 13, 1, 5)
-    end
+    U.say_band(C.alt and S.LETGO or S.LAND)
   end
-  -- the orbit lives here now (its knobs are this page's alt pair): a steady
-  -- chip while the wander runs — the moving selector and rail are its motion
-  if pget("orbit_on", 0) == 1 then
-    chip("ORBIT", 2, 11)
-  end
-  -- the ◄ cell: the way back (the safe state, auto-marked by chaos)
+  -- the < cell: the way back (the safe state, auto-marked by chaos)
   if sc.safe then
-    screen.level(6)
-    screen.rect(3, 22, 9, 12)
-    screen.fill()
-    ptext("<", 6, 25, 1, 0)
+    U.R(2, 22, 11, 13, U.LAB)
+    ptext("<", 6, 26, 1, 0)
   else
-    screen.level(2)
-    dotted_box(3, 11, 22, 33)
-    ptext("<", 6, 25, 1, 3)
+    ptext("<", 6, 26, 1, U.RAIL)
+    U.R(2, 34, 11, 1, U.HAIR)
   end
-  if sel == 0 then slot_brackets(2, 12) end   -- the ◄ cell (x 3..11) is selected
+  if sel == 0 then U.frame(1, 21, 13, 15, U.HAND) end
   -- the refusal shake: a no-op action (an empty slot) shakes its cell for a
-  -- beat — the instrument never silently ignores you, and needs no words
+  -- beat: the instrument never silently ignores you, and needs no words
   local shake = 0
-  if msg_live and (frame - sc.msg_at) < 4 and sc.msg
-      and sc.msg:find("EMPTY") then
+  if msg_live and (frame - sc.msg_at) < 4 and sc.msg and sc.msg:find("EMPTY") then
     shake = (frame % 2 == 0) and 1 or -1
   end
-  -- the 8 slots
   local nfilled = 0
   for i = 1, 8 do
-    local x = 16 + (i - 1) * 14
+    local x = S.cell_x(i)
     if i == sc.msg_slot then x = x + shake end
     local filled = sc.slots[i] ~= nil
     if filled then nfilled = nfilled + 1 end
     local pending = sc.pending == i
-    local flash = msg_live and sc.msg_slot == i
-    if filled or pending or flash then
-      -- a queued recall is steady and between the two (one blink: the header)
-      screen.level(flash and 15 or (pending and 11 or 7))
-      screen.rect(x, 22, 12, 12)
-      screen.fill()
+    if i == sel then
+      if filled then
+        U.R(x, 22, 12, 13, U.HAND)
+        ptext_c(SLOT_STR[i], x + 6, 26, 1, 0)
+      else
+        U.frame(x, 22, 12, 13, U.HAND)
+        ptext_c(SLOT_STR[i], x + 6, 26, 1, U.HAND)
+      end
+    elseif filled or pending then
+      U.R(x, 22, 12, 13, pending and U.VAL or U.LAB)
+      ptext_c(SLOT_STR[i], x + 6, 26, 1, 0)
     else
-      screen.level(2)
-      dotted_box(x, x + 11, 22, 33)
+      ptext_c(SLOT_STR[i], x + 6, 26, 1, U.RAIL)
+      U.R(x, 34, 12, 1, U.HAIR)
     end
-    ptext_c(tostring(i), x + 6, 25, 1, (filled or pending or flash) and 0 or 4)
-    if i == sel then slot_brackets(x - 1, x + 12) end   -- cursor brackets
-    -- the A end, under its cell: bright while it is the fader's A, dim while
-    -- it waits (an empty slot, the orbit or a K2 peek departs from LIVE, a
-    -- fade still on the A it left from)
-    if i == sel_a then ptext("A", x + 4, 36, 1, a_end == i and 12 or 4) end
+    -- the scene that plays: a black ring inside its tile
+    if i == sc.plays and filled then U.frame(x + 1, 23, 10, 11, 0) end
+    -- the A end, a bar under its cell: bright while it is the fader's A, dim
+    -- while it waits (an empty slot, the orbit or a K2 peek departs from
+    -- LIVE, a fade still on the A it left from)
+    if i == sel_a then U.R(x, 36, 12, 2, a_end == i and U.VAL or U.LAB) end
   end
   -- a queued recall: the emptying wedge counts down to the sync point
   -- (clock.get_beats is device-side; the sim has no clock, so no wedge)
@@ -8658,62 +10461,44 @@ local function body_SCENE(frame)
     if ok and type(beats) == "number" then
       local mode = floor(pget("scene_recall_mode", 1) + 0.5)
       local span = mode == 3 and 4 or 1
-      local frac = 1 - ((beats % span) / span)     -- time remaining
-      local wx, wy = 124, 16
-      screen.level(12)
-      local a = -1.5708
-      local a1 = -1.5708 + 6.2832 * clamp(frac, 0, 1)
-      while a < a1 do
-        screen.rect(wx + cos(a) * 3, wy + sin(a) * 3, 1, 1)
-        screen.rect(wx + cos(a) * 2, wy + sin(a) * 2, 1, 1)
-        a = a + 0.25
+      local frac = clamp(1 - ((beats % span) / span), 0, 1)
+      for k = 0, 7 do
+        local a = -PI / 2 + k * PI / 4
+        U.R(floor(122 + cos(a) * 3 + 0.5), floor(40 + sin(a) * 3 + 0.5), 1, 1,
+          (k / 8) < frac and U.HAND or U.RAIL)
       end
-      screen.fill()
     end
   end
-  -- ◄ selected: the rail has no target — this cell is a recall, not a morph
+  -- < selected: the rail has no target, this cell is a recall, not a morph
   if sel == 0 then
-    ptext_c(sc.safe and "K2 = THE WAY BACK" or "< FILLS ON RECALL/CHAOS",
-      64, 44, 1, 5)
+    ptext_c(sc.safe and S.BACK or S.FILLS, 64, 44, 1, U.LAB)
     return
   end
-  -- the morph rail: from A (LIVE or a slot) toward B, the selected slot
-  if nfilled == 0 then
-    ptext_c("EMPTY - K3 CAP", 64, 44, 1, 10)
-    return
-  end
+  if nfilled == 0 then ptext_c(S.EMPTY, 64, 44, 1, U.VAL); return end
   if not sc.slots[sel] then
-    ptext_c("SLOT " .. sel .. " EMPTY - K3 CAP", 64, 44, 1, 10)
+    ptext_c(S.SLOT_EMPTY[sel], 64, 44, 1, U.VAL)
     return
   end
-  local live = amt > 0.001 and amt < 0.999
-  -- both ends named, the nearer one the brighter (labels from SLOT_STR):
-  -- "A LIVE ====*---- 4 B". The handle at either end keeps 3 px from the
-  -- widest labels, A LIVE (x 4..28) and n B (x 112..123)
-  ptext(SLOT_STR.a[a_end] or SLOT_STR.a[0], 4, 43, 1, amt < 0.5 and 11 or 4)
-  ptext_r(SLOT_STR.b[sel], 124, 43, 1, amt >= 0.5 and 11 or 4)
-  -- part of B is out of the fade's reach (a voice mode, a hold): a dim +K2
-  -- under the B end for the whole fade (C12)
-  if amt > 0.001 and sc.unlanded(sel) then ptext_r("+K2", 124, 50, 1, 4) end
-  local x0, x1 = 34, 106
-  screen.level(3)
-  screen.move(x0, 45.5) screen.line(x1, 45.5)
-  screen.stroke()
-  screen.level(10)
-  local hx = x0 + amt * (x1 - x0)
-  if amt > 0.001 then
-    screen.move(x0, 45.5) screen.line(hx, 45.5)
-    screen.stroke()
-  end
-  screen.level(12)                       -- the origin: where the sweep left
-  screen.rect(x0 - 1, 44, 3, 3)
-  screen.fill()
-  screen.level(15)                       -- the handle, open
-  screen.rect(hx - 2, 43, 5, 5)
-  screen.fill()
-  screen.level(live and 0 or 2)
-  screen.rect(hx, 45, 1, 1)
-  screen.fill()
+  -- the fade: A and B at 2x, the nearer end the brighter; the bar grows
+  -- behind the handle
+  local la = amt < 0.5 and U.HAND or U.LAB
+  local lb = amt >= 0.5 and U.HAND or U.LAB
+  ptext("A", 2, 40, 2, la)
+  ptext(a_end == 0 and S.LIVE or SLOT_STR[a_end], 13, 45, 1, la)
+  ptext_r("B", 126, 40, 2, lb)
+  ptext_r(SLOT_STR[sel], 115, 45, 1, lb)
+  local x0, x1 = S.X0, S.X1
+  U.R(x0, 45, x1 - x0 + 1, 1, U.RAIL)
+  local hx = x0 + floor(clamp(amt, 0, 1) * (x1 - x0) + 0.5)
+  if hx > x0 then U.R(x0, 44, hx - x0, 3, U.VAL) end
+  U.R(x0 - 1, 43, 1, 5, U.VAL)
+  U.R(x1 + 1, 43, 1, 5, amt >= 0.999 and U.VAL or U.RAIL)
+  -- the middle: where the switches cross
+  U.R(x0 + floor((x1 - x0) / 2), 50, 1, 2, U.LAB)
+  U.R(hx - 2, 40, 5, 11, U.HAND)
+  U.R(hx, 42, 1, 7, 0)
+  -- part of B is out of the fade's reach (a voice mode, a hold)
+  if amt > 0.001 and sc.unlanded(sel) then ptext_r(S.PLUS, 126, 51, 1, U.VAL) end
 end
 
 -- each page draws its body through this dispatch table, selected by name;
@@ -8792,84 +10577,104 @@ end
 
 -- header: [1][2][3][4] TITLE ◇ flags ···· path dots. The four cells on
 -- the left are the TRACKS (see draw_tracks); STOP inverts the title chip.
--- A writer's dot carries the ONLY fast blink (its letter stays, so a flag
--- never vanishes); holds and runs are steady. The flags, in priority order:
--- CPU (the load is near the limit: steady, and first, so it stays a word.
--- Its short form takes no room in the row: a line under the page's title),
--- the writers (T the tape, M the motion looper; the take's
--- REC is the blinking track cell), the holds (FZ, TF, RP a beat repeat),
--- then the machines that play on their own (SQ the pad sequencer, LF a
--- modulator). A flag that does not fit whole shrinks: a writer to its
--- blinking letter without the dot, the others to a 2px bar. Room is kept for
--- the short forms of the lit flags after it, so a lit state never drops off
--- the header. Built once: draw_header refreshes `on` (and RP's `lvl`), and
--- leaves `x` and `full` for the tests.
+-- THE FLAGS (the 111th change): words, at most two, then +N for the rest.
+-- In priority order: CPU (the load is near the limit; when it is not a word
+-- it is a line under the page's title, which takes no room), the writers
+-- (TAPE, MOTION: a blinking dot before the word, the ONLY fast blink; the
+-- take's REC is the blinking track cell), the holds (FRZ, TAPE FRZ,
+-- REPEAT), then the machines that play on their own (SEQ, MOD). A flag that
+-- does not fit as a word joins the +N, and a writer among them keeps its
+-- blinking dot before the +N, so a pass never hides. K1 held lists every
+-- lit flag in the title row while some are behind the +N. Built once:
+-- draw_header refreshes `on`, and leaves `x` and `full` for the tests.
 local HFLAGS = {
-  { ch = "CPU", lvl = 15, under = true },
-  { ch = "T", write = true },
-  { ch = "M", write = true },
-  { ch = "FZ", lvl = 10 }, { ch = "TF", lvl = 10 }, { ch = "RP", lvl = 12 },
-  { ch = "SQ", lvl = 7 }, { ch = "LF", lvl = 7 },
+  { ch = "CPU", long = "CPU HIGH", lvl = 15, under = true },
+  { ch = "TAPE", long = "TAPE REC", write = true },
+  { ch = "MOTION", long = "MOTION REC", write = true },
+  { ch = "FRZ", long = "FREEZE", lvl = 10 }, { ch = "TAPE FRZ", long = "TAPE FRZ", lvl = 10 },
+  { ch = "REPEAT", long = "REPEAT", lvl = 12 },
+  { ch = "SEQ", long = "SEQ", lvl = 7 }, { ch = "MOD", long = "MOD", lvl = 7 },
 }
+M.HF_ID = { "CPU", "T", "M", "FZ", "TF", "RP", "SQ", "LF" }
 M.HFLAGS = HFLAGS
 local HF = {}
-for _, f in ipairs(HFLAGS) do
-  f.id = f.ch                                      -- ch can change (RP8)
+for i, f in ipairs(HFLAGS) do
+  f.id = M.HF_ID[i]
   HF[f.id] = f
   f.w, f.on, f.x, f.full = 0, false, nil, false   -- w: set in init
 end
--- RP carries the division it repeats: RP2 for a half note .. RP32. Built
--- once, indexed like the repeat_div option, widths measured in init.
-local RP_CH = { "RP2", "RP4", "RP8", "RP16", "RP32" }
-local RP_W = {}
--- the width of a flag whole, and short (a writer's letter, or a bar)
-local function hflag_w(f) return f.write and f.w + 8 or f.w + 3 end
--- (a bar's pip is 3: the 2px bar and a 1px gap, and a writer's letter keeps
--- a 1px gap too. They were 4 and 2, but four's thirteen page dots and its
--- track flag left the worst case short of the dots.)
-local function hflag_pip(f) return f.under and 0 or (f.write and f.w + 1 or 3) end
--- where the page's title is, for a flag whose short form is a line under it
--- (fields of M: this file is at Lua's limit of 200 locals)
+-- the repeat's long word names its division, built once
+M.RP_LONG = { "REPEAT 1/2", "REPEAT 1/4", "REPEAT 1/8", "REPEAT 1/16", "REPEAT 1/32" }
+M.HPLUS = {}
+for i = 1, 8 do M.HPLUS[i] = "+" .. i end
+-- the width of a flag as a word (a writer's dot and its gap before it)
+local function hflag_w(f) return f.write and f.w + 5 or f.w end
+-- where the page's title is, for CPU's line under it, and what the flags
+-- hid (fields of M: this file is at Lua's limit of 200 locals)
 M.TITLE_X, M.TITLE_W = 0, 0
+M.hf_hidden, M.hf_more_x = 0, nil
+M.K1_PAGE = { TRACKS = true, MIX = true }
 -- draw the lit flags from x, keeping clear of `lim` (the page dots)
 local function draw_hflags(x, lim, blink)
   local n = #HFLAGS
+  local words, hidden, wr, lit = 0, 0, false, 0
+  for i = 1, n do if HFLAGS[i].on then lit = lit + 1 end end
   for i = 1, n do
     local f = HFLAGS[i]
     f.x, f.full = nil, false
     if f.on then
-      local rest = 0
-      for j = i + 1, n do
-        if HFLAGS[j].on then rest = rest + hflag_pip(HFLAGS[j]) end
-      end
-      f.x = x
-      f.full = x + hflag_w(f) - 3 + rest <= lim
-      if f.write then
-        -- the letter stays; the dot before it is the blink
-        if f.full then
-          if blink then
-            screen.level(15)
-            screen.rect(x, 1, 3, 3)
-            screen.fill()
-          end
+      lit = lit - 1
+      -- room for this word, and for a +N after it while others are lit
+      if words < 2 and hidden == 0 and x + hflag_w(f) + (lit > 0 and 14 or 0) <= lim then
+        f.x, f.full = x, true
+        if f.write then
+          if blink then U.R(x, 2, 3, 3, 15) end
           ptext(f.ch, x + 5, 1, 1, 15)
         else
-          ptext(f.ch, x, 1, 1, blink and 15 or 6)
+          ptext(f.ch, x, 1, 1, f.lvl)
         end
-      elseif f.full then
-        ptext(f.ch, x, 1, 1, f.lvl)
+        x = x + hflag_w(f) + 4
+        words = words + 1
       elseif f.under then
-        screen.level(f.lvl)
-        screen.rect(M.TITLE_X, 7, M.TITLE_W, 1)
-        screen.fill()
+        U.R(M.TITLE_X, 7, M.TITLE_W, 1, f.lvl)
       else
-        screen.level(f.lvl)
-        screen.rect(x, 1, 2, 5)      -- a bar at cap height, not a page dot
-        screen.fill()
+        hidden = hidden + 1
+        if f.write then wr = true end
       end
-      x = x + (f.full and hflag_w(f) or hflag_pip(f))
     end
   end
+  M.hf_hidden, M.hf_more_x = hidden, nil
+  if hidden > 0 then
+    if wr then
+      if blink then U.R(x, 2, 3, 3, 15) end
+      x = x + 5
+    end
+    M.hf_more_x = x
+    ptext(M.HPLUS[min(hidden, 8)], x, 1, 1, 8)
+  end
+end
+-- K1 held while flags hide behind the +N (or CPU is a line): every lit flag
+-- in words, in the title row's band, on a second line when it must.
+local function hflag_rows(draw)
+  local x, y = 4, 13
+  for i = 1, #HFLAGS do
+    local f = HFLAGS[i]
+    if f.on then
+      local w = text_w(f.long, 1)
+      if x > 4 and x + w > 124 then x, y = 4, y + 8 end
+      if draw then ptext(f.long, x, y, 1, (f.write or f.id == "CPU") and U.HAND or U.VAL) end
+      x = x + w + 7
+    end
+  end
+  return y
+end
+function M.draw_hflag_list()
+  if not (M.hf_hidden > 0 or (HF.CPU.on and not HF.CPU.full)) then return false end
+  local h = hflag_rows(false) - 13 + 11
+  U.R(0, 9, 128, h + 2, 0)
+  U.R(0, 10, 128, h, U.RAIL)
+  hflag_rows(true)
+  return true
 end
 -- path dots, top-right. Every page has a fixed slot on one straight row: all
 -- dots share rows y=4..5 and a 3px pitch, and no dot ever moves when the page
@@ -8900,8 +10705,12 @@ local TRACK_PAGE = { TAKE = true, VOICE = true, FILTER = true, EFFECT = true, TR
 local BADGE = { "1", "2", "3", "4" }
 local CELL_W = 6
 M.TRACKS_W = 4 * CELL_W   -- the strip's width; the title starts after it
+-- MIX is titled MASTER (the ninety-second change). The page's name in PAGES,
+-- the key and encoder maps and every param id stay.
+M.TITLE = { MIX = "MASTER" }
 local function page_title()
-  return PAGES[C.page]
+  local name = PAGES[C.page]
+  return M.TITLE[name] or name
 end
 -- a cell's outline (four 1px fills: a stroke's corners land half a pixel off)
 local function cell_frame(x)
@@ -8920,6 +10729,8 @@ local function draw_tracks(blink, own)
   for n = 1, 4 do
     local x = (n - 1) * CELL_W
     local sounds = audible and track_sounds(n)
+    -- a track that starts or stops sounding fades (THE FADE, the 121st change)
+    local k = U.fade(U.SLOT.CELL + n, sounds)
     if recording and n == focus then
       -- REC: the box blinks, and between blinks its frame stays. The lit phase
       -- is a solid block with no number: with the number it was the white
@@ -8938,24 +10749,75 @@ local function draw_tracks(blink, own)
       M.CELL[n] = "rec"
     elseif n == focus and own then
       screen.level(15)
-      screen.rect(x, 0, CELL_W, 8)
+      screen.rect(x, 0, text_w(BADGE[n], 1) + 2, 7)   -- 1 px round the digit
       screen.fill()
       ptext(BADGE[n], x + 1, 1, 1, 0)
       M.CELL[n] = "box"
     elseif n == focus then
-      ptext(BADGE[n], x + 1, 1, 1, sounds and 15 or 5)
+      ptext(BADGE[n], x + 1, 1, 1, U.tween(5, 15, k))
       screen.level(15)
       screen.rect(x + 1, 7, CELL_W - 2, 1)
       screen.fill()
       M.CELL[n] = "line"
     else
-      ptext(BADGE[n], x + 1, 1, 1, sounds and 13 or 3)
+      ptext(BADGE[n], x + 1, 1, 1, U.tween(U.RAIL + 1, U.VAL, k))
       M.CELL[n] = sounds and "lit" or "dim"
     end
   end
 end
 M.page_title = page_title
 
+-- THE LIVE DOTS (the 123rd change): a page's dot is at LAB, not at 2, while
+-- the part of the instrument it holds works now, so a glance at the twelve
+-- dots from any page shows what runs. Read every 8 frames into M.DOT_LV, the
+-- level of each dot (2 to LAB is too short a ramp for THE FADE to show, and
+-- twelve fades a frame cost more than the dots: measured).
+-- (The 128th change, a proposal: the glow is OFF. The user saw dots at
+-- three levels and asked whether that was right: a level with no legend
+-- reads as a fault, and while a track plays half the row glows, which says
+-- little. The header's cells, its flags and THE CHAIN say what works. The
+-- dots are uniform again, as the screen rules say: this page white, the
+-- others at 2. M.DOT_GLOW = true brings the glow back.)
+M.DOT_LIVE, M.DOT_LV, M.dot_read, M.DOT_GLOW = {}, {}, -99, false
+M.DOT_TEST = {
+  TAKE = function() return pget("rec", 0) == 1 end,
+  VOICE = function() return M.flows() end,
+  TRACKS = function()
+    for n = 1, 4 do if track_sounds(n) then return true end end
+    return false
+  end,
+  TAPE = function()
+    local _, g = C.mix_gains()
+    return pget("tape_rec", 0) == 1 or (C.twave_any and g > 0.001)
+  end,
+  FILTER = function() return M.flows() and U.chain_state().F end,
+  EFFECT = function()
+    local on = U.chain_state()
+    return M.flows() and (on["1"] or on["2"])
+  end,
+  DELAY = function() return M.SP.fed(M.SP.DLY) and pget("delay_mix", 0) > 0.005 end,
+  REVERB = function() return M.SP.fed(M.SP.REV) and pget("rev_mix", 0) > 0.005 end,
+  MIX = function() return max(C.amp_out[1] or 0, C.amp_out[2] or 0) > 0.01 end,
+  PADS = function() return pget("step_run", 0) == 1 or next(C.pad_held) ~= nil end,
+  MOTION = function()
+    return pget("motion_play", 0) == 1 or (C.lfo and C.lfo.active()) or false
+  end,
+  SCENE = function()
+    return pget("orbit_on", 0) == 1 or pget("scene_morph_amt", 0) > 0.001
+      or (C.scene and C.scene.chain) ~= nil
+  end,
+}
+function M.dot_live_read(frame)
+  if frame - M.dot_read < 8 and frame >= M.dot_read then return end
+  M.dot_read = frame
+  -- (with the glow off nothing reads the tests: they are not run)
+  local audible = M.DOT_GLOW and pget("stop_all", 0) ~= 1
+  for i = 1, #PAGES do
+    local f = M.DOT_TEST[PAGES[i]]
+    M.DOT_LIVE[i] = audible and f ~= nil and f() == true
+    M.DOT_LV[i] = M.DOT_LIVE[i] and U.LAB or 2
+  end
+end
 local function draw_header()
   local page, frame = C.page, C.frame
   local title = page_title()
@@ -8966,7 +10828,7 @@ local function draw_header()
   M.TITLE_X, M.TITLE_W = x0, text_w(title, 1)
   if pget("stop_all", 0) == 1 then
     screen.level(15)
-    screen.rect(x0 - 2, 0, text_w(title, 1) + 5, 8)
+    screen.rect(x0 - 2, 1, text_w(title, 1) + 4, 7)   -- 2 px each side, 1 above and below
     screen.fill()
     ptext(title, x0, 2, 1, 0)
     x = x0 - 2 + text_w(title, 1) + 9
@@ -8996,22 +10858,35 @@ local function draw_header()
   -- RP bright while the engine loops, dim while a press waits for its beat
   HF.RP.on = pget("beat_repeat", 0) == 1
   HF.RP.lvl = (C.repeat_live and C.repeat_live()) and 12 or 4
-  local rd = clamp(floor(pget("repeat_div", 3) + 0.5), 1, #RP_CH)
-  HF.RP.ch, HF.RP.w = RP_CH[rd], RP_W[rd]
+  HF.RP.long = M.RP_LONG[clamp(floor(pget("repeat_div", 3) + 0.5), 1, #M.RP_LONG)]
   HF.SQ.on = pget("step_run", 0) == 1
   HF.LF.on = C.lfo and C.lfo.active() or false
   draw_hflags(x, dx0 - 2, blink)
+  -- the dot of the page just left keeps an afterglow for three frames, so
+  -- a turn of E1 shows which way it went (THE FADE, the 121st change)
+  if M.dot_page ~= page then M.dot_from, M.dot_page, M.dot_at = M.dot_page, page, frame end
+  local ga = frame - (M.dot_at or -99)
+  M.dot_live_read(frame)
+  -- one fill for each run of dots at one level (the dots never touch)
+  local cur
   for i = 1, #PAGES do
     local dx = dx0 + DOT_OFF[i]
-    screen.level(i == page and 15 or 2)
+    local l = M.DOT_LV[i]
+    if i == page then l = 15
+    elseif i == M.dot_from and ga >= 0 and ga < 4 then l = max(l, U.tween(2, 15, 3 - ga)) end
+    if l ~= cur then
+      if cur then screen.fill() end
+      screen.level(l)
+      cur = l
+    end
     screen.rect(dx, 4, 2, 2)
-    screen.fill()
   end
+  if cur then screen.fill() end
 end
 
 -- idle dim: after two minutes without a key or encoder touch every level is
--- cut to keep the OLED from burning the static chrome in; the first touch
--- restores full brightness. one closure, made once.
+-- cut to 0.4 (M.DIM_F) to keep the OLED from burning the static chrome in;
+-- the first touch restores full brightness. one closure, made once.
 local orig_level, dim_level
 -- the page-name pop: E1 arms C.page_flash while stations scroll past, and the
 -- destination's name reads BIG and centered for a beat. Eleven pages go by
@@ -9026,15 +10901,26 @@ for _, p in ipairs({ "TAKE", "VOICE", "FILTER", "EFFECT" }) do
   for n = 1, 4 do FLASH_N[p][n] = n .. " " .. p end
 end
 local function draw_page_flash()
-  -- a word the instrument pops for a moment (double-tap K1: MOTION REC)
-  if C.pop_until and C.frame < C.pop_until and C.pop_text then
-    framed2x(C.pop_text, floor(64 - (text_w(C.pop_text, 2) + 9) / 2 + 0.5), 23)
-    return
-  end
-  if not (C.page_flash and C.frame < C.page_flash) then return end
+  -- THE PAGE POP: the page's name at 2x in a framed box, and under it the
+  -- twelve dots at twice the header's size, this page as a block. It leaves
+  -- in 2 frames: dim, gone.
+  if not C.page_flash then return end
+  local left = C.page_flash - C.frame
+  if left < 0 then return end
   local name = page_title()
   if FLASH_N[name] then name = FLASH_N[name][cur_track()] end
-  framed2x(name, floor(64 - (text_w(name, 2) + 9) / 2 + 0.5), 23)
+  local w = max(text_w(name, 2) + 12, 60)
+  local x = floor(64 - w / 2)
+  U.R(x, 20, w, 26, 0)
+  -- it leaves over three frames, down the greys (THE FADE)
+  local k = left >= 3 and 4 or left + 1
+  U.frame(x, 20, w, 26, U.tween(U.HAIR, U.VAL, k))
+  ptext_c(name, 64, 24, 2, U.tween(U.RAIL, 15, k))
+  local dx = 64 - floor((#PAGES * 4 - 2) / 2)
+  for i = 1, #PAGES do
+    if i == C.page then U.R(dx + (i - 1) * 4 - 1, 38, 4, 4, U.tween(U.RAIL, 15, k))
+    else U.R(dx + (i - 1) * 4, 39, 2, 2, U.tween(U.HAIR, U.LAB, k)) end
+  end
 end
 
 -- A NOTICE: what the player must do, once (C.notice, its lines; the plugin's
@@ -9065,28 +10951,35 @@ end
 -- THE OPENING: a second and a half, once, when the script starts. Four bars
 -- rise one after the other (the four tracks) and the name lands on them. Any
 -- key or knob ends it at once.
-local SPLASH_FRAMES = 24
+-- Frames 16 to 19 are THE FLIGHT: the bars fly up and become the four track
+-- cells of the header, where the four tracks live. The page is under them
+-- from frame 22.
+local SPLASH_FRAMES = 22
 local function draw_splash(t)
-  local fade = t > 18 and (SPLASH_FRAMES - t) / 6 or 1      -- out over the last frames
-  local function lv(l) return max(1, floor(l * fade + 0.5)) end
+  local fly = t >= 16 and U.ease(4, t - 15) or 0
   -- the four bars, each rising for five frames, two frames apart
   for k = 0, 3 do
     local g = clamp((t - k * 2) / 5, 0, 1)
     if g > 0 then
       local h = floor(22 * g * (2 - g) + 0.5)                -- ease out
-      screen.level(lv(t < 12 and 12 or 3))
-      screen.rect(37 + k * 14, 36 - h, 10, h)
-      screen.fill()
+      local x, y, w = 37 + k * 14, 40 - h, 10
+      if fly > 0 then
+        x = floor(x + (k * CELL_W - x) * fly + 0.5)
+        y = floor(y - y * fly + 0.5)
+        w = floor(w + (CELL_W - w) * fly + 0.5)
+        h = floor(h + (8 - h) * fly + 0.5)
+      end
+      U.R(x, y, w, h, t < 11 and U.VAL or (fly > 0 and (k == 0 and U.HAND or U.LAB) or U.RAIL + 1))
     end
   end
-  if t >= 11 then
-    -- the name, cut out of the bars' place and brightening
-    local b = clamp((t - 11) / 4, 0, 1)
+  if t >= 10 and t < 19 then
+    -- the name, cut out of the bars' place: it brightens, then leaves as
+    -- the bars fly
+    local b = clamp((t - 10) / 4, 0, 1)
+    local out = t >= 16 and (19 - t) / 3 or 1
     local w = text_w("FOUR", 3)
-    screen.level(0)
-    screen.rect(64 - w / 2 - 2, 17, w + 4, 19)
-    screen.fill()
-    ptext_c("FOUR", 64, 19, 3, lv(4 + floor(11 * b)))
+    U.R(64 - floor(w / 2) - 2, 20, w + 4, 19, 0)
+    ptext_c("FOUR", 64, 22, 3, max(1, floor((4 + 11 * b) * out)))
   end
 end
 
@@ -9105,15 +10998,26 @@ function M.redraw()
   if orig_level == nil then
     orig_level = screen.level
     dim_level = function(l)
-      orig_level(l and l > 0 and max(1, floor(l * 0.4)) or 0)
+      orig_level(l and l > 0 and max(1, floor(l * M.DIM_F)) or 0)
     end
   end
-  screen.level = C.idle_dim and dim_level or orig_level
+  -- (the 125th change) the dim comes on THE FADE, over four frames, and a
+  -- touch wakes it at once. Settled it is 0.4 exactly, and the levels it
+  -- gives are floor(l * 0.4), as before that change (the 126th)
+  local dk = U.fade(U.SLOT.DIM, C.idle_dim, 1, 4)
+  M.DIM_F = dk >= 4 and 0.4 or 1 - 0.6 * U.LIT[dk]
+  screen.level = dk > 0 and dim_level or orig_level
   screen.clear()
   draw_header()
   draw_body()
+  if C.pick and C.pick.page == C.page then M.draw_pick() end
+  U.draw_say()
+  -- (not on TRACKS and MASTER: K1 there is a whole layer of its own)
+  if C.alt and not C.mix_pop and not C.pick and not M.K1_PAGE[PAGES[C.page]] then
+    M.draw_hflag_list()
+  end
   draw_footer()
-  draw_page_flash()
+  if C.mix_pop then M.draw_mix_pop() else draw_page_flash() end
   draw_notice()
   screen.update()
   screen.level = orig_level
@@ -9121,6 +11025,7 @@ end
 
 function M.init(ctx)
   C = ctx
+  U = ctx.ui
   W = ctx.wav
   pget, clamp, window_bounds = ctx.pget, ctx.clamp, ctx.window_bounds
   FPS, PAGES = ctx.FPS, ctx.PAGES
@@ -9129,8 +11034,11 @@ function M.init(ctx)
   ptext, ptext_c, ptext_r, chip, text_w =
     F.ptext, F.ptext_c, F.ptext_r, F.chip, F.text_w
   for _, f in ipairs(HFLAGS) do f.w = text_w(f.ch, 1) end
-  for i, ch in ipairs(RP_CH) do RP_W[i] = text_w(ch, 1) end
+  M.VO.W_REV, M.VO.W_AMP = text_w("REV", 1), text_w("AMP", 1)   -- (the 108th change)
   layout_dots()
+  if U then
+    for i = 0, 600 do M.TK.SAY[i] = "TAKE " .. U.SECS[i]; M.MO.LOOP[i] = "LOOP " .. U.SECS[i] end
+  end
 end
 
 return M
@@ -9489,7 +11397,7 @@ function M.tick()
     abort("AUTO: STOPPED", "AUTOSAMPLE stopped: the take was stopped or moved")
     return
   end
-  C.take_msg_at = C.frame   -- the progress stays on TAKE's top row
+  C.take_msg_at, C.say_at = C.frame, C.frame   -- the progress stays in the say
   -- (a hair forward: frames counted in seconds must not miss a due time
   -- by a rounding of the division)
   local t = now() - r.t0 + 1e-6
@@ -9498,7 +11406,9 @@ function M.tick()
   if r.on then
     if t < r.due then return end
     note_off(r)
-    r.off_at, r.quiet_at = t, nil
+    -- (a time kept for later is kept without the hair, or the next
+    -- comparison carries it on both sides and misses by a rounding again)
+    r.off_at, r.quiet_at = t - 1e-6, nil
     r.due = r.due + r.tail
     return
   end
@@ -9521,7 +11431,7 @@ function M.tick()
   r.dev:note_on(note, r.vel, r.ch)
   r.on = note
   r.sent[r.i] = t
-  r.due = t + r.hold
+  r.due = t - 1e-6 + r.hold
   say("AUTO " .. r.i .. "/" .. #r.notes .. " " .. note_name(note))
 end
 
@@ -9572,6 +11482,7 @@ return M
 end)()
 
 ctx.font = Mfont
+ctx.ui = Mui           -- THE KIT (doc/ui-design.md): mpages draws with it as ctx.ui
 ctx.wav = Mwav          -- the wav file layer; mpages paints strips through it
 ctx.grid = Mgrid
 ctx.motion = Mmotion
@@ -9687,6 +11598,14 @@ function ctx.enc_target(id)
   if id == "@route_amt" then return ctx.route_cur().id end
   if id == "@route_to" then return "route_sel" end
   if id == "@trk_level" then return ctx.LEVEL_ID[ctx.tsel()] end
+  -- THE MIX POP's E2: the focused track's pan, or on DELAY and REVERB its
+  -- send into that effect (the ninety-fourth change)
+  if id == "@trk_pan" then return ctx.TRK_PAN[ctx.tsel()] end
+  if id == "@pop_send" then
+    local t = ctx.tsel()
+    local fx = PAGES[ctx.page] == "DELAY" and "fx_dly" or "fx_rev"
+    return t == 1 and fx or ("t" .. t .. "_" .. fx)
+  end
   if id == "@rec_src" then return "rec_source" end
   if id == "@tempo" then return "clock_tempo" end
   return id
@@ -9765,10 +11684,14 @@ end
 -- full story to the log
 local function take_say(msg, detail)
   ctx.take_msg, ctx.take_msg_at = msg, ctx.frame or 0
-  print("four: " .. (detail or msg))
+  Mui.say(msg, detail)
 end
 ctx.take_say = take_say
+-- THE SAY (the ninety-second change): what the page just did, in the title
+-- row for 1.2 s, on every page. It prints the story to the log too.
+ctx.say = Mui.say
 
+Mui.init(ctx)
 Minput.init(ctx)
 Mgrid.init(ctx)
 Mmotion.init(ctx)
@@ -9822,14 +11745,27 @@ local throw_mem = {}
 -- over the top of it — silently undoing the recall. Drop the snapshots
 -- instead. The pill goes dark, which is the honest signal: there is no longer
 -- a "back" to come back to.
+-- EVERY THROW IS A PARAM (the 104th change): `throw_<word>` is 1 exactly while
+-- its snapshot exists. ctx.THROWS[pid] is the def, ctx.THROW_KEY[key] its pid.
+-- A key, a grid pad, MIDI and PARAMS all go through the param; whatever drops
+-- a snapshot sets the param back to 0 silently, so the law holds.
+ctx.THROWS, ctx.THROW_KEY = {}, {}
+function ctx.throw_param_off(key)
+  local pid = ctx.THROW_KEY[key]
+  if pid and params.lookup[pid] then params:set(pid, 0, true) end
+end
 function ctx.throws_forget()
-  for k in pairs(throw_mem) do throw_mem[k] = nil end
+  for k in pairs(throw_mem) do
+    throw_mem[k] = nil
+    ctx.throw_param_off(k)
+  end
 end
 
 local function throw_restore(label)
   local mem = throw_mem[label]
   if not mem then return end
   throw_mem[label] = nil
+  ctx.throw_param_off(label)
   for id, v in pairs(mem) do params:set(id, v) end
 end
 
@@ -9847,12 +11783,18 @@ end
 -- future.
 -- `key` (optional) names the snapshot when two throws share a word (OPEN on
 -- either track); it defaults to the label.
-local function throw(label, ids, apply, key)
+-- `pid` is the throw's param, `page` (and `n`, a track) where its key lives: a
+-- throw engaged while another page shows says so in THE SAY.
+local function throw(label, ids, apply, key, pid, page, n)
   key = key or label
-  return {
-    label = label,
+  local def
+  def = {
+    label = label, pid = pid, page = page, n = n,
+    say_on = label, say_off = label .. " OFF",
     lit = function() return throw_mem[key] ~= nil end,
-    pon = function()
+    pon = function() params:set(pid, 1) end,
+    poff = function() params:set(pid, 0) end,
+    engage = function()
       for other, mem in pairs(throw_mem) do
         if other == "DRY" and key ~= "DRY" then
           -- DRY holds the whole wet path: another throw takes only its own
@@ -9869,9 +11811,26 @@ local function throw(label, ids, apply, key)
       for k = 1, #ids do mem[ids[k]] = params:get(ids[k]) end
       throw_mem[key] = mem
       apply()
+      ctx.throw_say(def, true)
     end,
-    poff = function() throw_restore(key) end,
+    release = function()
+      if throw_mem[key] == nil then return end
+      throw_restore(key)
+      ctx.throw_say(def, false)
+    end,
   }
+  ctx.THROWS[pid] = def
+  ctx.THROW_KEY[key] = pid
+  return def
+end
+-- a throw from a page that does not show its key says what it did
+function ctx.throw_say(def, on)
+  if not def.page then return end
+  local here = PAGES[ctx.page] == def.page
+  if here and def.n then
+    here = math.floor(pget("track_sel", 1) + 0.5) == def.n
+  end
+  if not here then ctx.say(on and def.say_on or def.say_off, false) end
 end
 
 -- pulse a momentary param (the footswitch-shaped SCENE binaries: their
@@ -9943,9 +11902,11 @@ end
 -- dry/wet) stays the same param.
 local NTRACKS = 4
 -- the engine voice of a track. APPEND-ONLY: a PSET stores the index
-local MODE_NAMES = { "OFF", "GRAIN", "WARP", "PV", "PLAY", "CLOUD" }
+local MODE_NAMES = { "OFF", "GRAIN", "WARP", "PV", "PLAY", "CLOUD", "LIVE" }
 -- the effect slot of a track (fxSlot in the engine). APPEND-ONLY, like the modes
-local EFFECT_NAMES = { "OFF", "CHORUS", "FLANGE", "WOBBLE", "RESON", "RING", "ECHO" }
+-- (PITCH, SHIFT and VOWEL are the new effects, after ECHO)
+local EFFECT_NAMES = { "OFF", "CHORUS", "FLANGE", "WOBBLE", "RESON", "RING", "ECHO",
+  "PITCH", "SHIFT", "VOWEL" }
 local TRACK_PAGES = { TAKE = true, VOICE = true, FILTER = true, EFFECT = true }
 local function tsel() return clamp(math.floor(pget("track_sel", 1) + 0.5), 1, NTRACKS) end
 local function track2() return tsel() > 1 end   -- any track but track 1
@@ -9982,6 +11943,7 @@ ctx.MODE_ID, ctx.LEVEL_ID = MODE_ID, LEVEL_ID
 -- head runs on. ctx.solo is the track held alone (TRACKS K2 held), or nil:
 -- it is heard muted or not, and no other track is.
 ctx.MUTE_ID = { "mute_1", "mute_2", "mute_3", "mute_4" }
+ctx.TRK_PAN = { "pan", "t2_pan", "t3_pan", "t4_pan" }
 function ctx.track_gain(n)
   if ctx.solo then return n == ctx.solo and 1 or 0 end
   return pget(ctx.MUTE_ID[n], 0) == 1 and 0 or 1
@@ -10013,20 +11975,14 @@ function ctx.level_step(id, d)
   if k < floor_k then params:set(id, 0)
   else params:set(id, math.min(ctx.LEVEL_TOP, 10 ^ (k / 40))) end
 end
-local function flash_page()
-  -- the proof it worked: the page name pops, now with its track
-  ctx.page_flash = ctx.frame + math.floor(FPS * 0.7)
-end
-local function switch_track()
-  params:set("track_sel", tsel() % NTRACKS + 1)
-  flash_page()
-  print("four: the focus is track " .. tsel())
-end
--- MODE cycles PLAY->GRAIN->WARP->PV->CLOUD->PLAY, skipping OFF (a silence
--- pothole mid-set; stopping is STOP's job — OFF stays reachable in PARAMS).
--- Tracks 2 to 4 start OFF, so their first tap lands on PLAY. The options are
--- append-only (a PSET stores the index): CLOUD is the sixth.
-local MODE_NEXT = { 5, 3, 4, 6, 2, 5 }
+-- MODE cycles PLAY->GRAIN->WARP->PV->CLOUD->LIVE->PLAY, skipping OFF (a
+-- silence pothole mid-set; stopping is STOP's job — OFF stays reachable in
+-- PARAMS). Tracks 2 to 4 start OFF, so their first tap lands on PLAY. The
+-- options are append-only (a PSET stores the index): CLOUD is the sixth and
+-- LIVE the seventh.
+-- (the ninety-seventh change: LIVE left the cycle. It is GRAIN with the
+-- source LIVE, picked on K3 held; from it the cycle goes on as from GRAIN)
+local MODE_NEXT = { 5, 3, 4, 6, 2, 5, 3 }
 local function cycle_mode(id)
   local m = math.floor(pget(id, 5) + 0.5)
   params:set(id, MODE_NEXT[m] or 5)
@@ -10052,10 +12008,12 @@ local function effect_keys(n)
         params:set(id, 1)
       end,
     },
-    k3 = { label = "TYPE", tap = function()
+    -- K3: a tap steps the type, a hold is THE PICKER (E2 the slot, E3 the
+    -- type: the second slot's type has a key at last)
+    k3 = ctx.type_k3("EFFECT", n, function()
         local e = math.floor(pget(id, 1) + 0.5)
         params:set(id, e >= #EFFECT_NAMES and 2 or e + 1)
-      end, hold = switch_track, hold_label = "TRK " .. (n % NTRACKS + 1) },
+      end),
   }
 end
 -- TAKE's SNAP on tracks 2 to 4: the track's window onto track 1's (the take
@@ -10089,8 +12047,211 @@ local function fit_new_track(n)
     if h1 - l1 < 0.999 then Mdeck.set_pair(a, b, l1, h1) end
   end
 end
+-- THE PICKER (the ninety-sixth change; doc/ui-design.md 2.8): K3 held past
+-- a tap on VOICE and TRACKS. E3 turns the wheel, nothing moves while it
+-- turns, and the choice lands ONCE, at the release. K1 closes it with no
+-- change, and so do E1 and the norns menu. (Fields of ctx: this chunk is at
+-- Lua's limit of 200 locals.)
+-- THE FOLD (the ninety-seventh change): LIVE is GRAIN with the source LIVE.
+-- The wheel has no LIVE: on GRAIN, E2 picks the source (TAKE or LIVE), and
+-- GRAIN on LIVE is the engine's mode 6 (the param's option 7) as before.
+-- The ninety-eighth change: the same picker on FILTER (LP HP BP) and EFFECT
+-- (E2 the slot, E3 its type).
+-- THE ROWS (the 114th change): a choice can bring a short list of its own
+-- knobs at the picker's right (GRAIN: SRC, SCALE, REV, AMP, and SYNC on
+-- LIVE). E2 turns the row in the hand and K2 steps to the next row. SRC is
+-- part of the choice and lands with it; the other rows are knobs and move at
+-- once, so they are heard while they turn. K1 puts them back as they were.
+-- (a row's `names` is the ctx table that names an option's values, `pct` a
+-- knob read in percent: the picker draws them from tables, built once)
+ctx.PICK_ROW = {
+  SRC = { word = "SRC", src = true },
+  SCALE = { word = "SCALE", id = "grain_scale", names = "GRAIN_SCALES" },
+  REV = { word = "REV", id = "grain_rev", pct = true },
+  AMP = { word = "AMP", id = "grain_amp", pct = true },
+  SYNC = { word = "SYNC", id = "live_sync", names = "LIVE_SYNC_NAMES" },
+}
+do
+  local R = ctx.PICK_ROW
+  ctx.PICK_ROWS = {
+    GRAIN = { R.SRC, R.SCALE, R.REV, R.AMP },
+    LIVE = { R.SRC, R.SCALE, R.REV, R.AMP, R.SYNC },
+  }
+end
+ctx.PICK = {
+  VOICE = { words = { "OFF", "PLAY", "GRAIN", "WARP", "PV", "CLOUD" },
+    vals = { 1, 5, 2, 3, 4, 6 }, src = { "TAKE", "LIVE" }, enc = "@pick",
+    rows = function(p)
+      if ctx.PICK.VOICE.vals[p.sel] ~= 2 then return nil end
+      return p.src == 2 and ctx.PICK_ROWS.LIVE or ctx.PICK_ROWS.GRAIN
+    end },
+  FILTER = { words = { "LP", "HP", "BP" }, vals = { 1, 2, 3 }, enc = "@pick_type" },
+  EFFECT = { words = EFFECT_NAMES, vals = {}, slots = { "1", "2" },
+    enc = "@pick_type" },
+}
+for i = 1, #EFFECT_NAMES do ctx.PICK.EFFECT.vals[i] = i end
+-- the param a picker of `kind` sets on track n (EFFECT: in slot `slot`)
+function ctx.pick_id(kind, n, slot)
+  local base = kind == "FILTER" and "filt_type" or (kind == "EFFECT"
+    and (slot == 2 and "effect2" or "effect") or "mode")
+  return n == 1 and base or ("t" .. n .. "_" .. base)
+end
+-- K3 on FILTER and EFFECT for track n: a tap is `tap`, a hold the picker
+function ctx.type_k3(kind, n, tap)
+  return { label = "TYPE", tap = tap,
+    hold = function() ctx.pick_open(kind, ctx.pick_id(kind, n, 1), n) end, hold_at = TAP_FRAMES,
+    hold_label = "TYPE", release = function() ctx.pick_close(true) end, pick = true }
+end
+-- THE SEND (the 122nd change): K3 held on DELAY and REVERB. The wheel is the
+-- track (E3) and lands as the focus at the release; its one row is that
+-- track's send into the page's effect (E2), heard at once while it turns, on
+-- the sends row of the floor. K1 puts the sends back. A tap is the page's
+-- throw, KILL or BLOOM, as before (its hold, KILL while held, is its param
+-- `throw_kill` or `throw_bloom` for MIDI). It replaces K1+E1 then E2 as the
+-- way the page names (the user, 2026-11-29: "a bit hidden"); the mix pop's
+-- E2 still sends too.
+ctx.SEND_BASE = { DELAY = "fx_dly", REVERB = "fx_rev" }
+ctx.PICK_ROWS.SEND = { { word = "SEND", id = "send", pct = true } }
+ctx.PICK.SEND = { words = { "T1", "T2", "T3", "T4" }, vals = { 1, 2, 3, 4 },
+  enc = "@pick_track",
+  opened = function(p) p.base = ctx.SEND_BASE[PAGES[p.page]] end,
+  rows = function() return ctx.PICK_ROWS.SEND end,
+  row_id = function(p) return tid_n(ctx.PICK.SEND.vals[p.sel], p.base) end,
+  commit = function(p, v)
+    if math.floor(pget("track_sel", 1) + 0.5) ~= v then params:set("track_sel", v) end
+  end }
+-- K3 on DELAY and REVERB: a tap is the throw `th`, a hold THE SEND
+function ctx.send_k3(th)
+  return { label = th.label, lit = th.lit, pid = th.pid,
+    tap = function() if th.lit() then th.poff() else th.pon() end end,
+    hold = function() ctx.pick_open("SEND", "track_sel", nil) end, hold_at = TAP_FRAMES,
+    hold_label = "SEND", release = function() ctx.pick_close(true) end, pick = true }
+end
+function ctx.pick_open(kind, id, n)
+  local P = ctx.PICK[kind]
+  local cur, sel = math.floor(pget(id, 1) + 0.5), 1
+  local src = (kind == "VOICE" and cur == 7) and 2 or 1
+  if kind == "VOICE" and cur == 7 then cur = 2 end
+  for i, v in ipairs(P.vals) do if v == cur then sel = i end end
+  ctx.pick = { kind = kind, id = id, n = n, sel = sel, page = ctx.page, src = src, slot = 1,
+    row = 1, orig = {} }
+  if P.opened then P.opened(ctx.pick) end
+end
+-- the rows the wheel's choice brings now (nil for none)
+function ctx.pick_rows()
+  local p = ctx.pick
+  local P = p and ctx.PICK[p.kind]
+  local rows = P and P.rows and P.rows(p)
+  if rows and p.row > #rows then p.row = #rows end
+  return rows
+end
+-- the param a row turns (nil for SRC)
+function ctx.pick_row_id(row)
+  local p = ctx.pick
+  if not (p and row and row.id) then return nil end
+  local P = ctx.PICK[p.kind]
+  if P.row_id then return P.row_id(p, row) end
+  return tid_n(p.n or 1, row.id)
+end
+-- the row in the hand, and its word (the footer's E2 word in the picker)
+function ctx.pick_row()
+  local rows = ctx.pick_rows()
+  return rows and rows[ctx.pick.row] or nil
+end
+function ctx.pick_row_word()
+  local r = ctx.pick_row()
+  return r and r.word or "--"
+end
+-- E2 in the picker: the row in the hand
+function ctx.pick_row_turn(d)
+  local p, row = ctx.pick, ctx.pick_row()
+  if not row then return end
+  if row.src then
+    p.src = clamp(p.src + d, 1, #(ctx.PICK[p.kind].src or { 1 }))
+    return
+  end
+  local id = ctx.pick_row_id(row)
+  if not (id and params.lookup[id]) then return end
+  if p.orig[id] == nil then p.orig[id] = params:get(id) end
+  params:delta(id, d)
+end
+-- K2 in a picker with rows: the next row, round
+ctx.PICK_NEXT = { label = "NEXT", act = function()
+    local rows = ctx.pick_rows()
+    if rows then ctx.pick.row = ctx.pick.row % #rows + 1 end
+  end }
+-- EFFECT's E2 in the picker: the slot, and the wheel goes to its type
+function ctx.pick_slot(d)
+  local p = ctx.pick
+  local s = clamp(p.slot + d, 1, 2)
+  if s == p.slot then return end
+  p.slot, p.id = s, ctx.pick_id("EFFECT", p.n, s)
+  p.sel = clamp(math.floor(pget(p.id, 1) + 0.5), 1, #EFFECT_NAMES)
+end
+-- what the say reads after slot 2's type is picked, built once
+ctx.EFFECT_SAY = {}
+for i, w in ipairs(EFFECT_NAMES) do
+  ctx.EFFECT_SAY[i] = i == 1 and "SLOT 2 OFF" or ("SLOT 2 " .. w .. " - K1 SHAPES")
+end
+ctx.throw_mem = throw_mem   -- (FILTER draws OPEN's carved curve as a ghost)
+function ctx.pick_close(commit)
+  local p = ctx.pick
+  ctx.pick = nil
+  if not p then return end
+  if not commit then
+    -- K1, E1, the menu: the rows' knobs go back as they were
+    for id, v in pairs(p.orig) do params:set(id, v) end
+    return
+  end
+  local P = ctx.PICK[p.kind]
+  local v = P.vals[p.sel]
+  if P.commit then return P.commit(p, v) end
+  if p.kind ~= "VOICE" then
+    if math.floor(pget(p.id, 1) + 0.5) ~= v then params:set(p.id, v) end
+    -- the knobs stay on slot 1: say where slot 2's are (the review, finding 8)
+    if p.kind == "EFFECT" and p.slot == 2 then
+      ctx.say(ctx.EFFECT_SAY[v], false)
+    end
+    return
+  end
+  if v == 2 and p.src == 2 then v = 7 end
+  if math.floor(pget(p.id, 1) + 0.5) == v then return end
+  -- OFF remembers the voice, so K2 (ON) brings it back
+  if v == 1 and p.n and ctx.T_ON then ctx.T_ON[p.n].poff(); return end
+  if pget(p.id, 1) == 1 and p.n then fit_new_track(p.n) end
+  params:set(p.id, v)
+end
+-- the def of K3 on VOICE and TRACKS for track n: a tap steps the voice, a
+-- hold is the picker
+function ctx.voice_k3(n)
+  local mid = MODE_ID[n]
+  return { label = "VOICE", tap = function()
+      if pget(mid, 1) == 1 then fit_new_track(n) end
+      cycle_mode(mid)
+    end,
+    hold = function() ctx.pick_open("VOICE", mid, n) end, hold_at = TAP_FRAMES,
+    hold_label = "VOICE", release = function() ctx.pick_close(true) end, pick = true }
+end
 local TAKE_REC = pk("REC", "rec")
 local TAKE_UNDO = function() ctx.take_undo() end
+-- LOAD (the 113th change): K3 on an empty TAKE opens norns's file browser,
+-- the one PARAMS > LOAD opens, and the file it picks goes to the focused
+-- track through its file param (`sample_file`, `t<n>_file`): the load path
+-- every file takes. Held, K3 is UNDO as on a full take.
+ctx.FILE_ID = { "sample_file", "t2_file", "t3_file", "t4_file" }
+function ctx.take_browse()
+  local ok, fs = pcall(require, "fileselect")
+  if not (ok and fs and fs.enter) then
+    take_say("LOAD: PARAMS > TAKE", "no file browser here")
+    return
+  end
+  local id = ctx.FILE_ID[tsel()]
+  fs.enter(_path.audio, function(path)
+    if path and path ~= "cancel" and path ~= "" then params:set(id, path) end
+  end)
+end
+ctx.TAKE_LOAD = { label = "LOAD", tap = function() ctx.take_browse() end,
+  hold = TAKE_UNDO, hold_label = "UNDO" }
 -- per track: TAKE, VOICE and FILTER keys on track n, and the TRACKS page's
 -- K2 (ON) and K3 (MODE) for the focus. ON: a tap latches, a hold plays the
 -- track only while held (the punch law of every key). Off remembers the
@@ -10110,18 +12271,14 @@ for n = 1, NTRACKS do
       },
       VOICE = {
         k2 = pk("FRZ", pre .. "pv_freeze"),
-        k3 = { label = "MODE", tap = function()
-            if pget(mid, 1) == 1 then fit_new_track(n) end
-            cycle_mode(mid)
-          end, hold = switch_track, hold_label = nxt },
+        k3 = ctx.voice_k3(n),
       },
       FILTER = {
         k2 = throw("OPEN", { pre .. "cutoff", pre .. "resonance" }, function()
           params:set(pre .. "cutoff", filter_open_cutoff(pget(pre .. "filt_type", 1)))
           params:set(pre .. "resonance", 0)
-        end, "OPEN" .. n),
-        k3 = { label = "TYPE", tap = function() cycle_type(pre .. "filt_type") end,
-          hold = switch_track, hold_label = nxt },
+        end, "OPEN" .. n, "throw_open_" .. n, "FILTER", n),
+        k3 = ctx.type_k3("FILTER", n, function() cycle_type(pre .. "filt_type") end),
       },
       EFFECT = effect_keys(n),
     }
@@ -10142,10 +12299,9 @@ for n = 1, NTRACKS do
   }
   -- MODE's tap cycles the voices and skips OFF; held, it turns the track
   -- OFF (K2 mutes a track that is on: the head runs on, and no CPU is saved)
-  T_MODE[n] = { label = "MODE", tap = function()
-    if pget(mid, 1) == 1 then fit_new_track(n) end
-    cycle_mode(mid)
-  end, hold = function() T_ON[n].poff() end, hold_label = "OFF" }
+  -- (TRACKS's K3: the same picker as VOICE's, OFF in its wheel; K2 turns a
+  -- track that is off back on. doc/ui-design-review.md, finding 2)
+  T_MODE[n] = ctx.voice_k3(n)
   -- K2 on a track that is on: MUTE on a tap, SOLO while it is held (from the
   -- frame a tap is over). key_def picks this, or T_ON for a track that is off.
   local function solo_on() ctx.set_solo(n) end
@@ -10155,6 +12311,13 @@ for n = 1, NTRACKS do
     tap = mute, hold = solo_on, hold_label = "SOLO", hold_at = TAP_FRAMES, release = solo_off }
   T_SOLO[n] = { label = "SOLO", lit = function() return true end,
     tap = mute, hold = solo_on, hold_label = "SOLO", hold_at = TAP_FRAMES, release = solo_off }
+end
+
+ctx.T_ON = T_ON   -- (the picker's OFF goes through ON's memory)
+-- VOICE K2 on GRAIN on LIVE: LOCK, the ring's lock (the PV freeze)
+ctx.LOCK_K = {}
+for n = 1, NTRACKS do
+  ctx.LOCK_K[n] = pk("LOCK", n == 1 and "pv_freeze" or ("t" .. n .. "_pv_freeze"))
 end
 
 -- ---- the routing (four) -------------------------------------------------
@@ -10189,11 +12352,64 @@ local function route_idx()
 end
 local function route_cur() return ROUTES[route_idx()] end
 ctx.route_cur = route_cur
+-- THE FIRST SEND (the 112th change): every send starts at 0, so on a fresh
+-- set WET did nothing. E2 raising the delay's or the reverb's WET from 0 while
+-- no track sends into it sets the focused track's send to half and says so.
+-- The hand on the page only: a PSET, a scene or MIDI moves WET as it is.
+ctx.FIRST_SEND = { delay_mix = "fx_dly", rev_mix = "fx_rev" }
+ctx.FIRST_SAY = {}
+for n = 1, NTRACKS do ctx.FIRST_SAY[n] = "T" .. n .. " SENDS 50%" end
+function ctx.first_send(id)
+  if pget(id, 0) > 0.005 then return end
+  local base = ctx.FIRST_SEND[id]
+  for n = 1, NTRACKS do
+    if pget(tid_n(n, base), 0) > 0.005 then return end
+  end
+  params:set(tid_n(tsel(), base), 0.5)
+  ctx.say(ctx.FIRST_SAY[tsel()], "track " .. tsel() .. " sends half into the "
+    .. (base == "fx_dly" and "delay" or "reverb") .. ": no track sent into it")
+end
 -- K1+E2 on TRACKS: the next or previous destination in the focus's row
 local function route_step(d)
   local first = ROW_FIRST[tsel()]
   local k = clamp(route_idx() + (d > 0 and 1 or -1), first, first + ROW_N - 1)
   params:set("route_sel", k)
+end
+
+-- COPY A TRACK (the 107th change): `copy_from`'s knobs onto the focus. On
+-- TRACKS the K1+K3 arc copies instead of erasing: the first arc picks the
+-- focus as the source, the second copies it onto the track then in focus.
+ctx.COPY_SAY, ctx.COPY_ARM = {}, {}
+for a = 1, NTRACKS do
+  ctx.COPY_SAY[a] = {}
+  ctx.COPY_ARM[a] = "COPY T" .. a .. " - PICK, K1+K3"
+  for b = 1, NTRACKS do
+    ctx.COPY_SAY[a][b] = "T" .. a .. " > T" .. b .. " COPIED - < UNDOES"
+  end
+end
+function ctx.copy_go()
+  local a = clamp(math.floor(pget("copy_from", 1) + 0.5), 1, NTRACKS)
+  local b = tsel()
+  if a == b then
+    ctx.say("COPY - SAME TRACK", false)
+    return false
+  end
+  -- a track that was OFF starts on track 1's window, as ON does
+  if pget(MODE_ID[b], 1) == 1 and pget(MODE_ID[a], 1) ~= 1 then fit_new_track(b) end
+  local moved = Mscenes.copy_track(a, b)
+  ctx.say(ctx.COPY_SAY[a][b], "track " .. a .. " copied onto track " .. b .. ": "
+    .. tostring(moved) .. " knobs moved. The < cell on SCENE undoes it")
+  return true
+end
+function ctx.copy_arc()
+  if not ctx.copy_armed then
+    params:set("copy_from", tsel())
+    ctx.copy_armed = true
+    ctx.say(ctx.COPY_ARM[tsel()], false)
+  else
+    ctx.copy_armed = false
+    pulse("copy_track")
+  end
 end
 
 -- page key defs (+ each page's `erase`: what the K1+K3 arc wipes)
@@ -10208,13 +12424,14 @@ local KEYS = {
   },
   VOICE = {
     k2 = pk("FRZ", "pv_freeze"),
-    -- tap = MODE (cycle_mode), hold to the arc = the track switch
-    k3 = { label = "MODE", tap = function() cycle_mode("mode") end,
-      hold = switch_track, hold_label = "TRK 2" },
+    -- tap = the next voice (cycle_mode), hold = THE PICKER
+    k3 = ctx.voice_k3(1),
   },
   -- (TRACKS's keys follow the focus: key_def picks T_ON / T_MODE; these
   -- are track 1's, the shape doc/controls.md documents)
-  TRACKS = { k2 = T_MUTE[1], k3 = T_MODE[1] },
+  -- (the arc copies a track here: the 107th change)
+  TRACKS = { k2 = T_MUTE[1], k3 = T_MODE[1],
+    erase = function() ctx.copy_arc() end, erase_label = "COPY" },
   TAPE = {
     k2 = pk("REC", "tape_rec"),
     k3 = pk("REV", "tape_reverse"),
@@ -10235,9 +12452,8 @@ local KEYS = {
     k2 = throw("OPEN", { "cutoff", "resonance" }, function()
       params:set("cutoff", filter_open_cutoff(pget("filt_type", 1)))
       params:set("resonance", 0)
-    end),
-    k3 = { label = "TYPE", tap = function() cycle_type("filt_type") end,
-      hold = switch_track, hold_label = "TRK 2" },
+    end, "OPEN", "throw_open_1", "FILTER", 1),
+    k3 = ctx.type_k3("FILTER", 1, function() cycle_type("filt_type") end),
   },
   EFFECT = effect_keys(1),
   DELAY = {
@@ -10245,24 +12461,25 @@ local KEYS = {
     -- both round-trip: tap latches, tap again restores the prior value.
     k2 = throw("INF", { "delay_fb" }, function()   -- dub grab: pin the loop
       params:set("delay_fb", 1)   -- knob max -> ~0.98 fb, a self-sustaining hold
-    end),
-    k3 = throw("KILL", { "delay_mix" }, function()  -- cut the echo send
+    end, nil, "throw_inf", "DELAY"),
+    -- K3 held is THE SEND (the 122nd change)
+    k3 = ctx.send_k3(throw("KILL", { "delay_mix" }, function()  -- cut the echo send
       params:set("delay_mix", 0)
-    end),
+    end, nil, "throw_kill", "DELAY")),
   },
   REVERB = {
     -- WASH swells the tail to a near-infinite hall; BLOOM surges shimmer.
     k2 = throw("WASH", { "rev_decay" }, function()  -- freeze the space
       params:set("rev_decay", 30)
-    end),
+    end, nil, "throw_wash", "REVERB"),
     -- BLOOM always INCREASES: it read a `ctx.shimmer_mem` that nothing in the
     -- codebase ever wrote, so it was permanently the 0.6 fallback — and pulling
     -- shimmer DOWN whenever it already sat above that, which is the opposite of
     -- a surge. Double it, floor at 0.6, ceiling at full.
-    k3 = throw("BLOOM", { "shimmer" }, function() -- shimmer surge
+    k3 = ctx.send_k3(throw("BLOOM", { "shimmer" }, function() -- shimmer surge
       local now = pget("shimmer", 0)
       params:set("shimmer", math.min(1, math.max(0.6, now * 2)))
-    end),
+    end, nil, "throw_bloom", "REVERB")),
   },
   MIX = {
     -- ENG and TAPE are two throws of the same `mix`, so engaging one restores
@@ -10271,10 +12488,10 @@ local KEYS = {
     -- out here by hand; the throw engine now does it for any shared param.
     k2 = throw("ENG", { "mix" }, function()   -- crossfade stab to the engine
       params:set("mix", 0)
-    end),
+    end, nil, "throw_eng", "MIX"),
     k3 = throw("TAPE", { "mix" }, function()
       params:set("mix", 1)
-    end),
+    end, nil, "throw_tape", "MIX"),
   },
   PADS = {
     -- a pad under the punch law: hold = gate the slice, tap = fire it
@@ -10336,7 +12553,11 @@ local KEYS = {
           ctx.peek_back = true
         end
       end },
-    k3 = { label = "CAP", act = function() pulse("scene_capture") end },
+    -- K3: a tap captures (at the release since the 119th change), a hold is
+    -- the CHAIN picker: the rule on the wheel, CHANCE and BARS as its rows
+    k3 = { label = "CAP", tap = function() pulse("scene_capture") end,
+      hold = function() ctx.pick_open("CHAIN", "scene_rule", 1) end, hold_at = TAP_FRAMES,
+      hold_label = "CHAIN", release = function() ctx.pick_close(true) end, pick = true },
     -- the slot selected when K1+K3 went DOWN, not when the arc lands a second
     -- later: a running orbit re-aims the selector every leg, and clearing the
     -- slot it wandered to would destroy a scene you did not pick
@@ -10357,13 +12578,36 @@ local ALT_DRY = { label = "DRY", dryerase = true }
 -- throw-to-full, retired to the erode knob itself (VOICE K1+E2 in PLAY).
 local VOICE_HEAL = throw("HEAL", { "erode", "regen" }, function()
   params:set("erode", 0)
-end)
+end, nil, "throw_heal", "VOICE", 1)
 
 local function key_def(n)
   if ctx.alt then
     return n == 2 and ALT_STOP or ALT_DRY
   end
   local page = PAGES[ctx.page]
+  -- a picker whose choice brings rows: K2 steps to the next row (the 114th
+  -- change)
+  -- (THE SEND has one row: K2 stays the page's INF or WASH there)
+  if n == 2 and ctx.pick and ctx.pick.page == ctx.page and ctx.pick_rows()
+      and ctx.pick.kind ~= "SEND" then
+    return ctx.PICK_NEXT
+  end
+  -- an empty TAKE: K3 loads a file into the focused track (the 113th change)
+  if page == "TAKE" and n == 3 and not ctx.wave_any and pget("rec", 0) ~= 1 then
+    return ctx.TAKE_LOAD
+  end
+  if page == "VOICE" and n == 2 then
+    local m = pget(MODE_ID[tsel()], 1)
+    -- an empty VOICE asks as TAKE does, and K2 records; while a pass runs it
+    -- stops it, so a take begun here ends here (the 114th change)
+    if pget("rec", 0) == 1 or (not ctx.wave_any
+        and not (m == 7 and pget(tid("pv_freeze"), 0) ~= 1)) then
+      return TAKE_REC
+    end
+    -- LIVE's K2 is LOCK on every track (the 114th change: on tracks 2 to
+    -- 4 it read FRZ)
+    if m == 7 then return ctx.LOCK_K[tsel()] end
+  end
   if TRACK_PAGES[page] and track2() then
     local tk = T_KEYS[tsel()][page]
     return n == 2 and tk.k2 or tk.k3
@@ -10374,9 +12618,17 @@ local function key_def(n)
     if ctx.solo == t then return T_SOLO[t] end
     return pget(MODE_ID[t], 1) == 1 and T_ON[t] or T_MUTE[t]
   end
-  -- VOICE K2 is mode-contextual, like its encoders: PLAY = HEAL, else FRZ
+  -- VOICE K2 is mode-contextual, like its encoders: PLAY = HEAL, LIVE =
+  -- LOCK (the ring's lock is the PV freeze), else FRZ
+  if page == "VOICE" and n == 2 and pget(MODE_ID[tsel()], 1) == 7 then
+    return ctx.LOCK_K[tsel()]
+  end
   if page == "VOICE" and n == 2 and pget("mode", 5) == 5 then
     return VOICE_HEAL
+  end
+  -- MOTION with a modulator selected: K3 tap PLAY, held the SHAPE picker
+  if page == "MOTION" and n == 3 and pget("mod_focus", 1) > 1.5 then
+    return ctx.MOTION_K3
   end
   local defs = KEYS[page]
   if not defs then return nil end
@@ -10388,6 +12640,11 @@ end
 local function page_erase()
   local defs = KEYS[PAGES[ctx.page]]
   return defs and defs.erase or nil
+end
+-- the arc's word: COPY on TRACKS, ERASE elsewhere
+function ctx.page_erase_label()
+  local defs = KEYS[PAGES[ctx.page]]
+  return defs and defs.erase_label or nil
 end
 
 -- ============================================================================
@@ -10424,7 +12681,10 @@ local ENC_MAP = {
 }
 
 -- VOICE face pair per engine mode (the S-4 move: the encoders always
--- control what you're hearing). mode options: OFF GRAIN WARP PV PLAY CLOUD.
+-- control what you're hearing). mode options: OFF GRAIN WARP PV PLAY CLOUD LIVE.
+-- LIVE's pair is how far behind the write head the grains read (POS) and
+-- their size. K1 keeps scan and pitch, and in LIVE scan is the read's speed
+-- against the write head: 1 follows it, 0 stands, between them it stretches.
 local VOICE_FACE = {
   { "scan", "pitch" },            -- OFF (the universal pair still)
   { "size", "density" },          -- GRAIN
@@ -10432,39 +12692,116 @@ local VOICE_FACE = {
   { "scan", "pitch" },            -- PV
   { "scan", "pitch" },            -- PLAY
   { "size", "density" },          -- CLOUD
+  { "size", "clouds_pos" },       -- LIVE (GRAIN on LIVE: SIZE, then POS)
 }
+ctx.VOICE_FACE = VOICE_FACE
 -- GRAIN's K1 pair: SPRAY (how far grains land from the head) and the pitch
 -- spread. scan and pitch stay on K1 in every other mode.
 local GRAIN_ALT = { "pos_jitter", "grain_pitch_spread" }
+-- LIVE's K1 pair (the 109th change): the feedback and the pitch. The read's
+-- speed (scan, STRETCH) is in PARAMS and MIDI.
+ctx.LIVE_ALT = { "clouds_fb", "pitch" }
 
--- MOTION with a modulator row selected (mod_focus 2 to 5): E3 its depth,
+-- MOTION with a modulator row selected (mod_focus 2 to 9): E3 its depth,
 -- K1+E2 its period, K1+E3 its target. E2 stays the row selector. Picking a
 -- target puts the modulator on the focused track (K1+E1 picks the track).
 local MOTION_LFO, LFO_TRACK = {}, {}
 for i = 1, Mlfo.N do
   local p = "lfo" .. i .. "_"
-  MOTION_LFO[i] = { "@mo_sel", p .. "period", p .. "depth", p .. "target" }
+  MOTION_LFO[i] = { "@mo_sel", p .. "period", p .. "depth", p .. "target", p .. "shape", p .. "src" }
   LFO_TRACK[p .. "target"] = p .. "track"
 end
+-- THE SHAPE PICKER (the 118th change): K3 held on MOTION with a modulator
+-- selected. The wheel is the shape; its rows are the modulator's TRACK and,
+-- for ENV, what it follows (SOURCE), its RISE and its FALL. A tap of K3 is
+-- still PLAY.
+ctx.LFO_SRC = Mlfo.SRC
+ctx.LFO_ROW_ID = {}
+for i = 1, Mlfo.N do
+  ctx.LFO_ROW_ID[i] = {}
+  for _, w in ipairs({ "src", "rise", "fall", "track" }) do
+    ctx.LFO_ROW_ID[i][w] = "lfo" .. i .. "_" .. w
+  end
+end
+do
+  local R = ctx.PICK_ROW
+  R.SOURCE = { word = "SOURCE", id = "src", names = "LFO_SRC" }
+  R.RISE = { word = "RISE", id = "rise", ms = true }
+  R.FALL = { word = "FALL", id = "fall", ms = true }
+  R.TRACK = { word = "TRACK", id = "track", track = true }
+  ctx.PICK_ROWS.ENV = { R.SOURCE, R.RISE, R.FALL, R.TRACK }
+  ctx.PICK_ROWS.WAVE = { R.TRACK }
+end
+ctx.PICK.SHAPE = { words = Mlfo.SHAPES, vals = { 1, 2, 3, 4, 5, 6, 7 }, enc = "@pick_shape",
+  rows = function(p)
+    return ctx.PICK.SHAPE.vals[p.sel] == 6 and ctx.PICK_ROWS.ENV or ctx.PICK_ROWS.WAVE
+  end,
+  row_id = function(p, row) return ctx.LFO_ROW_ID[p.n][row.id] end,
+  commit = function(p, v)
+    if math.floor(pget(p.id, 1) + 0.5) ~= v then params:set(p.id, v) end
+  end }
+-- THE CHAIN PICKER (the 119th change): K3 held on SCENE. The wheel is the
+-- rule (STAY NEXT RND SAME, `scene_rule`), landing at the release; its rows
+-- are the CHANCE that a bar line moves on (`scene_chance`) and the BARS a
+-- scene holds (`scene_hold`).
+do
+  local R = ctx.PICK_ROW
+  R.CHANCE = { word = "CHANCE", id = "scene_chance", pcti = true }
+  R.BARS = { word = "BARS", id = "scene_hold" }
+  ctx.PICK_ROWS.CHAIN = { R.CHANCE, R.BARS }
+end
+ctx.PICK.CHAIN = { words = { "STAY", "NEXT", "RND", "SAME" }, vals = { 1, 2, 3, 4 },
+  enc = "@pick_rule",
+  rows = function() return ctx.PICK_ROWS.CHAIN end,
+  row_id = function(p, row) return row.id end,
+  commit = function(p, v)
+    if math.floor(pget(p.id, 1) + 0.5) ~= v then params:set(p.id, v) end
+  end }
+ctx.MOTION_K3 = { label = "PLAY", lit = function() return pget("motion_play", 0) == 1 end,
+  tap = function() ptoggle("motion_play") end,
+  hold = function()
+    local i = math.floor(pget("mod_focus", 1) + 0.5) - 1
+    if MOTION_LFO[i] then ctx.pick_open("SHAPE", MOTION_LFO[i][5], i) end
+  end, hold_at = TAP_FRAMES, hold_label = "SHAPE",
+  release = function() ctx.pick_close(true) end, pick = true }
 
 -- the param id addressed by encoder n (2 or 3), page + alt + mode aware
 local function enc_param(n)
   local page = PAGES[ctx.page]
+  -- THE MIX POP (K1 held, E1 turned): E3 the focused track's level, E2 its
+  -- pan, or its send on DELAY and REVERB
+  if ctx.pick and ctx.pick.page == ctx.page then
+    if n == 3 then return ctx.PICK[ctx.pick.kind].enc end
+    if n == 2 and ctx.pick_rows() then return "@pick_row" end
+    if n == 2 and ctx.pick.kind == "EFFECT" then return "@pick_slot" end
+    return nil
+  end
+  if ctx.mix_pop then
+    if n == 3 then return "@trk_level" end
+    if n == 2 then return (page == "DELAY" or page == "REVERB") and "@pop_send" or "@trk_pan" end
+    return nil
+  end
   if page == "MOTION" then
     local f = math.floor(pget("mod_focus", 1) + 0.5)
     local m = MOTION_LFO[f - 1]
     if m then
+      -- an ENV follows: K1+E2 is its SOURCE where the others have a PERIOD
+      -- (the 118th change)
+      if n == 2 and ctx.alt and pget(m[5], 1) == 6 then return m[6] end
       if n == 2 then return ctx.alt and m[2] or m[1] end
       if n == 3 then return ctx.alt and m[4] or m[3] end
       return nil
     end
   end
   if page == "VOICE" and not ctx.alt then
-    local f = VOICE_FACE[clamp(pget(tid("mode"), 5), 1, 6)]
+    local f = VOICE_FACE[clamp(pget(tid("mode"), 5), 1, #MODE_NAMES)]
     return tid(n == 2 and f[1] or f[2])
   end
   if page == "VOICE" and ctx.alt and pget(tid("mode"), 5) == 2 then
     return tid(n == 2 and GRAIN_ALT[1] or GRAIN_ALT[2])
+  end
+  if page == "VOICE" and ctx.alt and pget(tid("mode"), 5) == 7 then
+    return tid(n == 2 and ctx.LIVE_ALT[1] or ctx.LIVE_ALT[2])
   end
   -- VOICE's alt pair is mode-contextual too: in PLAY mode the face already IS
   -- scan/pitch, so the alt copy was redundant there — it now carries the
@@ -10523,6 +12860,8 @@ function ctx.menu_keys()
     end
   end
   if ctx.solo then ctx.set_solo(nil) end
+  ctx.mix_pop = false   -- (the menu can take K1's release)
+  ctx.pick = nil        -- (and K3's, with the picker open)
 end
 local function tick_keys()
   -- a key held to the arc on a def with a `hold` (TAKE K3 = UNDO) fires AT
@@ -10563,6 +12902,7 @@ end
 ctx.enc_param = enc_param
 ctx.key_def = key_def
 ctx.page_erase = page_erase
+ctx.tick_keys = tick_keys   -- (a harness lands the arc without the frame clock)
 ctx.ERASE_FRAMES = ERASE_FRAMES
 ctx.TAP_FRAMES = TAP_FRAMES
 -- the frame key n's hold began on, while a def with a `hold` is held on the
@@ -11020,7 +13360,7 @@ end
 -- time it happens. The knobs' actions also mark the strip (strip_wrote): a
 -- burst that starts and ends between two frames still wrote the buffer.
 local function take_writing()
-  return pget("regen", 0) > 0 or Mpages.eroding()
+  return pget("regen", 0) > 0 or Mpages.eroding() or ctx.live_open(ctx.focus())
 end
 local function strip_wrote()
   strip_stale, strip_quiet = true, 0
@@ -11051,6 +13391,8 @@ function ctx.clear_recording()
   -- recording into the freshly cleared buffer, and the rec-stop later built a
   -- window whose first seconds were the erased silence
   if pget("rec", 0) == 1 then ctx.rec_set(0) end
+  -- (FOCUS is declared further down: read here it would be a global)
+  ctx.live_lock(ctx.focus())   -- an open LIVE ring would write into the silence
   engine.clear()
   -- the engine's \clear released a held repeat with it. Through ctx: the
   -- local is declared further down, and read from here it would be a global
@@ -11078,6 +13420,7 @@ end
 -- put a file in the take buffer and make every page agree about it. The
 -- display is read from the FILE: lua cannot see the SC buffer (Mpages.load_wave).
 local function read_into_buffer(path, shown)
+  ctx.live_lock(ctx.focus())   -- an open LIVE ring would write over the file
   engine.read_file(path)
   ctx.wave_any = true    -- audio is in the buffer now, drawable or not — never
                          -- lie "EMPTY" over an audible sample, even for formats
@@ -11233,6 +13576,7 @@ function ctx.take_pset_read(number)
     -- /b_write is async, so an interrupted save can leave _L without _R, and
     -- reading that would zero both buffers then restore a left-only take.
     if util.file_exists(stem .. "_L.wav") and util.file_exists(stem .. "_R.wav") then
+      ctx.live_lock(n)
       buf_track(n)
       engine.read_take(stem)
       if n == FOCUS then
@@ -11351,6 +13695,9 @@ end
 -- is there a state to go back to (TAKE draws its "<" while there is)
 function ctx.undo_ready() return undo_prev ~= nil end
 function ctx.take_undo()
+  -- an open LIVE ring would write over what comes back: lock it, and what
+  -- it left is the state UNDO goes back from
+  if ctx.live_lock(FOCUS) then ctx.undo_mark() end
   if not (undo_prev and engine.read_take) then
     ctx.take_say("UNDO - NOTHING TO GO BACK TO", "UNDO — nothing to go back to")
     return
@@ -11423,6 +13770,164 @@ function ctx.focus_take(n)
 end
 function ctx.focus() return FOCUS end
 
+-- ============================================================================
+-- LIVE (the seventh voice, doc/s4-plan.md)
+-- ============================================================================
+-- A LIVE track writes the line input round its own window, and grains read
+-- behind the write head. The ring is the track's buffer, so a locked ring is
+-- a take that PLAY, PV and WARP can play. K2 on VOICE (pv_freeze) is the lock.
+-- A track that holds a take enters LIVE locked, so nothing is lost. Opening
+-- it writes over the take: the focused track keeps an UNDO copy first, and
+-- the ring opens once that copy is on the card (as REC waits for it). A ring
+-- on another track that holds a take does not open: its UNDO is not here.
+-- The engine's writer lives only while the track is LIVE and open.
+-- AN OPEN RING IS A WRITER, like regen: the strip repaints a second after it
+-- locks, and that marks the state UNDO goes back from. Whatever else puts
+-- material in the buffer (UNDO, a file, a PSET take, REC, a clear) locks
+-- the ring first (`ctx.live_lock`), or the ring writes over it.
+-- (one table: this chunk is at Lua's limit of 200 locals)
+-- wait: the track whose ring waits for the copy. auto[n]: LIVE locked track
+-- n itself on the way in, so it unlocks on the way out: a MODE cycle through
+-- LIVE must not leave GRAIN or PV frozen. since[n]: the frame track n's ring
+-- opened, nil while it is shut.
+local LV = { MODE = 7, wait = nil, auto = {}, since = {} }
+function LV.freeze_id(n) return n == 1 and "pv_freeze" or ("t" .. n .. "_pv_freeze") end
+function LV.mode_id(n) return n == 1 and "mode" or ("t" .. n .. "_mode") end
+function LV.send(n, v)
+  local f = engine[LV.freeze_id(n)]
+  if f then f(v) end
+end
+-- a save writes at least the ring's window
+function LV.cover(n)
+  local hi = pget(tid_n(n, "pos_end"), 1)
+  if n == FOCUS then
+    ctx.take_len = math.max(ctx.take_len or 0, hi)
+  else
+    TAKES[n].take_len = math.max(TAKES[n].take_len or 0, hi)
+  end
+end
+-- keep the track's state in step with its ring: open while LIVE and unlocked
+function LV.sync(n)
+  local open = pget(LV.mode_id(n), 1) == LV.MODE and pget(LV.freeze_id(n), 0) == 0
+  if open and not LV.since[n] then
+    LV.since[n] = ctx.frame or 0
+    -- the ring replaces the material: a job in flight for the old take is
+    -- dropped, and the cuts, SNAP and the erosion's age go with it
+    if n == FOCUS then
+      local keep = ctx.take_len or 0
+      buffer_replaced()
+      ctx.take_len = keep
+    end
+    LV.cover(n)
+  elseif not open and LV.since[n] then
+    local ran = (ctx.frame or 0) - LV.since[n]
+    LV.since[n] = nil
+    -- a ring that ran a second is material. One that a K3 cycle passed
+    -- through on an empty track is not: the track stays EMPTY
+    if (take_of(n)) or ran >= FPS then
+      if n == FOCUS then ctx.wave_any = true else TAKES[n].wave_any = true end
+      LV.cover(n)
+    end
+    if n == FOCUS then strip_wrote() end
+  end
+end
+function ctx.live_open(n) return LV.since[n] ~= nil end
+-- lock track n's ring, and call off an opening that waits. True when a ring
+-- that was open is now locked
+function ctx.live_lock(n)
+  if LV.wait == n then LV.wait = nil end
+  if not LV.since[n] then return false end
+  params:set(LV.freeze_id(n), 1, true)
+  LV.send(n, 1)
+  LV.sync(n)
+  return true
+end
+-- GRAIN's SOURCE (the ninety-seventh change): `grain_src` and its twins,
+-- TAKE or LIVE. It is a view of the mode: LIVE is GRAIN on LIVE, so the
+-- mode stays the one truth (and every PSET reads as it did). Setting the
+-- source on GRAIN moves the mode, and the mode keeps the source in step.
+ctx.SRC_ID = { "grain_src", "t2_grain_src", "t3_grain_src", "t4_grain_src" }
+function ctx.add_grain_src(n)
+  local id = ctx.SRC_ID[n]
+  params:add_option(id, (n == 1 and "" or ("t" .. n .. " ")) .. "grain source", { "TAKE", "LIVE" }, 1)
+  params:set_action(id, function(v)
+    local mid = LV.mode_id(n)
+    local m = math.floor(pget(mid, 1) + 0.5)
+    if v == 2 and m == 2 then params:set(mid, LV.MODE)
+    elseif v == 1 and m == LV.MODE then params:set(mid, 2) end
+  end)
+end
+function ctx.live_mode(n, v)
+  local sid = ctx.SRC_ID[n]
+  if params.lookup[sid] then params:set(sid, v == LV.MODE and 2 or 1, true) end
+  local f = engine[LV.mode_id(n)]
+  if v == LV.MODE and pget(LV.freeze_id(n), 0) == 0 and (take_of(n)) then
+    -- (set first, so the engine never makes a writer over the take)
+    params:set(LV.freeze_id(n), 1, true)
+    LV.send(n, 1)
+    LV.auto[n] = true
+    if n == FOCUS then take_say("LIVE LOCKED - K2 OPENS", "LIVE: the take is kept, K2 opens the ring") end
+  end
+  -- an empty track opens at once: empty is the state UNDO goes back to
+  if v == LV.MODE and n == FOCUS and undo_cur == nil and pget(LV.freeze_id(n), 0) == 0 then
+    ctx.undo_mark()
+  end
+  if f then f(v - 1) end
+  if v ~= LV.MODE and LV.wait == n then LV.wait = nil end
+  if v ~= LV.MODE and LV.auto[n] then
+    LV.auto[n] = nil
+    if pget(LV.freeze_id(n), 0) == 1 then
+      params:set(LV.freeze_id(n), 0, true)
+      LV.send(n, 0)
+    end
+  end
+  LV.sync(n)
+end
+function ctx.live_freeze(n, v)
+  LV.auto[n] = nil
+  local live = pget(LV.mode_id(n), 1) == LV.MODE
+  if v == 0 and live and (take_of(n)) and not LV.since[n] then
+    -- the take before the ring is what UNDO brings back
+    params:set(LV.freeze_id(n), 1, true)
+    if n ~= FOCUS then
+      -- (a scene, MIDI or OSC): its UNDO is not on this track, so the take stays
+      take_say("LIVE T" .. n .. " KEPT - OPEN IT THERE",
+        "LIVE: track " .. n .. " holds a take, so its ring opens only in focus")
+      return
+    end
+    if LV.wait == n then
+      -- a second press while it waits: the opening is called off
+      LV.wait = nil
+      take_say("LIVE CALLED OFF", "LIVE: the opening is called off")
+      return
+    end
+    ctx.undo_mark()
+    LV.wait = n
+    if not ctx.undo_settled() then
+      take_say("LIVE - KEEPING UNDO", "LIVE waits for the UNDO copy to be written")
+    end
+    ctx.live_tick()
+    return
+  end
+  if v == 0 and live and n == FOCUS and undo_cur == nil and not LV.since[n] then
+    ctx.undo_mark()
+  end
+  LV.send(n, v)
+  LV.sync(n)
+end
+function ctx.live_tick()
+  if not LV.wait then return end
+  local n = LV.wait
+  if n ~= FOCUS or pget(LV.mode_id(n), 1) ~= LV.MODE then LV.wait = nil; return end
+  if ctx.undo_settled() then
+    LV.wait = nil
+    params:set(LV.freeze_id(n), 0, true)
+    LV.send(n, 0)
+    LV.sync(n)
+    take_say("LIVE OPEN", "LIVE: the ring writes")
+  end
+end
+
 -- LOAD A FILE INTO TRACK n (its `t<n>_file` param, and the presets): the
 -- focused track loads exactly as the take does; another track loads into its
 -- own buffer through buf_track, draws its own strip, keeps its own take state,
@@ -11439,6 +13944,7 @@ function ctx.track_load(n, path)
     "track " .. n,
     function(file, shown)
       if n == FOCUS then read_into_buffer(file, shown); return end
+      ctx.live_lock(n)
       buf_track(n)
       engine.read_file(file)
       buf_track(FOCUS)
@@ -12005,10 +14511,17 @@ for n = 1, NTRACKS do
   for _, id in ipairs({ "drive", "crush", "effect", "effect2", "cutoff", "resonance" }) do
     DRY_IDS[#DRY_IDS + 1] = pre .. id
   end
+  if n > 1 then DRY_IDS[#DRY_IDS + 1] = pre .. "clouds_fb" end   -- (the 109th change)
 end
 ctx.DRY_IDS = DRY_IDS
 function ctx.dry_lit() return throw_mem.DRY ~= nil end
+-- DRY's param is `throw_dry` (the 104th change). The K1+K3 tap and the grid's
+-- DRY pad set it to the other value; its action calls ctx.dry_apply.
+ctx.THROW_KEY.DRY = "throw_dry"
 function ctx.fx_dry()
+  params:set("throw_dry", throw_mem.DRY and 0 or 1)
+end
+function ctx.dry_apply()
   if throw_mem.DRY then
     throw_restore("DRY")
     print("four: DRY again: the wet path is back")
@@ -12028,6 +14541,8 @@ function ctx.fx_dry()
   params:set("clouds_fb", 0)
   for n = 1, NTRACKS do
     local pre = n == 1 and "" or ("t" .. n .. "_")
+    -- LIVE's feedback on every track (the 109th change): DRY leaves no loop
+    if n > 1 then params:set(pre .. "clouds_fb", 0) end
     params:set(pre .. "drive", 0)
     params:set(pre .. "crush", 0)
     params:set(pre .. "effect", 1)
@@ -12163,8 +14678,13 @@ local function init_params()
         params:set("rec", 0)
         return
       end
-      -- the take before the pass is what UNDO brings back. A take that a
-      -- PSET restored on another track has no mark yet: mark it now
+      -- the take before the pass is what UNDO brings back. An open LIVE ring
+      -- stops first, and what it left is that take. A take that a PSET
+      -- restored on another track has no mark yet: mark it now
+      if ctx.live_lock(FOCUS) then
+        ctx.undo_mark()
+        strip_stale = false   -- (its repaint would mark again during the pass)
+      end
       if undo_cur == nil and ctx.wave_any then ctx.undo_mark() end
       -- ...and the pass waits until that copy is on the card (undo_settled)
       if not ctx.undo_settled() then
@@ -12440,7 +14960,7 @@ local function init_params()
     controlspec.new(-2, 2, "lin", 0, 1.0, "x"))
   add_eng_control("pos_jitter", "jitter", unit(0.0))
 
-  params:add_group("grp_grain", "voice - grain", 9)
+  params:add_group("grp_grain", "voice - grain", 12)
   add_eng_control("size", "size",
     controlspec.new(0.01, 0.5, "exp", 0, 0.1, "s"))
   add_eng_control("density", "density",
@@ -12479,6 +14999,13 @@ local function init_params()
   add_eng_control("grain_pitch_spread", "pitch spread",
     controlspec.new(0, 12, "lin", 0, 0.0, "st"))
   add_eng_option("grain_shape", "grain shape", { "HANN", "WELCH", "PERC" }, 1)
+  -- THE THREE GRAIN RANDOMS of GRAIN and LIVE (the 108th change), read at each
+  -- grain's trigger: the chance a grain plays backwards, the scale the detune
+  -- snaps to (the pitch spread is its reach: 12 st is four steps each way),
+  -- and how far each grain's level is thrown (with FourStretch only)
+  add_eng_control("grain_rev", "grain reverse", unit(0.0))
+  add_eng_option("grain_scale", "pitch scale", ctx.GRAIN_SCALES, 1)
+  add_eng_control("grain_amp", "grain level rand", unit(0.0))
 
   -- MiClouds granular controls (CLOUD mode uses the Clouds voice when
   -- mi-UGens are installed; on the GrainBuf fallback these are stored but
@@ -12486,21 +15013,27 @@ local function init_params()
   -- shared size/density/spread/pitch already remap to Clouds; these are the
   -- Clouds-specific attributes. PARAMS (and MIDI) only: VOICE's GRAIN face
   -- carries size/density.
-  params:add_group("grp_clouds", "voice - clouds", 5)
+  params:add_group("grp_clouds", "voice - clouds", 6)
   add_eng_control("clouds_pos", "grain position", unit(0.5))
   add_eng_control("clouds_tex", "grain texture", unit(0.5))
   add_eng_control("clouds_fb", "grain feedback", unit(0.0))
   add_eng_option("clouds_mode", "clouds mode",
     { "GRANULAR", "STRETCH", "LOOP", "SPECTRAL" }, 1)
   add_eng_control("clouds_lofi", "grain lofi", unit(0.0))
+  -- LIVE's delay in beats (the 109th change): the grain position follows the
+  -- clock (Lua only, no engine command)
+  params:add_option("live_sync", "live delay sync", ctx.LIVE_SYNC_NAMES, 1)
+  params:set_action("live_sync", function() ctx.live_sync_tick(true) end)
 
-  params:add_group("grp_stretch", "voice - stretch", 5)
+  params:add_group("grp_stretch", "voice - stretch", 6)
   -- mode swaps the playback synth in the engine: only the active algorithm
   -- costs CPU; OFF frees the SC voice entirely
   -- PLAY (clean straight loop = the exact recorded sample) is the
   -- DEFAULT so a fresh take plays back untouched; GRAIN/WARP/PV are switched
   -- on for mangling. appended (not reordered) so 1..4 keep their meaning.
   add_eng_option("mode", "mode", MODE_NAMES, 5)
+  params:set_action("mode", function(v) ctx.live_mode(1, v) end)
+  ctx.add_grain_src(1)
   add_eng_control("warp_window", "warp window",
     controlspec.new(0.05, 0.5, "exp", 0, 0.25, "s"))
   params:add_number("warp_overlaps", "warp overlaps", 1, 8, 4)
@@ -12509,6 +15042,7 @@ local function init_params()
   end)
   add_eng_control("warp_rand", "warp rand", unit(0.0))
   add_eng_binary("pv_freeze", "pv freeze")
+  params:set_action("pv_freeze", function(v) ctx.live_freeze(1, v) end)
 
   params:add_group("grp_tape", "tape", 9)
   params:add_binary("tape_rec", "tape record", "toggle", 0)
@@ -12637,7 +15171,7 @@ local function init_params()
   -- grain knobs, filter and level. Each id is track 1's with a `t<n>_`
   -- prefix, with the same range, so a knob means the same thing on every
   -- track. OFF by default: a track costs nothing until it is switched on.
-  params:add_group("grp_tracks", "tracks", 6)
+  params:add_group("grp_tracks", "tracks", 8)
   -- which track VOICE and FILTER address (K3 held on either page steps it),
   -- and the ROUTE grid's cursor
   params:add_number("track_sel", "track (focus)", 1, NTRACKS, 1)
@@ -12647,13 +15181,19 @@ local function init_params()
     params:add_binary(ctx.MUTE_ID[n], "t" .. n .. " mute", "toggle", 0)
     params:set_action(ctx.MUTE_ID[n], function() ctx.level_send(n) end)
   end
+  -- COPY A TRACK (the 107th change): every knob of `copy from` that a scene
+  -- holds onto the track in focus; the < cell on SCENE undoes it
+  params:add_option("copy_from", "copy from", { "T1", "T2", "T3", "T4" }, 1)
+  add_momentary("copy_track", "copy to focus", function() ctx.copy_go() end)
   for n = 2, NTRACKS do
     local pre, lab = "t" .. n .. "_", "t" .. n .. " "
-    params:add_group("grp_t" .. n, "track " .. n, 35)
+    params:add_group("grp_t" .. n, "track " .. n, 40)
     -- its own material from a file (the take of track n), like `sample_file`
     params:add_file(pre .. "file", lab .. "load file", _path.audio)
     params:set_action(pre .. "file", function(f) ctx.track_load(n, f) end)
     add_eng_option(pre .. "mode", lab .. "mode", MODE_NAMES, 1)
+    params:set_action(pre .. "mode", function(v) ctx.live_mode(n, v) end)
+    ctx.add_grain_src(n)
     add_eng_control(pre .. "level", lab .. "level", controlspec.new(0, 1.5, "lin", 0, 1.0, ""),
       function(v) return v * ctx.track_gain(n) end)
     add_eng_control(pre .. "pos_start", lab .. "win start", fine_unit(0.0))
@@ -12681,12 +15221,17 @@ local function init_params()
     add_eng_control(pre .. "grain_pitch_spread", lab .. "pitch spread",
       controlspec.new(0, 12, "lin", 0, 0.0, "st"))
     add_eng_option(pre .. "grain_shape", lab .. "grain shape", { "HANN", "WELCH", "PERC" }, 1)
+    add_eng_control(pre .. "grain_rev", lab .. "grain reverse", unit(0.0))
+    add_eng_option(pre .. "grain_scale", lab .. "pitch scale", ctx.GRAIN_SCALES, 1)
+    add_eng_control(pre .. "grain_amp", lab .. "grain level rand", unit(0.0))
     add_eng_control(pre .. "clouds_pos", lab .. "grain position", unit(0.5))
     add_eng_control(pre .. "clouds_tex", lab .. "grain texture", unit(0.5))
     add_eng_control(pre .. "clouds_fb", lab .. "grain feedback", unit(0.0))
     add_eng_option(pre .. "clouds_mode", lab .. "clouds mode",
       { "GRANULAR", "STRETCH", "LOOP", "SPECTRAL" }, 1)
     add_eng_control(pre .. "clouds_lofi", lab .. "grain lofi", unit(0.0))
+    params:add_option(pre .. "live_sync", lab .. "live delay sync", ctx.LIVE_SYNC_NAMES, 1)
+    params:set_action(pre .. "live_sync", function() ctx.live_sync_tick(true) end)
     add_eng_control(pre .. "warp_window", lab .. "warp window",
       controlspec.new(0.05, 0.5, "exp", 0, 0.25, "s"))
     params:add_number(pre .. "warp_overlaps", lab .. "warp overlaps", 1, 8, 4)
@@ -12696,6 +15241,7 @@ local function init_params()
     end)
     add_eng_control(pre .. "warp_rand", lab .. "warp rand", unit(0.0))
     add_eng_binary(pre .. "pv_freeze", lab .. "pv freeze")
+    params:set_action(pre .. "pv_freeze", function(v) ctx.live_freeze(n, v) end)
     add_eng_option(pre .. "filt_type", lab .. "filter type", { "LP", "HP", "BP" }, 1)
     add_eng_control(pre .. "cutoff", lab .. "cutoff", controlspec.new(20, 20000, "exp", 0, 20000, "hz"))
     add_eng_control(pre .. "resonance", lab .. "resonance", unit(0.0))
@@ -12787,6 +15333,35 @@ local function init_params()
     if pget("beat_repeat", 0) ~= 1 then return end
     if repeat_on then engine.beat_repeat(repeat_secs()) else repeat_start() end
   end)
+
+  -- THE THROWS (the 104th change): every throw a key holds is a momentary
+  -- param, 1 exactly while its snapshot exists, so MIDI and PARAMS reach
+  -- it from any page. None rides a PSET: a latched throw saved as 1 would
+  -- fire at a load.
+  params:add_group("grp_throws", "throws", 12)
+  local throws = {
+    { "throw_open_1", "open t1" }, { "throw_open_2", "open t2" },
+    { "throw_open_3", "open t3" }, { "throw_open_4", "open t4" },
+    { "throw_inf", "delay inf" }, { "throw_kill", "delay kill" },
+    { "throw_wash", "reverb wash" }, { "throw_bloom", "reverb bloom" },
+    { "throw_eng", "mix engine" }, { "throw_tape", "mix tape" },
+    { "throw_heal", "heal" }, { "throw_dry", "dry" },
+  }
+  for _, t in ipairs(throws) do
+    local id = t[1]
+    params:add_binary(id, t[2], "momentary", 0)
+    if params.set_save then params:set_save(id, false) end
+    if id == "throw_dry" then
+      params:set_action(id, function(v)
+        if (v == 1) ~= ctx.dry_lit() then ctx.dry_apply() end
+      end)
+    else
+      params:set_action(id, function(v)
+        local d = ctx.THROWS[id]
+        if v == 1 then d.engage() else d.release() end
+      end)
+    end
+  end
 
   -- polyphonic voices: the per-note/per-pad layer that coexists with the
   -- drone. `pad_input` reroutes MIDI + grid note-pads to voices instead of
@@ -12917,7 +15492,9 @@ local function init_params()
       return ids[v]
     end)
   -- which rows MOTION's encoders address: the lanes, or one modulator
-  params:add_option("mod_focus", "motion focus", { "LANES", "LFO 1", "LFO 2", "LFO 3", "LFO 4" }, 1)
+  -- (append-only: the 118th change added LFO 5 to LFO 8)
+  params:add_option("mod_focus", "motion focus",
+    { "LANES", "LFO 1", "LFO 2", "LFO 3", "LFO 4", "LFO 5", "LFO 6", "LFO 7", "LFO 8" }, 1)
   params:add_control("motion_depth", "motion depth", unit(1.0))
   -- settable loop length (K1+E2 on MOTION). 0 = AUTO (the recorded length);
   -- >0 retimes the loop's playback SPEED without touching the stored gesture.
@@ -12934,7 +15511,7 @@ local function init_params()
   -- and the whole point is a footswitch that captures, recalls, rescues or
   -- throws. every action fires on the press edge (v == 1) only — a stray 0
   -- from params:bang() or a pset read must never do anything.
-  params:add_group("grp_scene", "scenes", 13)
+  params:add_group("grp_scene", "scenes", 17)
   -- ONE selector, three jobs: the slot K2 recalls, K3 captures into, and the
   -- morph aims at (B, the crossfader's right end).
   -- slot 0 is the ◄ cell — the way back (mscenes branches on it)
@@ -12987,6 +15564,17 @@ local function init_params()
   -- buffer or the tape audio.
   add_momentary("scene_safe_capture", "mark safe state", Mscenes.safe_capture)
   add_momentary("scene_safe_restore", "restore safe state", Mscenes.safe_restore)
+  -- SCENES THAT CHAIN (the 106th change): after a landing, `scene bars` bar
+  -- lines, then a draw of `scene chance`, then the rule's next scene. One
+  -- rule for the bank. Program Change 0 to 7 recalls slots 1 to 8 when
+  -- `program change` is on (it starts off: an Octatrack sends one at every
+  -- pattern change).
+  params:add_option("scene_rule", "scene rule", { "STAY", "NEXT", "RANDOM", "SAME" }, 1)
+  params:set_action("scene_rule", function() Mscenes.chain_rule() end)
+  params:add_number("scene_chance", "scene chance", 0, 100, 100,
+    function(p) return math.floor(p:get() + 0.5) .. "%" end)
+  params:add_number("scene_hold", "scene bars", 1, 64, 4)
+  params:add_binary("scene_pc", "program change", "toggle", 0)
   -- chaos: HOLD it for a bounded random throw, release to land back on the
   -- safe state (it marks one for you if you never did). a footswitch or grid
   -- pad you can lean on — the release is what makes it safe to press.
@@ -13064,6 +15652,7 @@ local function init_params()
     -- PSET saved while the tape recorded opened a pass against the OLD
     -- session; its disarm then re-cut the loop just restored.
     tape_arm_phase, tape_arm_was = nil, nil
+    ctx.live_sync_count()   -- a silent read fires no live_sync action
     -- norns saves a momentary binary like any other, so a PSET saved while
     -- a footswitch held the repeat loads it held, with no release to come
     if pget("beat_repeat", 0) == 1 then params:set("beat_repeat", 0) end
@@ -13092,6 +15681,48 @@ end
 -- norns callbacks
 -- ============================================================================
 
+ctx.GRAIN_SCALES = { "FREE", "OCT", "5TH", "MIN", "MAJ" }
+-- LIVE's DELAY IN BEATS (the 109th change). With `live_sync` other than FREE
+-- the clock owns POS: clouds_pos = sqrt(secs / 4) (the delay is POS squared
+-- times 4 s), the seconds clamped to 0.005 to 4. A hand's turn is put back
+-- the next frame, as on DELAY.
+ctx.LIVE_SYNC_NAMES = { "FREE", "1/16", "1/8", "1/8.", "1/4", "1/4.", "1/2", "1 BAR" }
+ctx.LIVE_BEATS = { 0, 0.25, 0.5, 0.75, 1, 1.5, 2, 4 }
+ctx.LIVE_SYNC_ID, ctx.LIVE_POS_ID, ctx.LIVE_MODE_ID = {}, {}, {}
+for n = 1, NTRACKS do
+  local pre = n == 1 and "" or ("t" .. n .. "_")
+  ctx.LIVE_SYNC_ID[n], ctx.LIVE_POS_ID[n] = pre .. "live_sync", pre .. "clouds_pos"
+  ctx.LIVE_MODE_ID[n] = n == 1 and "mode" or (pre .. "mode")
+end
+-- ctx.live_synced: some track's live_sync is above FREE. The live_sync
+-- actions (through the forced tick) and a PSET read count it again, so the
+-- frame tick costs nothing while no track is synced (the 124th change).
+ctx.live_synced = false
+function ctx.live_sync_count()
+  local any = false
+  for n = 1, NTRACKS do
+    if math.floor(pget(ctx.LIVE_SYNC_ID[n], 1) + 0.5) > 1 then any = true end
+  end
+  ctx.live_synced = any
+end
+function ctx.live_sync_tick(force)
+  if force then ctx.live_sync_count() end
+  if not ctx.live_synced then return end
+  local t = ctx.tempo()
+  if not (t and t > 0) then return end
+  for n = 1, NTRACKS do
+    local s = math.floor(pget(ctx.LIVE_SYNC_ID[n], 1) + 0.5)
+    if s > 1 and math.floor(pget(ctx.LIVE_MODE_ID[n], 1) + 0.5) == 7 then
+      local secs = clamp(ctx.LIVE_BEATS[s] * 60 / t, 0.005, 4)
+      local want = math.sqrt(secs / 4)
+      local id = ctx.LIVE_POS_ID[n]
+      if force or math.abs(pget(id, want) - want) > 0.0025 then
+        params:set(id, want)
+        if ctx.motion and ctx.motion.account then ctx.motion.account(id) end
+      end
+    end
+  end
+end
 function init()
   print("four: init() called")
   init_params()
@@ -13112,6 +15743,11 @@ function init()
   end
   ctx.splash_from = ctx.frame      -- the opening picture, see Mpages.redraw
   print("four: init() done, params built")
+  -- the grain randoms came with the 108th change (count 211): an older engine
+  -- has no such command, and norns only warns at each send
+  if engine.commands and not engine.commands.grain_rev then
+    print("four: the engine is older than the 108th change - SYSTEM > RESTART")
+  end
 
   -- four's own plugin: the binary shipped for this machine goes where
   -- SuperCollider finds it (lib/mplugin.lua), and is heard after a RESTART.
@@ -13163,7 +15799,7 @@ function init()
     end
   end
   watch("play_phase", function(v) ctx.play_phase = v end)
-  watch("play_phase2", function(v) ctx.play_phase2 = v; ctx.play_phases[2] = v end)
+  watch("play_phase2", function(v) ctx.play_phases[2] = v end)
   watch("play_phase3", function(v) ctx.play_phases[3] = v end)
   watch("play_phase4", function(v) ctx.play_phases[4] = v end)
   watch("rec_phase", ctx.head_poll)
@@ -13194,6 +15830,7 @@ function init()
     ctx.frame = ctx.frame + 1
     ctx.idle_dim = ctx.frame - ctx.last_input > FPS * 120
     sync_delay_time()    -- keep a synced delay on the clock (writes when off)
+    ctx.live_sync_tick()  -- ...and a synced LIVE delay (the 109th change)
     sync_window_len()    -- ...and a locked window's length, on a tempo move
     sync_locks()         -- ...and every locked track's (the sixty-ninth change)
     tick_rec_wait()        -- a start-on-sound take begins at the sound
@@ -13203,12 +15840,15 @@ function init()
       ctx.arm_waiting = false
       if pget("rec", 0) == 0 then params:set("rec", 1) end
     end
+    ctx.live_tick()        -- a LIVE ring that waited for the UNDO copy opens
     Msample.tick()         -- AUTOSAMPLE: the next note out, or the end of the pass
     Mpages.erosion_tick()  -- count loop passes while the take erodes
     tick_take_strip()      -- repaint the strip once regen and erosion stop
     Mwav.load_tick()   -- fill a loaded/restored waveform a batch/frame
     -- the meters: read only while TRACKS shows them
-    local meters = PAGES[ctx.page] == "TRACKS"
+    -- (and while a modulator follows a track: FOLLOW, the 105th change)
+    local meters = PAGES[ctx.page] == "TRACKS" or ctx.mix_pop == true
+      or Mlfo.follows()
     if meters ~= ctx.meters_on then
       ctx.meters_on = meters
       for _, p in ipairs(ctx.meter_polls) do
@@ -13318,6 +15958,7 @@ end
 -- draws the overlay while this is armed).
 function ctx.step_page(d)
   ctx.page = clamp(ctx.page + d, 1, #PAGES)
+  if PAGES[ctx.page] ~= "TRACKS" then ctx.copy_armed = false end   -- (a copy's pick)
   ctx.page_flash = ctx.frame + math.floor(FPS * 0.7)
 end
 
@@ -13328,13 +15969,53 @@ local k1_down, k1_used, k1_last_tap = nil, false, nil
 function enc(n, d)
   ctx.last_input = ctx.frame
   if ctx.alt then k1_used = true end
+  -- K3 down on a key whose hold is a picker, and E2 or E3 turns before the
+  -- hold is due: the turn says it is a hold, so the picker opens now and
+  -- takes this turn (the 122nd change: K3+E2 on DELAY is one gesture). The
+  -- release then closes it and does not tap.
+  local k3 = key_state[3]
+  if n > 1 and ctx.held[3] and not ctx.alt and k3.def and k3.def.pick
+      and not k3.fired and k3.page == ctx.page then
+    k3.fired = true
+    k3.def.hold()
+  end
+  if ctx.pick then
+    -- THE PICKER: E3 turns the wheel one row a detent, and moves no param
+    if n == 1 or ctx.pick.page ~= ctx.page then
+      ctx.pick_close(false)
+    else
+      if n == 3 then
+        local P = ctx.PICK[ctx.pick.kind]
+        ctx.pick.sel = clamp(ctx.pick.sel + d, 1, #P.words)
+      elseif n == 2 and ctx.pick_rows() then
+        ctx.pick_row_turn(d)
+        ctx.flash_id, ctx.flash_until = "@pick_row", ctx.frame + math.floor(FPS * 0.7)
+      elseif n == 2 and ctx.pick.kind == "EFFECT" then
+        ctx.pick_slot(d)
+      end
+      redraw()
+      return
+    end
+  end
   if n == 1 then
     if ctx.alt then
       -- (four) K1+E1 picks the TRACK from any page, the S-4's track
       -- buttons on a knob: the badge in the header and the page name pop
       -- show where you landed. The scene morph lives on SCENE (E3).
-      params:delta("track_sel", d)
-      ctx.page_flash = ctx.frame + math.floor(FPS * 0.7)
+      -- THE MIX POP (the ninety-fourth change): on every page but TRACKS
+      -- the first detent opens the pop on the track in the focus, and the
+      -- later ones change the track (doc/ui-design-review.md, finding 1).
+      -- K1's release closes it.
+      if PAGES[ctx.page] == "TRACKS" then
+        params:delta("track_sel", d)
+        ctx.page_flash = ctx.frame + math.floor(FPS * 0.7)
+      elseif not ctx.mix_pop then
+        ctx.mix_pop, ctx.page_flash = true, nil
+        local more = d > 0 and d - 1 or d + 1
+        if more ~= 0 then params:delta("track_sel", more) end
+      else
+        params:delta("track_sel", d)
+      end
     else
       ctx.step_page(d)
     end
@@ -13353,9 +16034,8 @@ function enc(n, d)
       -- source). Another clock sets it: the turn says so and moves nothing.
       local src = ctx.clock_source()
       if src ~= "internal" or not params.lookup["clock_tempo"] then
-        ctx.pop_text = "TEMPO: " .. (src == "internal" and "PARAMS"
-          or CLOCK_WORD[src] or string.upper(src))
-        ctx.pop_until = ctx.frame + math.floor(FPS * 0.9)
+        ctx.say("TEMPO: " .. (src == "internal" and "PARAMS"
+          or CLOCK_WORD[src] or string.upper(src)), false)
       else
         params:delta("clock_tempo", d)
       end
@@ -13367,7 +16047,7 @@ function enc(n, d)
       if k >= 1 and k <= #SRC_NAMES then params:set("rec_source", k) end
     -- these address whichever track or send is selected, so they resolve to a
     -- param id at turn time rather than being fixed in ENC_MAP
-    elseif id == "@route_amt" or id == "@trk_level" then
+    elseif id == "@route_amt" or id == "@trk_level" or id == "@trk_pan" or id == "@pop_send" then
       -- delta the REAL param, but keep `id` as the compound target: the footer
       -- matches its flash against the slot's id, and the resolver turns it back
       -- into a value for display. (@win_move works for exactly this reason.)
@@ -13376,19 +16056,22 @@ function enc(n, d)
       else params:delta(real, fine_delta(real, d)) end
     elseif id == "@mo_sel" then
       -- one walk over the rows MOTION draws: no lane (0), the lanes, then
-      -- the four modulators
+      -- the eight modulators, grouped by track (Mlfo.order, the 118th change)
       local n = #ctx.motion.lane_ids
       local f = math.floor(pget("mod_focus", 1) + 0.5)
-      local cur = f > 1 and n + f - 1
+      Mlfo.order()
+      local cur = f > 1 and n + Mlfo.POS[f - 1]
         or clamp(math.floor(pget("motion_lane", 0) + 0.5), 0, n)
       local nxt = clamp(cur + d, 0, n + Mlfo.N)
       if nxt > n then
-        params:set("mod_focus", nxt - n + 1)
+        params:set("mod_focus", Mlfo.ORD[nxt - n] + 1)
       else
         params:set("mod_focus", 1)
         params:set("motion_lane", nxt)
       end
     elseif id and params.lookup[id] then
+      -- the first WET on a set with no send gives the focus one (the 112th change)
+      if ctx.FIRST_SEND[id] and d > 0 then ctx.first_send(id) end
       params:delta(id, fine_delta(id, d))
       -- a modulator's target picked on MOTION: it moves the focused track's
       if LFO_TRACK[id] then params:set(LFO_TRACK[id], tsel()) end
@@ -13396,8 +16079,9 @@ function enc(n, d)
       id = nil
     end
     if id then
-      -- mark the param actively-turning: its footer value swells for ~1.2s
-      ctx.flash_id, ctx.flash_until = id, ctx.frame + math.floor(FPS * 1.2)
+      -- mark the param actively-turning: the value pop stays 0.7 s after
+      -- the last detent
+      ctx.flash_id, ctx.flash_until = id, ctx.frame + math.floor(FPS * 0.7)
     end
   end
   redraw()
@@ -13409,8 +16093,7 @@ end
 function ctx.motion_toggle()
   local on = pget("motion_rec", 0) ~= 1
   params:set("motion_rec", on and 1 or 0)
-  ctx.pop_text = on and "MOTION REC" or "MOTION OFF"
-  ctx.pop_until = ctx.frame + math.floor(FPS * 0.7)
+  ctx.say(on and "MOTION REC" or "MOTION OFF", false)
 end
 
 function key(n, z)
@@ -13418,6 +16101,8 @@ function key(n, z)
   if n ~= 1 and z == 1 and ctx.alt then k1_used = true end
   if n == 1 then
     ctx.alt = (z == 1)
+    if z == 0 then ctx.mix_pop = false end
+    if z == 1 and ctx.pick then ctx.pick_close(false) end
     if z == 1 then
       k1_down, k1_used = ctx.frame, false
     elseif k1_down and not k1_used and ctx.frame - k1_down < TAP_FRAMES then

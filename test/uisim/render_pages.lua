@@ -161,6 +161,9 @@ local function script_ctx()
     if n == "ctx" then return v end
   end
 end
+-- the shots show settled states: THE FADE (the 121st change) stands at its
+-- end here, unless FOUR_FADE is set (then a shot can catch a fade halfway)
+if not os.getenv("FOUR_FADE") then script_ctx().ui.still = true end
 local function pfx(name, suffix)
   return string.format("%s_%02d_%s%s", PREFIX, PAGE_IDX[name], name, suffix or "")
 end
@@ -201,6 +204,32 @@ elseif GRAINX then
     redraw()
     export(pfx("VOICE", "_" .. c[1]))
   end
+  -- LIVE: a track with a take enters locked, and K2 opens the ring
+  for id, v in pairs(BASE) do params:set(id, v) end
+  params:set("mode", 7)
+  run_ticks(60)
+  redraw()
+  export(pfx("VOICE", "_LIVE_LOCKED"))
+  params:set("pv_freeze", 0)
+  run_ticks(60)
+  redraw()
+  export(pfx("VOICE", "_LIVE_OPEN"))
+  -- the grain randoms (the 108th change): their words in the title row,
+  -- on LIVE (the widest row: GRAIN, LIVE, WRITING) and on GRAIN
+  params:set("grain_rev", 0.5); params:set("grain_scale", 4); params:set("grain_amp", 0.5)
+  redraw()
+  export(pfx("VOICE", "_LIVE_RAND"))
+  -- LIVE's feedback and its delay on the clock (the 109th change): WRITING FB 1/4
+  params:set("grain_rev", 0); params:set("grain_scale", 1); params:set("grain_amp", 0)
+  params:set("clouds_fb", 0.5); params:set("live_sync", 5, true)
+  redraw()
+  export(pfx("VOICE", "_LIVE_FB"))
+  params:set("clouds_fb", 0); params:set("live_sync", 1, true)
+  params:set("grain_rev", 0.5); params:set("grain_scale", 4); params:set("grain_amp", 0.5)
+  params:set("mode", 2)
+  redraw()
+  export(pfx("VOICE", "_RAND"))
+  params:set("grain_rev", 0); params:set("grain_scale", 1); params:set("grain_amp", 0)
 elseif TRACK2 then
   -- four: the pages on track 2. Track 1 stays in PLAY, so any grain or
   -- spectral texture on VOICE 2 is track 2's own. The head reads play_phase2.
@@ -272,6 +301,18 @@ elseif TRACK2 then
     params:set("delay_mix", dm); params:set("rev_mix", rm); params:set("t2_fx_dly", 0)
   end
   key(1, 0)
+  -- COPY (the 107th change): the first K1+K3 arc picked track 1 as the source
+  -- (its cell reads C), and the focus is on track 3. Set by hand: the arc
+  -- would take frames from the later shots.
+  do
+    local c = script_ctx()
+    local said = c.say_text
+    params:set("copy_from", 1)
+    c.copy_armed, c.say_text = true, nil
+    redraw()
+    export(pfx("TRACKS", "_COPY"))
+    c.copy_armed, c.say_text = false, said
+  end
   -- MOTION with no lanes: the four modulator rows, LFO 3 on track 3
   goto_page("MOTION")
   params:set("mod_focus", 4)
@@ -366,6 +407,26 @@ else
   run_ticks(5)
   redraw()
   export(pfx("DELAY", "_DRY"))
+  -- THE FIRST SEND (the 112th change): E2 from 0 with no send gives the
+  -- focus one, and the say reads T1 SENDS 50%
+  local fs = params:get("fx_dly")
+  for _, id in ipairs({ "fx_dly", "t2_fx_dly", "t3_fx_dly", "t4_fx_dly" }) do params:set(id, 0) end
+  enc(2, 1)
+  run_ticks(2)
+  redraw()
+  export(pfx("DELAY", "_FIRST_SEND"))
+  -- NO SEND, then THE SEND (the 122nd change): K3 held, E2 sends the focus
+  params:set("fx_dly", 0)
+  run_ticks(2)
+  redraw()
+  export(pfx("DELAY", "_NO_SEND"))
+  key(3, 1)
+  enc(2, 35)
+  run_ticks(2)
+  redraw()
+  export(pfx("DELAY", "_SEND"))
+  key(3, 0)
+  params:set("fx_dly", fs)
   params:set("delay_mix", 0.35)
   -- REVERB truth shots: WASH swells the tail; shimmer motes drift over it
   goto_page("REVERB")
@@ -416,7 +477,14 @@ else
   redraw()
   export(pfx("TAKE", "_WAIT"))
   ctx.rec_waiting = false
+  run_ticks(1)                -- (a frame of the pass, so that it lands)
   params:set("rec", 0)
+  -- the landing: the say, and the view zooms onto the take in 3 frames
+  for k = 1, 3 do
+    run_ticks(1)
+    redraw()
+    export(pfx("TAKE", "_LAND_" .. k))
+  end
   -- the window locked to a bar of the clock: its length says so top right.
   -- The window is put back after, so every later shot is as before
   -- start on sound is on too: "ON SND" beside it, before you arm
@@ -478,6 +546,16 @@ else
     redraw()
     export(pfx("EFFECT", "_" .. name))
   end
+  -- the new effects, each set by its value (K3 would step through ECHO
+  -- first), in both slots: the right half acts on the left half's result
+  for _, e in ipairs({ { 8, "PITCH" }, { 9, "SHIFT" }, { 10, "VOWEL" } }) do
+    params:set("effect", e[1])
+    params:set("effect2", e[1])
+    run_ticks(7)
+    redraw()
+    export(pfx("EFFECT", "_" .. e[2]))
+  end
+  params:set("effect2", 1)
   params:set("effect", 5)
   enc(3, 2)
   run_ticks(2)
@@ -571,6 +649,13 @@ else
   run_ticks(6)
   redraw()
   export(pfx("MOTION", "_LFO"))
+  -- FOLLOW (the 105th change): LFO 2 follows track 1's meter, and says T1
+  params:set("lfo2_src", 2); params:set("out_src", 1); params:set("mod_focus", 3)
+  ctx.amp_t[1] = 0.3
+  for _ = 1, 6 do ctx.lfo.tick(0) end   -- (not run_ticks: the later shots keep their frames)
+  redraw()
+  export(pfx("MOTION", "_FOLLOW"))
+  params:set("lfo2_src", 1); ctx.amp_t[1] = 0
   params:set("mod_focus", 1)
   params:set("out_src", 1); params:set("out_midi", 0)
   params:set("lfo1_depth", 0); params:set("lfo1_target", 1)
@@ -688,6 +773,20 @@ else
   params:set("scene_morph_amt", 0)
   run_ticks(2)
   params:set("scene_slot_a", 0)
+  -- a chain that runs (the 106th change): its rule and the bars left take the
+  -- quantize word's place. Set by hand: the chain's coroutine would take the
+  -- stub's one clock.
+  do
+    local c = script_ctx()
+    local sc, said = c.scene, c.say_text
+    params:set("scene_rule", 2, true)
+    sc.chain = { slot = 4, left = 3 }
+    c.say_text = nil
+    redraw()
+    export(pfx("SCENE", "_CHAIN"))
+    sc.chain, c.say_text = nil, said
+    params:set("scene_rule", 1, true)
+  end
   -- a pass over a silent source: TAPE says so while it runs, and says that
   -- nothing was recorded when it closes
   do
@@ -732,11 +831,96 @@ print("done: " .. _h.ticks() .. " ticks")
 -- the opening picture (Mpages' draw_splash), at four moments
 if not VARIANT then
   local c = script_ctx()
-  for _, t in ipairs({ 4, 9, 14, 21 }) do
+  for _, t in ipairs({ 4, 9, 14, 17, 19 }) do
     c.splash_from = c.frame - t
     c.last_input = c.splash_from - 1
     redraw()
     export(string.format("%s_00_SPLASH_%02d", PREFIX, t))
   end
   c.splash_from = nil
+  -- THE PAGE POP over a track page: the name with its track, the twelve dots
+  goto_page("FILTER")
+  enc(1, 1)
+  redraw()
+  export(string.format("%s_00_PAGE_POP", PREFIX))
+  run_ticks(12)
+  -- THE MIX POP over VOICE (E2 pans) and over DELAY (E2 sends)
+  goto_page("VOICE")
+  key(1, 1); enc(1, 1); enc(2, 6)
+  run_ticks(2)
+  redraw()
+  export(string.format("%s_00_MIX_POP", PREFIX))
+  enc(2, -6); key(1, 0)
+  goto_page("DELAY")
+  key(1, 1); enc(1, 1); enc(2, 4)
+  run_ticks(2)
+  redraw()
+  export(string.format("%s_00_MIX_POP_SEND", PREFIX))
+  enc(2, -4); key(1, 0)
+  run_ticks(2)
+  -- THE FLAGS (the 111th change): two words and +N, and K1's list
+  do
+    local real_run, real_cancel = clock.run, clock.cancel
+    clock.run = function() return {} end
+    clock.cancel = function() end
+    local ON = { "tape_rec", "motion_rec", "freeze", "tape_freeze", "step_run" }
+    for _, id in ipairs(ON) do params:set(id, 1) end
+    goto_page("TAKE")
+    run_ticks(1)
+    while script_ctx().frame % 4 >= 2 do run_ticks(1) end
+    redraw()
+    export(string.format("%s_00_FLAGS", PREFIX))
+    key(1, 1)
+    redraw()
+    export(string.format("%s_00_FLAGS_LIST", PREFIX))
+    key(1, 0)
+    for _, id in ipairs(ON) do params:set(id, 0) end
+    clock.run, clock.cancel = real_run, real_cancel
+    run_ticks(2)
+  end
+  -- THE PICKER: K3 held on VOICE, the wheel turned to GRAIN
+  goto_page("VOICE")
+  local m0 = params:get("mode")
+  key(3, 1); run_ticks(6); enc(3, 1)
+  redraw()
+  export(string.format("%s_00_PICK_VOICE", PREFIX))
+  enc(2, 1)                             -- E2: GRAIN's source to LIVE
+  redraw()
+  export(string.format("%s_00_PICK_VOICE_LIVE", PREFIX))
+  key(2, 1); key(2, 0); enc(2, 2)       -- K2: the next row (SCALE), E2 turns it
+  key(2, 1); key(2, 0); enc(2, 30)      -- and REV
+  redraw()
+  export(string.format("%s_00_PICK_VOICE_ROWS", PREFIX))
+  key(1, 1); key(1, 0); key(3, 0)       -- K1 closes it with no change
+  params:set("mode", m0)
+  run_ticks(2)
+  -- THE PICKER on FILTER and on EFFECT (E2 to slot 2)
+  goto_page("FILTER")
+  key(3, 1); run_ticks(6); enc(3, 1)
+  redraw()
+  export(string.format("%s_00_PICK_FILTER", PREFIX))
+  key(1, 1); key(1, 0); key(3, 0)
+  goto_page("EFFECT")
+  key(3, 1); run_ticks(6); enc(2, 1); enc(3, 2)
+  redraw()
+  export(string.format("%s_00_PICK_EFFECT", PREFIX))
+  key(1, 1); key(1, 0); key(3, 0)
+  run_ticks(2)
+  -- THE SHAPE PICKER on MOTION (LFO 2 selected, the wheel on ENV) and THE
+  -- CHAIN PICKER on SCENE (the 118th and 119th changes)
+  goto_page("MOTION")
+  local mf = params:get("mod_focus")
+  params:set("mod_focus", 3)
+  local sh = params:get("lfo2_shape")
+  key(3, 1); run_ticks(6); enc(3, 6 - sh)
+  redraw()
+  export(string.format("%s_00_PICK_SHAPE", PREFIX))
+  key(1, 1); key(1, 0); key(3, 0)
+  params:set("mod_focus", mf)
+  goto_page("SCENE")
+  key(3, 1); run_ticks(6); enc(3, 1); key(2, 1); key(2, 0)
+  redraw()
+  export(string.format("%s_00_PICK_CHAIN", PREFIX))
+  key(1, 1); key(1, 0); key(3, 0)
+  run_ticks(2)
 end

@@ -18,13 +18,14 @@ import sys, numpy as np, soundfile as sf
 from scipy.signal import stft
 d, tag = sys.argv[1], sys.argv[2]
 SR = 48000
-NAMES = ['CHORUS', 'FLANGE', 'WOBBLE', 'RESON', 'RING', 'ECHO']
+NAMES = ['CHORUS', 'FLANGE', 'WOBBLE', 'RESON', 'RING', 'ECHO', 'PITCH', 'SHIFT', 'VOWEL']
 AMTS = [0, 0.25, 0.5, 0.75, 1]
 
 x, sr = sf.read(f'{d}/{tag}_amt.wav')
-assert sr == SR and x.shape[1] == 62, (sr, x.shape)
+N = len(NAMES) * 5
+assert sr == SR and x.shape[1] == 2 * N + 2, (sr, x.shape)
 x = x[SR:]
-dry = x[:, 60:62]
+dry = x[:, 2 * N: 2 * N + 2]
 
 def db(v):
     return 20 * np.log10(max(v, 1e-12))

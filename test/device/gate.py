@@ -43,7 +43,7 @@ DECKS_OUT = ("softcut:output_1", "softcut:output_2")
 PSET = 90  # the test slot (CLAUDE.md, doc/plan.md); cleaned up by cleanup()
 assert PSET > 12, "slots 1 to 12 hold the shipped presets: a test never writes them"
 # the engine's fingerprint after a RESTART (CLAUDE.md STATUS)
-COUNT = "count: 199"
+COUNT = "count: 211"
 # the pages, in the order E1 walks them (PAGES in four.lua)
 PAGES = "TAKE VOICE TRACKS TAPE FILTER EFFECT DELAY REVERB MIX PADS MOTION SCENE"
 
@@ -2399,7 +2399,7 @@ def stage18():
 # ---- stage 19: four's own work ------------------------------------------------
 # MODE_NAMES and EFFECT_NAMES in four.lua, as option indexes
 MODE = {"OFF": 1, "GRAIN": 2, "WARP": 3, "PV": 4, "PLAY": 5, "CLOUD": 6}
-EFFECTS = ("OFF", "CHORUS", "FLANGE", "WOBBLE", "RESON", "RING", "ECHO")
+EFFECTS = ("OFF", "CHORUS", "FLANGE", "WOBBLE", "RESON", "RING", "ECHO", "PITCH", "SHIFT", "VOWEL")
 HAS_STRETCH = '("MGHS " ++ Crone.engine.hasStretch).postln;'
 
 

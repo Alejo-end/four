@@ -77,6 +77,7 @@ local TIMBRE_IDS = {
   -- grain + clouds (the granular character)
   "size", "density", "pitch", "spread", "pan", "grain_level",
   "grain_jitter", "grain_pitch_spread",
+  "grain_rev", "grain_amp",   -- the grain randoms (the 108th change)
   "clouds_pos", "clouds_tex", "clouds_fb", "clouds_lofi",
   -- stretch shape (mode itself is a SWITCH, below)
   "warp_window", "warp_overlaps", "warp_rand",
@@ -91,7 +92,7 @@ local TIMBRE_IDS = {
   "t2_pos_jitter", "t2_size", "t2_density", "t2_spread", "t2_grain_jitter",
   "t2_grain_pitch_spread", "t2_clouds_pos", "t2_clouds_tex", "t2_clouds_fb",
   "t2_clouds_lofi", "t2_warp_window", "t2_warp_overlaps", "t2_warp_rand",
-  "t2_cutoff", "t2_resonance",
+  "t2_cutoff", "t2_resonance", "t2_grain_rev", "t2_grain_amp",
   -- NB: seq_slice (the PADS edit cursor) is deliberately NOT captured — it's a
   -- UI selector like scene_slot / motion_lane, not sound; a scene shouldn't
   -- move your cursor, and a morph must never lerp it across slices.
@@ -119,13 +120,14 @@ local SPACE_IDS = {
 }
 
 local SWITCH_IDS = {
-  "filt_type", "clouds_mode", "grain_shape",
+  "filt_type", "clouds_mode", "grain_shape", "grain_scale",
   "delay_sync",   -- a scene remembers whether the delay follows the clock
+  "live_sync", "t2_live_sync",   -- ...and whether LIVE's delay does (the 109th change)
   "win_beats",    -- ...and whether the window's length does
   "freeze", "pv_freeze", "tape_freeze", "pad_input",
   "tape_reverse",   -- tape direction is a LATCHING state under the punch law
   "vis_look",   -- the look the visuals show: a scene can bring its own
-  "t2_filt_type", "t2_clouds_mode", "t2_grain_shape", "t2_pv_freeze",
+  "t2_filt_type", "t2_clouds_mode", "t2_grain_shape", "t2_grain_scale", "t2_pv_freeze",
   -- THE EFFECT (four): which effect each track's slot holds
   "effect", "t2_effect", "t3_effect", "t4_effect",
   "effect2", "t2_effect2", "t3_effect2", "t4_effect2",
@@ -254,6 +256,8 @@ local SCENE_EXCLUDE = {
   "rec", "tape_rec", "rec_level", "pre_level", "clear_rec", "sample_file",
   "t2_file", "t3_file", "t4_file",   -- four: each track's own material
   "rec_wait", "rec_thresh", "rec_end", "rec_source", "rec_align", "rec_sync",
+  -- GRAIN's source is a view of the mode, which a scene recalls
+  "grain_src", "t2_grain_src", "t3_grain_src", "t4_grain_src",
   "loop_sync",
   "take_undo", "undo_keep",
   "export_take", "take_tighten", "print_take", "print_len",
@@ -279,6 +283,11 @@ local SCENE_EXCLUDE = {
   "step_chance", "step_gate",
   -- the beat repeat: a hold you play, not a sound a scene keeps
   "beat_repeat", "repeat_div",
+  -- the throws (the 104th change): a hold you play, and the param is only a
+  -- view of its snapshot
+  "throw_open_1", "throw_open_2", "throw_open_3", "throw_open_4",
+  "throw_inf", "throw_kill", "throw_wash", "throw_bloom", "throw_eng",
+  "throw_tape", "throw_heal", "throw_dry",
   -- the modulation out: routing to other gear, not sound
   "out_src", "out_midi", "out_ch", "out_cc", "out_crow",
   -- the visuals link: routing to a computer, not sound
@@ -289,12 +298,24 @@ local SCENE_EXCLUDE = {
   "lfo3_target", "lfo3_shape", "lfo3_period", "lfo3_rate", "lfo3_depth",
   "lfo4_target", "lfo4_shape", "lfo4_period", "lfo4_rate", "lfo4_depth",
   "lfo1_track", "lfo2_track", "lfo3_track", "lfo4_track",
+  "lfo1_src", "lfo1_rise", "lfo1_fall", "lfo2_src", "lfo2_rise", "lfo2_fall",
+  "lfo3_src", "lfo3_rise", "lfo3_fall", "lfo4_src", "lfo4_rise", "lfo4_fall",
   "scene_slot", "scene_slot_a", "scene_morph_amt", "scene_recall_mode", "scene_scope",
   "scene_glide",
   "scene_capture",
   "scene_recall", "scene_next", "scene_clear", "scene_safe_capture",
   "scene_safe_restore", "chaos_throw",
+  -- the chain (the 106th change): how the bank walks, not a sound
+  "scene_rule", "scene_chance", "scene_hold", "scene_pc",
+  -- copy a track (the 107th change): a gesture, not a sound
+  "copy_from", "copy_track",
 }
+-- modulators 5 to 8 (the 118th change), machines like the first four
+for i = 5, 8 do
+  for _, w in ipairs({ "target", "shape", "period", "rate", "depth", "track", "src", "rise", "fall" }) do
+    SCENE_EXCLUDE[#SCENE_EXCLUDE + 1] = "lfo" .. i .. "_" .. w
+  end
+end
 
 -- ===========================================================================
 -- module state
@@ -425,6 +446,7 @@ local function say(msg, detail, slot)
 end
 
 local function say_recall(slot, n, moved)
+  M.plays = slot   -- SCENE rings the scene that plays (the 103rd change)
   if moved == 0 then
     say("RECALL " .. slot .. " - SAME",
       "scene " .. slot .. " recalled — " .. n .. " params set, NONE moved: the"
@@ -595,6 +617,43 @@ end
 -- the orbit's state (declared here: capture reads it)
 local orbit = { on = false, live = false, leg_start = 0, leg_len = 1,
                 wrote = nil, hand_at = nil }
+
+-- ===========================================================================
+-- SCENES THAT CHAIN (the 106th change, doc/s4-build-plan.md section 5)
+-- ===========================================================================
+-- A scene lands and `scene_rule` is not STAY: one clock coroutine counts
+-- `scene_bars` bar lines and draws once (`scene_chance`). On a yes it picks
+-- the next scene (NEXT: the next filled slot, RANDOM: another filled slot,
+-- SAME: the one that plays, so the knobs a hand moved go back) and lands it
+-- at once: it is on the bar already. In GLIDE the glide starts on the bar. On
+-- a no it counts again. One rule for the whole bank (CHOICE 5). At STAY
+-- nothing draws math.random. M.chain = { slot, left } is for the page.
+local RULE_STAY, RULE_NEXT, RULE_RANDOM, RULE_SAME = 1, 2, 3, 4
+local chain_clock     -- the one chain coroutine (nil = none)
+local chain_arm       -- defined below: it lands through say_recall
+local chain_filled = {}
+local function chain_cancel()
+  if chain_clock then clock.cancel(chain_clock) end
+  chain_clock, M.chain = nil, nil
+end
+-- the slot the rule picks after `from`, or nil
+local function chain_pick(rule, from)
+  if rule == RULE_SAME then return M.slots[from] and from or nil end
+  if rule == RULE_NEXT then
+    for i = 1, NUM_SLOTS do
+      local s = ((from - 1 + i) % NUM_SLOTS) + 1
+      if M.slots[s] then return s end
+    end
+    return nil
+  end
+  local filled = chain_filled
+  for k = #filled, 1, -1 do filled[k] = nil end
+  for s = 1, NUM_SLOTS do
+    if M.slots[s] and s ~= from then filled[#filled + 1] = s end
+  end
+  if #filled == 0 then return M.slots[from] and from or nil end
+  return filled[math.random(#filled)]
+end
 local capture_free   -- defined below capture, which it calls
 
 -- ===========================================================================
@@ -627,6 +686,7 @@ function M.capture(slot)
   local fx_only = floor(pget("scene_scope", 1) + 0.5) == 2
   local t, n = snapshot_ids(fx_only and SPACE_IDS or SCENE_RECALL_IDS)
   M.slots[slot] = t
+  M.plays = slot   -- what is captured is what plays
   reset_morph()    -- the target's contents may have just changed under a sweep
   say("SAVED " .. slot .. (fx_only and " FX" or ""),
     "scene " .. slot .. " captured — " .. n .. (fx_only
@@ -683,6 +743,7 @@ function M.recall(slot)
       pending_clock, M.pending = nil, nil
       M.auto_safe()   -- ◄ = where you just were, even for a queued landing
       say_recall(slot, land(M.slots[slot], SCENE_RECALL_IDS))
+      chain_arm(slot)
     end)
     return true
   end
@@ -690,7 +751,54 @@ function M.recall(slot)
   -- undo that never needed arming. (quiet: the recall is the news here.)
   M.auto_safe()
   say_recall(slot, land(scene, SCENE_RECALL_IDS))
+  chain_arm(slot)
   return true
+end
+
+-- the chain's count and its landing. The coroutine drops its own handle
+-- before it lands, so the new arm never cancels the thread that runs it.
+chain_arm = function(slot)
+  chain_cancel()
+  local rule = floor(pget("scene_rule", 1) + 0.5)
+  if rule == RULE_STAY or orbit.on or not M.slots[slot] then return end
+  local ch = { slot = slot, left = 0 }
+  M.chain = ch
+  chain_clock = clock.run(function()
+    while true do
+      local hold = math.max(1, floor(pget("scene_hold", 4) + 0.5))
+      ch.left = hold
+      for b = 1, hold do
+        clock.sync(4)
+        ch.left = hold - b
+      end
+      local r = floor(pget("scene_rule", 1) + 0.5)
+      if r ~= RULE_STAY and math.random() * 100 < pget("scene_chance", 100) then
+        local s = chain_pick(r, ch.slot)
+        if s then
+          chain_clock, M.chain = nil, nil
+          if floor(pget("scene_slot", 1) + 0.5) ~= s then pset("scene_slot", s) end
+          if floor(pget("scene_recall_mode", 1) + 0.5) == GLIDE_MODE then
+            M.recall(s)            -- the glide starts on the bar and arms at its landing
+          else
+            cancel_pending()       -- a queued hand recall is overtaken by this landing
+            M.auto_safe()
+            say_recall(s, land(M.slots[s], SCENE_RECALL_IDS))
+            chain_arm(s)
+          end
+          return
+        end
+      end
+    end
+  end)
+end
+-- the rule's action: STAY stops the chain, another rule arms it on the scene
+-- that plays (when none runs yet)
+function M.chain_rule()
+  if floor(pget("scene_rule", 1) + 0.5) == RULE_STAY then
+    chain_cancel()
+  elseif not M.chain and M.plays then
+    chain_arm(M.plays)
+  end
 end
 
 -- advance to the NEXT FILLED slot (cycling, skipping empties) and recall it —
@@ -750,6 +858,8 @@ function M.clear(slot)
   end
   local had = M.slots[slot] ~= nil
   M.slots[slot] = nil   -- in place: the grid and the page read this table
+  if M.plays == slot then M.plays = nil end
+  if M.chain and M.chain.slot == slot then chain_cancel() end
   if M.pending == slot or (M.glide and M.glide.slot == slot) then
     cancel_pending()
   end
@@ -1082,6 +1192,7 @@ end
 
 function M.orbit_set(on)
   orbit.on = on
+  if on then chain_cancel() end   -- the orbit and the chain do not walk together
   orbit.wrote, orbit.hand_at = nil, nil
   orbit_park()                 -- depart from (or stop on) wherever we stand
   orbit.live = on and orbit_new_leg()
@@ -1143,6 +1254,7 @@ local function glide_tick()
   if t >= 1 then
     M.glide = nil
     say_recall(g.slot, land(M.slots[g.slot], SCENE_RECALL_IDS))
+    chain_arm(g.slot)
     return
   end
   pset("scene_morph_amt", g.a0 + (1 - g.a0) * t)
@@ -1159,6 +1271,41 @@ function M.tick()
   if not dirty then return end
   dirty = false
   M.morph(pget("scene_slot", 1), pget("scene_morph_amt", 0))
+end
+
+-- ===========================================================================
+-- COPY A TRACK (the 107th change, doc/s4-build-plan.md section 6)
+-- ===========================================================================
+-- Every knob of a track that a scene holds goes onto the same knob of
+-- another track, in the lists' order (so the voice changes last). Left out:
+-- the window (it belongs to the take), the hold (LIVE's lock), and the mute,
+-- the file and the sends between tracks (not `t2_` ids of the lists). The
+-- copy marks the way back first, so the < cell or scene_safe_restore undoes
+-- it. M.TRACK_KNOBS is the rest of each `t2_` id, built once.
+local COPY_SKIP = { pos_start = true, pos_end = true, pv_freeze = true }
+M.TRACK_KNOBS = {}
+for i = 1, #SCENE_RECALL_IDS do
+  local rest = SCENE_RECALL_IDS[i]:match("^t2_(.+)$")
+  if rest and not COPY_SKIP[rest] then M.TRACK_KNOBS[#M.TRACK_KNOBS + 1] = rest end
+end
+M.COPY_SKIP = COPY_SKIP
+-- track n's id for the rest of a `t2_` id (track 1's level is grain_level)
+function M.track_id(n, rest)
+  if n == 1 then return rest == "level" and "grain_level" or rest end
+  return "t" .. n .. "_" .. rest
+end
+local copy_tbl = {}
+function M.copy_track(a, b)
+  if a == b then return false end
+  for k in pairs(copy_tbl) do copy_tbl[k] = nil end
+  for i = 1, #M.TRACK_KNOBS do
+    local rest = M.TRACK_KNOBS[i]
+    local src, dst = M.track_id(a, rest), M.track_id(b, rest)
+    if params.lookup[src] and params.lookup[dst] then copy_tbl[dst] = params:get(src) end
+  end
+  M.auto_safe()
+  local _, moved = apply(copy_tbl, SCENE_RECALL_IDS)
+  return moved
 end
 
 -- ===========================================================================
@@ -1191,6 +1338,7 @@ function M.safe_restore()
     return false
   end
   cancel_pending()   -- a queued recall must not undo the rescue a beat later
+  chain_cancel()     -- ...and a rescue stops the chain
   local n, moved = land(M.safe, SAFE_SNAPSHOT_IDS)
   say(moved == 0 and "UNDO - SAME" or "UNDO",
     "safe state restored — " .. moved .. " of " .. n .. " params moved")
@@ -1290,6 +1438,7 @@ function M.pset_read(number)
   -- and saved, one frame after the load, silently. the morph re-engages on the
   -- next move of the knob. (this runs from action_read, i.e. after the values.)
   dirty = false
+  chain_cancel()
   -- a LOAD is authoritative: cancel any queued (BEAT/BAR) recall FIRST, before
   -- any early return — otherwise a coroutine armed just before the load survives
   -- and fires an old slot over the freshly loaded session a beat later.
@@ -1334,6 +1483,7 @@ end
 
 function M.cleanup()
   cancel_pending()
+  chain_cancel()
 end
 
 return M

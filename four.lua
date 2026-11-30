@@ -216,8 +216,7 @@ local ctx = {
   flash_until = 0,
   -- engine/system signals
   play_phase = 0,            -- engine poll: normalized playhead in the buffer
-  play_phase2 = 0,           -- the same for tracks 2 to 4 (four)
-  play_phases = { 0, 0, 0, 0 },
+  play_phases = { 0, 0, 0, 0 },  -- the same for tracks 2 to 4 (four)
   rec_phase = 0,             -- engine poll: normalized write-head position
   rec_arm_phase = 0,         -- write-head position when rec was armed
   rec_reset_at = nil,        -- the frame a new take put the write head at 0 (see head_poll)
@@ -255,6 +254,7 @@ local ctx = {
 }
 
 local Mfont = include "lib/mfont"
+local Mui = include "lib/mui"
 local Mtape = include "lib/mtape"
 local Mdeck = include "lib/mdeck"
 local Minput = include "lib/minput"
@@ -271,6 +271,7 @@ local Mplugin = include "lib/mplugin"
 local Msample = include "lib/msample"
 
 ctx.font = Mfont
+ctx.ui = Mui           -- THE KIT (doc/ui-design.md): mpages draws with it as ctx.ui
 ctx.wav = Mwav          -- the wav file layer; mpages paints strips through it
 ctx.grid = Mgrid
 ctx.motion = Mmotion
@@ -386,6 +387,14 @@ function ctx.enc_target(id)
   if id == "@route_amt" then return ctx.route_cur().id end
   if id == "@route_to" then return "route_sel" end
   if id == "@trk_level" then return ctx.LEVEL_ID[ctx.tsel()] end
+  -- THE MIX POP's E2: the focused track's pan, or on DELAY and REVERB its
+  -- send into that effect (the ninety-fourth change)
+  if id == "@trk_pan" then return ctx.TRK_PAN[ctx.tsel()] end
+  if id == "@pop_send" then
+    local t = ctx.tsel()
+    local fx = PAGES[ctx.page] == "DELAY" and "fx_dly" or "fx_rev"
+    return t == 1 and fx or ("t" .. t .. "_" .. fx)
+  end
   if id == "@rec_src" then return "rec_source" end
   if id == "@tempo" then return "clock_tempo" end
   return id
@@ -464,10 +473,14 @@ end
 -- full story to the log
 local function take_say(msg, detail)
   ctx.take_msg, ctx.take_msg_at = msg, ctx.frame or 0
-  print("four: " .. (detail or msg))
+  Mui.say(msg, detail)
 end
 ctx.take_say = take_say
+-- THE SAY (the ninety-second change): what the page just did, in the title
+-- row for 1.2 s, on every page. It prints the story to the log too.
+ctx.say = Mui.say
 
+Mui.init(ctx)
 Minput.init(ctx)
 Mgrid.init(ctx)
 Mmotion.init(ctx)
@@ -521,14 +534,27 @@ local throw_mem = {}
 -- over the top of it — silently undoing the recall. Drop the snapshots
 -- instead. The pill goes dark, which is the honest signal: there is no longer
 -- a "back" to come back to.
+-- EVERY THROW IS A PARAM (the 104th change): `throw_<word>` is 1 exactly while
+-- its snapshot exists. ctx.THROWS[pid] is the def, ctx.THROW_KEY[key] its pid.
+-- A key, a grid pad, MIDI and PARAMS all go through the param; whatever drops
+-- a snapshot sets the param back to 0 silently, so the law holds.
+ctx.THROWS, ctx.THROW_KEY = {}, {}
+function ctx.throw_param_off(key)
+  local pid = ctx.THROW_KEY[key]
+  if pid and params.lookup[pid] then params:set(pid, 0, true) end
+end
 function ctx.throws_forget()
-  for k in pairs(throw_mem) do throw_mem[k] = nil end
+  for k in pairs(throw_mem) do
+    throw_mem[k] = nil
+    ctx.throw_param_off(k)
+  end
 end
 
 local function throw_restore(label)
   local mem = throw_mem[label]
   if not mem then return end
   throw_mem[label] = nil
+  ctx.throw_param_off(label)
   for id, v in pairs(mem) do params:set(id, v) end
 end
 
@@ -546,12 +572,18 @@ end
 -- future.
 -- `key` (optional) names the snapshot when two throws share a word (OPEN on
 -- either track); it defaults to the label.
-local function throw(label, ids, apply, key)
+-- `pid` is the throw's param, `page` (and `n`, a track) where its key lives: a
+-- throw engaged while another page shows says so in THE SAY.
+local function throw(label, ids, apply, key, pid, page, n)
   key = key or label
-  return {
-    label = label,
+  local def
+  def = {
+    label = label, pid = pid, page = page, n = n,
+    say_on = label, say_off = label .. " OFF",
     lit = function() return throw_mem[key] ~= nil end,
-    pon = function()
+    pon = function() params:set(pid, 1) end,
+    poff = function() params:set(pid, 0) end,
+    engage = function()
       for other, mem in pairs(throw_mem) do
         if other == "DRY" and key ~= "DRY" then
           -- DRY holds the whole wet path: another throw takes only its own
@@ -568,9 +600,26 @@ local function throw(label, ids, apply, key)
       for k = 1, #ids do mem[ids[k]] = params:get(ids[k]) end
       throw_mem[key] = mem
       apply()
+      ctx.throw_say(def, true)
     end,
-    poff = function() throw_restore(key) end,
+    release = function()
+      if throw_mem[key] == nil then return end
+      throw_restore(key)
+      ctx.throw_say(def, false)
+    end,
   }
+  ctx.THROWS[pid] = def
+  ctx.THROW_KEY[key] = pid
+  return def
+end
+-- a throw from a page that does not show its key says what it did
+function ctx.throw_say(def, on)
+  if not def.page then return end
+  local here = PAGES[ctx.page] == def.page
+  if here and def.n then
+    here = math.floor(pget("track_sel", 1) + 0.5) == def.n
+  end
+  if not here then ctx.say(on and def.say_on or def.say_off, false) end
 end
 
 -- pulse a momentary param (the footswitch-shaped SCENE binaries: their
@@ -642,9 +691,11 @@ end
 -- dry/wet) stays the same param.
 local NTRACKS = 4
 -- the engine voice of a track. APPEND-ONLY: a PSET stores the index
-local MODE_NAMES = { "OFF", "GRAIN", "WARP", "PV", "PLAY", "CLOUD" }
+local MODE_NAMES = { "OFF", "GRAIN", "WARP", "PV", "PLAY", "CLOUD", "LIVE" }
 -- the effect slot of a track (fxSlot in the engine). APPEND-ONLY, like the modes
-local EFFECT_NAMES = { "OFF", "CHORUS", "FLANGE", "WOBBLE", "RESON", "RING", "ECHO" }
+-- (PITCH, SHIFT and VOWEL are the new effects, after ECHO)
+local EFFECT_NAMES = { "OFF", "CHORUS", "FLANGE", "WOBBLE", "RESON", "RING", "ECHO",
+  "PITCH", "SHIFT", "VOWEL" }
 local TRACK_PAGES = { TAKE = true, VOICE = true, FILTER = true, EFFECT = true }
 local function tsel() return clamp(math.floor(pget("track_sel", 1) + 0.5), 1, NTRACKS) end
 local function track2() return tsel() > 1 end   -- any track but track 1
@@ -681,6 +732,7 @@ ctx.MODE_ID, ctx.LEVEL_ID = MODE_ID, LEVEL_ID
 -- head runs on. ctx.solo is the track held alone (TRACKS K2 held), or nil:
 -- it is heard muted or not, and no other track is.
 ctx.MUTE_ID = { "mute_1", "mute_2", "mute_3", "mute_4" }
+ctx.TRK_PAN = { "pan", "t2_pan", "t3_pan", "t4_pan" }
 function ctx.track_gain(n)
   if ctx.solo then return n == ctx.solo and 1 or 0 end
   return pget(ctx.MUTE_ID[n], 0) == 1 and 0 or 1
@@ -712,20 +764,14 @@ function ctx.level_step(id, d)
   if k < floor_k then params:set(id, 0)
   else params:set(id, math.min(ctx.LEVEL_TOP, 10 ^ (k / 40))) end
 end
-local function flash_page()
-  -- the proof it worked: the page name pops, now with its track
-  ctx.page_flash = ctx.frame + math.floor(FPS * 0.7)
-end
-local function switch_track()
-  params:set("track_sel", tsel() % NTRACKS + 1)
-  flash_page()
-  print("four: the focus is track " .. tsel())
-end
--- MODE cycles PLAY->GRAIN->WARP->PV->CLOUD->PLAY, skipping OFF (a silence
--- pothole mid-set; stopping is STOP's job — OFF stays reachable in PARAMS).
--- Tracks 2 to 4 start OFF, so their first tap lands on PLAY. The options are
--- append-only (a PSET stores the index): CLOUD is the sixth.
-local MODE_NEXT = { 5, 3, 4, 6, 2, 5 }
+-- MODE cycles PLAY->GRAIN->WARP->PV->CLOUD->LIVE->PLAY, skipping OFF (a
+-- silence pothole mid-set; stopping is STOP's job — OFF stays reachable in
+-- PARAMS). Tracks 2 to 4 start OFF, so their first tap lands on PLAY. The
+-- options are append-only (a PSET stores the index): CLOUD is the sixth and
+-- LIVE the seventh.
+-- (the ninety-seventh change: LIVE left the cycle. It is GRAIN with the
+-- source LIVE, picked on K3 held; from it the cycle goes on as from GRAIN)
+local MODE_NEXT = { 5, 3, 4, 6, 2, 5, 3 }
 local function cycle_mode(id)
   local m = math.floor(pget(id, 5) + 0.5)
   params:set(id, MODE_NEXT[m] or 5)
@@ -751,10 +797,12 @@ local function effect_keys(n)
         params:set(id, 1)
       end,
     },
-    k3 = { label = "TYPE", tap = function()
+    -- K3: a tap steps the type, a hold is THE PICKER (E2 the slot, E3 the
+    -- type: the second slot's type has a key at last)
+    k3 = ctx.type_k3("EFFECT", n, function()
         local e = math.floor(pget(id, 1) + 0.5)
         params:set(id, e >= #EFFECT_NAMES and 2 or e + 1)
-      end, hold = switch_track, hold_label = "TRK " .. (n % NTRACKS + 1) },
+      end),
   }
 end
 -- TAKE's SNAP on tracks 2 to 4: the track's window onto track 1's (the take
@@ -788,8 +836,211 @@ local function fit_new_track(n)
     if h1 - l1 < 0.999 then Mdeck.set_pair(a, b, l1, h1) end
   end
 end
+-- THE PICKER (the ninety-sixth change; doc/ui-design.md 2.8): K3 held past
+-- a tap on VOICE and TRACKS. E3 turns the wheel, nothing moves while it
+-- turns, and the choice lands ONCE, at the release. K1 closes it with no
+-- change, and so do E1 and the norns menu. (Fields of ctx: this chunk is at
+-- Lua's limit of 200 locals.)
+-- THE FOLD (the ninety-seventh change): LIVE is GRAIN with the source LIVE.
+-- The wheel has no LIVE: on GRAIN, E2 picks the source (TAKE or LIVE), and
+-- GRAIN on LIVE is the engine's mode 6 (the param's option 7) as before.
+-- The ninety-eighth change: the same picker on FILTER (LP HP BP) and EFFECT
+-- (E2 the slot, E3 its type).
+-- THE ROWS (the 114th change): a choice can bring a short list of its own
+-- knobs at the picker's right (GRAIN: SRC, SCALE, REV, AMP, and SYNC on
+-- LIVE). E2 turns the row in the hand and K2 steps to the next row. SRC is
+-- part of the choice and lands with it; the other rows are knobs and move at
+-- once, so they are heard while they turn. K1 puts them back as they were.
+-- (a row's `names` is the ctx table that names an option's values, `pct` a
+-- knob read in percent: the picker draws them from tables, built once)
+ctx.PICK_ROW = {
+  SRC = { word = "SRC", src = true },
+  SCALE = { word = "SCALE", id = "grain_scale", names = "GRAIN_SCALES" },
+  REV = { word = "REV", id = "grain_rev", pct = true },
+  AMP = { word = "AMP", id = "grain_amp", pct = true },
+  SYNC = { word = "SYNC", id = "live_sync", names = "LIVE_SYNC_NAMES" },
+}
+do
+  local R = ctx.PICK_ROW
+  ctx.PICK_ROWS = {
+    GRAIN = { R.SRC, R.SCALE, R.REV, R.AMP },
+    LIVE = { R.SRC, R.SCALE, R.REV, R.AMP, R.SYNC },
+  }
+end
+ctx.PICK = {
+  VOICE = { words = { "OFF", "PLAY", "GRAIN", "WARP", "PV", "CLOUD" },
+    vals = { 1, 5, 2, 3, 4, 6 }, src = { "TAKE", "LIVE" }, enc = "@pick",
+    rows = function(p)
+      if ctx.PICK.VOICE.vals[p.sel] ~= 2 then return nil end
+      return p.src == 2 and ctx.PICK_ROWS.LIVE or ctx.PICK_ROWS.GRAIN
+    end },
+  FILTER = { words = { "LP", "HP", "BP" }, vals = { 1, 2, 3 }, enc = "@pick_type" },
+  EFFECT = { words = EFFECT_NAMES, vals = {}, slots = { "1", "2" },
+    enc = "@pick_type" },
+}
+for i = 1, #EFFECT_NAMES do ctx.PICK.EFFECT.vals[i] = i end
+-- the param a picker of `kind` sets on track n (EFFECT: in slot `slot`)
+function ctx.pick_id(kind, n, slot)
+  local base = kind == "FILTER" and "filt_type" or (kind == "EFFECT"
+    and (slot == 2 and "effect2" or "effect") or "mode")
+  return n == 1 and base or ("t" .. n .. "_" .. base)
+end
+-- K3 on FILTER and EFFECT for track n: a tap is `tap`, a hold the picker
+function ctx.type_k3(kind, n, tap)
+  return { label = "TYPE", tap = tap,
+    hold = function() ctx.pick_open(kind, ctx.pick_id(kind, n, 1), n) end, hold_at = TAP_FRAMES,
+    hold_label = "TYPE", release = function() ctx.pick_close(true) end, pick = true }
+end
+-- THE SEND (the 122nd change): K3 held on DELAY and REVERB. The wheel is the
+-- track (E3) and lands as the focus at the release; its one row is that
+-- track's send into the page's effect (E2), heard at once while it turns, on
+-- the sends row of the floor. K1 puts the sends back. A tap is the page's
+-- throw, KILL or BLOOM, as before (its hold, KILL while held, is its param
+-- `throw_kill` or `throw_bloom` for MIDI). It replaces K1+E1 then E2 as the
+-- way the page names (the user, 2026-11-29: "a bit hidden"); the mix pop's
+-- E2 still sends too.
+ctx.SEND_BASE = { DELAY = "fx_dly", REVERB = "fx_rev" }
+ctx.PICK_ROWS.SEND = { { word = "SEND", id = "send", pct = true } }
+ctx.PICK.SEND = { words = { "T1", "T2", "T3", "T4" }, vals = { 1, 2, 3, 4 },
+  enc = "@pick_track",
+  opened = function(p) p.base = ctx.SEND_BASE[PAGES[p.page]] end,
+  rows = function() return ctx.PICK_ROWS.SEND end,
+  row_id = function(p) return tid_n(ctx.PICK.SEND.vals[p.sel], p.base) end,
+  commit = function(p, v)
+    if math.floor(pget("track_sel", 1) + 0.5) ~= v then params:set("track_sel", v) end
+  end }
+-- K3 on DELAY and REVERB: a tap is the throw `th`, a hold THE SEND
+function ctx.send_k3(th)
+  return { label = th.label, lit = th.lit, pid = th.pid,
+    tap = function() if th.lit() then th.poff() else th.pon() end end,
+    hold = function() ctx.pick_open("SEND", "track_sel", nil) end, hold_at = TAP_FRAMES,
+    hold_label = "SEND", release = function() ctx.pick_close(true) end, pick = true }
+end
+function ctx.pick_open(kind, id, n)
+  local P = ctx.PICK[kind]
+  local cur, sel = math.floor(pget(id, 1) + 0.5), 1
+  local src = (kind == "VOICE" and cur == 7) and 2 or 1
+  if kind == "VOICE" and cur == 7 then cur = 2 end
+  for i, v in ipairs(P.vals) do if v == cur then sel = i end end
+  ctx.pick = { kind = kind, id = id, n = n, sel = sel, page = ctx.page, src = src, slot = 1,
+    row = 1, orig = {} }
+  if P.opened then P.opened(ctx.pick) end
+end
+-- the rows the wheel's choice brings now (nil for none)
+function ctx.pick_rows()
+  local p = ctx.pick
+  local P = p and ctx.PICK[p.kind]
+  local rows = P and P.rows and P.rows(p)
+  if rows and p.row > #rows then p.row = #rows end
+  return rows
+end
+-- the param a row turns (nil for SRC)
+function ctx.pick_row_id(row)
+  local p = ctx.pick
+  if not (p and row and row.id) then return nil end
+  local P = ctx.PICK[p.kind]
+  if P.row_id then return P.row_id(p, row) end
+  return tid_n(p.n or 1, row.id)
+end
+-- the row in the hand, and its word (the footer's E2 word in the picker)
+function ctx.pick_row()
+  local rows = ctx.pick_rows()
+  return rows and rows[ctx.pick.row] or nil
+end
+function ctx.pick_row_word()
+  local r = ctx.pick_row()
+  return r and r.word or "--"
+end
+-- E2 in the picker: the row in the hand
+function ctx.pick_row_turn(d)
+  local p, row = ctx.pick, ctx.pick_row()
+  if not row then return end
+  if row.src then
+    p.src = clamp(p.src + d, 1, #(ctx.PICK[p.kind].src or { 1 }))
+    return
+  end
+  local id = ctx.pick_row_id(row)
+  if not (id and params.lookup[id]) then return end
+  if p.orig[id] == nil then p.orig[id] = params:get(id) end
+  params:delta(id, d)
+end
+-- K2 in a picker with rows: the next row, round
+ctx.PICK_NEXT = { label = "NEXT", act = function()
+    local rows = ctx.pick_rows()
+    if rows then ctx.pick.row = ctx.pick.row % #rows + 1 end
+  end }
+-- EFFECT's E2 in the picker: the slot, and the wheel goes to its type
+function ctx.pick_slot(d)
+  local p = ctx.pick
+  local s = clamp(p.slot + d, 1, 2)
+  if s == p.slot then return end
+  p.slot, p.id = s, ctx.pick_id("EFFECT", p.n, s)
+  p.sel = clamp(math.floor(pget(p.id, 1) + 0.5), 1, #EFFECT_NAMES)
+end
+-- what the say reads after slot 2's type is picked, built once
+ctx.EFFECT_SAY = {}
+for i, w in ipairs(EFFECT_NAMES) do
+  ctx.EFFECT_SAY[i] = i == 1 and "SLOT 2 OFF" or ("SLOT 2 " .. w .. " - K1 SHAPES")
+end
+ctx.throw_mem = throw_mem   -- (FILTER draws OPEN's carved curve as a ghost)
+function ctx.pick_close(commit)
+  local p = ctx.pick
+  ctx.pick = nil
+  if not p then return end
+  if not commit then
+    -- K1, E1, the menu: the rows' knobs go back as they were
+    for id, v in pairs(p.orig) do params:set(id, v) end
+    return
+  end
+  local P = ctx.PICK[p.kind]
+  local v = P.vals[p.sel]
+  if P.commit then return P.commit(p, v) end
+  if p.kind ~= "VOICE" then
+    if math.floor(pget(p.id, 1) + 0.5) ~= v then params:set(p.id, v) end
+    -- the knobs stay on slot 1: say where slot 2's are (the review, finding 8)
+    if p.kind == "EFFECT" and p.slot == 2 then
+      ctx.say(ctx.EFFECT_SAY[v], false)
+    end
+    return
+  end
+  if v == 2 and p.src == 2 then v = 7 end
+  if math.floor(pget(p.id, 1) + 0.5) == v then return end
+  -- OFF remembers the voice, so K2 (ON) brings it back
+  if v == 1 and p.n and ctx.T_ON then ctx.T_ON[p.n].poff(); return end
+  if pget(p.id, 1) == 1 and p.n then fit_new_track(p.n) end
+  params:set(p.id, v)
+end
+-- the def of K3 on VOICE and TRACKS for track n: a tap steps the voice, a
+-- hold is the picker
+function ctx.voice_k3(n)
+  local mid = MODE_ID[n]
+  return { label = "VOICE", tap = function()
+      if pget(mid, 1) == 1 then fit_new_track(n) end
+      cycle_mode(mid)
+    end,
+    hold = function() ctx.pick_open("VOICE", mid, n) end, hold_at = TAP_FRAMES,
+    hold_label = "VOICE", release = function() ctx.pick_close(true) end, pick = true }
+end
 local TAKE_REC = pk("REC", "rec")
 local TAKE_UNDO = function() ctx.take_undo() end
+-- LOAD (the 113th change): K3 on an empty TAKE opens norns's file browser,
+-- the one PARAMS > LOAD opens, and the file it picks goes to the focused
+-- track through its file param (`sample_file`, `t<n>_file`): the load path
+-- every file takes. Held, K3 is UNDO as on a full take.
+ctx.FILE_ID = { "sample_file", "t2_file", "t3_file", "t4_file" }
+function ctx.take_browse()
+  local ok, fs = pcall(require, "fileselect")
+  if not (ok and fs and fs.enter) then
+    take_say("LOAD: PARAMS > TAKE", "no file browser here")
+    return
+  end
+  local id = ctx.FILE_ID[tsel()]
+  fs.enter(_path.audio, function(path)
+    if path and path ~= "cancel" and path ~= "" then params:set(id, path) end
+  end)
+end
+ctx.TAKE_LOAD = { label = "LOAD", tap = function() ctx.take_browse() end,
+  hold = TAKE_UNDO, hold_label = "UNDO" }
 -- per track: TAKE, VOICE and FILTER keys on track n, and the TRACKS page's
 -- K2 (ON) and K3 (MODE) for the focus. ON: a tap latches, a hold plays the
 -- track only while held (the punch law of every key). Off remembers the
@@ -809,18 +1060,14 @@ for n = 1, NTRACKS do
       },
       VOICE = {
         k2 = pk("FRZ", pre .. "pv_freeze"),
-        k3 = { label = "MODE", tap = function()
-            if pget(mid, 1) == 1 then fit_new_track(n) end
-            cycle_mode(mid)
-          end, hold = switch_track, hold_label = nxt },
+        k3 = ctx.voice_k3(n),
       },
       FILTER = {
         k2 = throw("OPEN", { pre .. "cutoff", pre .. "resonance" }, function()
           params:set(pre .. "cutoff", filter_open_cutoff(pget(pre .. "filt_type", 1)))
           params:set(pre .. "resonance", 0)
-        end, "OPEN" .. n),
-        k3 = { label = "TYPE", tap = function() cycle_type(pre .. "filt_type") end,
-          hold = switch_track, hold_label = nxt },
+        end, "OPEN" .. n, "throw_open_" .. n, "FILTER", n),
+        k3 = ctx.type_k3("FILTER", n, function() cycle_type(pre .. "filt_type") end),
       },
       EFFECT = effect_keys(n),
     }
@@ -841,10 +1088,9 @@ for n = 1, NTRACKS do
   }
   -- MODE's tap cycles the voices and skips OFF; held, it turns the track
   -- OFF (K2 mutes a track that is on: the head runs on, and no CPU is saved)
-  T_MODE[n] = { label = "MODE", tap = function()
-    if pget(mid, 1) == 1 then fit_new_track(n) end
-    cycle_mode(mid)
-  end, hold = function() T_ON[n].poff() end, hold_label = "OFF" }
+  -- (TRACKS's K3: the same picker as VOICE's, OFF in its wheel; K2 turns a
+  -- track that is off back on. doc/ui-design-review.md, finding 2)
+  T_MODE[n] = ctx.voice_k3(n)
   -- K2 on a track that is on: MUTE on a tap, SOLO while it is held (from the
   -- frame a tap is over). key_def picks this, or T_ON for a track that is off.
   local function solo_on() ctx.set_solo(n) end
@@ -854,6 +1100,13 @@ for n = 1, NTRACKS do
     tap = mute, hold = solo_on, hold_label = "SOLO", hold_at = TAP_FRAMES, release = solo_off }
   T_SOLO[n] = { label = "SOLO", lit = function() return true end,
     tap = mute, hold = solo_on, hold_label = "SOLO", hold_at = TAP_FRAMES, release = solo_off }
+end
+
+ctx.T_ON = T_ON   -- (the picker's OFF goes through ON's memory)
+-- VOICE K2 on GRAIN on LIVE: LOCK, the ring's lock (the PV freeze)
+ctx.LOCK_K = {}
+for n = 1, NTRACKS do
+  ctx.LOCK_K[n] = pk("LOCK", n == 1 and "pv_freeze" or ("t" .. n .. "_pv_freeze"))
 end
 
 -- ---- the routing (four) -------------------------------------------------
@@ -888,11 +1141,64 @@ local function route_idx()
 end
 local function route_cur() return ROUTES[route_idx()] end
 ctx.route_cur = route_cur
+-- THE FIRST SEND (the 112th change): every send starts at 0, so on a fresh
+-- set WET did nothing. E2 raising the delay's or the reverb's WET from 0 while
+-- no track sends into it sets the focused track's send to half and says so.
+-- The hand on the page only: a PSET, a scene or MIDI moves WET as it is.
+ctx.FIRST_SEND = { delay_mix = "fx_dly", rev_mix = "fx_rev" }
+ctx.FIRST_SAY = {}
+for n = 1, NTRACKS do ctx.FIRST_SAY[n] = "T" .. n .. " SENDS 50%" end
+function ctx.first_send(id)
+  if pget(id, 0) > 0.005 then return end
+  local base = ctx.FIRST_SEND[id]
+  for n = 1, NTRACKS do
+    if pget(tid_n(n, base), 0) > 0.005 then return end
+  end
+  params:set(tid_n(tsel(), base), 0.5)
+  ctx.say(ctx.FIRST_SAY[tsel()], "track " .. tsel() .. " sends half into the "
+    .. (base == "fx_dly" and "delay" or "reverb") .. ": no track sent into it")
+end
 -- K1+E2 on TRACKS: the next or previous destination in the focus's row
 local function route_step(d)
   local first = ROW_FIRST[tsel()]
   local k = clamp(route_idx() + (d > 0 and 1 or -1), first, first + ROW_N - 1)
   params:set("route_sel", k)
+end
+
+-- COPY A TRACK (the 107th change): `copy_from`'s knobs onto the focus. On
+-- TRACKS the K1+K3 arc copies instead of erasing: the first arc picks the
+-- focus as the source, the second copies it onto the track then in focus.
+ctx.COPY_SAY, ctx.COPY_ARM = {}, {}
+for a = 1, NTRACKS do
+  ctx.COPY_SAY[a] = {}
+  ctx.COPY_ARM[a] = "COPY T" .. a .. " - PICK, K1+K3"
+  for b = 1, NTRACKS do
+    ctx.COPY_SAY[a][b] = "T" .. a .. " > T" .. b .. " COPIED - < UNDOES"
+  end
+end
+function ctx.copy_go()
+  local a = clamp(math.floor(pget("copy_from", 1) + 0.5), 1, NTRACKS)
+  local b = tsel()
+  if a == b then
+    ctx.say("COPY - SAME TRACK", false)
+    return false
+  end
+  -- a track that was OFF starts on track 1's window, as ON does
+  if pget(MODE_ID[b], 1) == 1 and pget(MODE_ID[a], 1) ~= 1 then fit_new_track(b) end
+  local moved = Mscenes.copy_track(a, b)
+  ctx.say(ctx.COPY_SAY[a][b], "track " .. a .. " copied onto track " .. b .. ": "
+    .. tostring(moved) .. " knobs moved. The < cell on SCENE undoes it")
+  return true
+end
+function ctx.copy_arc()
+  if not ctx.copy_armed then
+    params:set("copy_from", tsel())
+    ctx.copy_armed = true
+    ctx.say(ctx.COPY_ARM[tsel()], false)
+  else
+    ctx.copy_armed = false
+    pulse("copy_track")
+  end
 end
 
 -- page key defs (+ each page's `erase`: what the K1+K3 arc wipes)
@@ -907,13 +1213,14 @@ local KEYS = {
   },
   VOICE = {
     k2 = pk("FRZ", "pv_freeze"),
-    -- tap = MODE (cycle_mode), hold to the arc = the track switch
-    k3 = { label = "MODE", tap = function() cycle_mode("mode") end,
-      hold = switch_track, hold_label = "TRK 2" },
+    -- tap = the next voice (cycle_mode), hold = THE PICKER
+    k3 = ctx.voice_k3(1),
   },
   -- (TRACKS's keys follow the focus: key_def picks T_ON / T_MODE; these
   -- are track 1's, the shape doc/controls.md documents)
-  TRACKS = { k2 = T_MUTE[1], k3 = T_MODE[1] },
+  -- (the arc copies a track here: the 107th change)
+  TRACKS = { k2 = T_MUTE[1], k3 = T_MODE[1],
+    erase = function() ctx.copy_arc() end, erase_label = "COPY" },
   TAPE = {
     k2 = pk("REC", "tape_rec"),
     k3 = pk("REV", "tape_reverse"),
@@ -934,9 +1241,8 @@ local KEYS = {
     k2 = throw("OPEN", { "cutoff", "resonance" }, function()
       params:set("cutoff", filter_open_cutoff(pget("filt_type", 1)))
       params:set("resonance", 0)
-    end),
-    k3 = { label = "TYPE", tap = function() cycle_type("filt_type") end,
-      hold = switch_track, hold_label = "TRK 2" },
+    end, "OPEN", "throw_open_1", "FILTER", 1),
+    k3 = ctx.type_k3("FILTER", 1, function() cycle_type("filt_type") end),
   },
   EFFECT = effect_keys(1),
   DELAY = {
@@ -944,24 +1250,25 @@ local KEYS = {
     -- both round-trip: tap latches, tap again restores the prior value.
     k2 = throw("INF", { "delay_fb" }, function()   -- dub grab: pin the loop
       params:set("delay_fb", 1)   -- knob max -> ~0.98 fb, a self-sustaining hold
-    end),
-    k3 = throw("KILL", { "delay_mix" }, function()  -- cut the echo send
+    end, nil, "throw_inf", "DELAY"),
+    -- K3 held is THE SEND (the 122nd change)
+    k3 = ctx.send_k3(throw("KILL", { "delay_mix" }, function()  -- cut the echo send
       params:set("delay_mix", 0)
-    end),
+    end, nil, "throw_kill", "DELAY")),
   },
   REVERB = {
     -- WASH swells the tail to a near-infinite hall; BLOOM surges shimmer.
     k2 = throw("WASH", { "rev_decay" }, function()  -- freeze the space
       params:set("rev_decay", 30)
-    end),
+    end, nil, "throw_wash", "REVERB"),
     -- BLOOM always INCREASES: it read a `ctx.shimmer_mem` that nothing in the
     -- codebase ever wrote, so it was permanently the 0.6 fallback — and pulling
     -- shimmer DOWN whenever it already sat above that, which is the opposite of
     -- a surge. Double it, floor at 0.6, ceiling at full.
-    k3 = throw("BLOOM", { "shimmer" }, function() -- shimmer surge
+    k3 = ctx.send_k3(throw("BLOOM", { "shimmer" }, function() -- shimmer surge
       local now = pget("shimmer", 0)
       params:set("shimmer", math.min(1, math.max(0.6, now * 2)))
-    end),
+    end, nil, "throw_bloom", "REVERB")),
   },
   MIX = {
     -- ENG and TAPE are two throws of the same `mix`, so engaging one restores
@@ -970,10 +1277,10 @@ local KEYS = {
     -- out here by hand; the throw engine now does it for any shared param.
     k2 = throw("ENG", { "mix" }, function()   -- crossfade stab to the engine
       params:set("mix", 0)
-    end),
+    end, nil, "throw_eng", "MIX"),
     k3 = throw("TAPE", { "mix" }, function()
       params:set("mix", 1)
-    end),
+    end, nil, "throw_tape", "MIX"),
   },
   PADS = {
     -- a pad under the punch law: hold = gate the slice, tap = fire it
@@ -1035,7 +1342,11 @@ local KEYS = {
           ctx.peek_back = true
         end
       end },
-    k3 = { label = "CAP", act = function() pulse("scene_capture") end },
+    -- K3: a tap captures (at the release since the 119th change), a hold is
+    -- the CHAIN picker: the rule on the wheel, CHANCE and BARS as its rows
+    k3 = { label = "CAP", tap = function() pulse("scene_capture") end,
+      hold = function() ctx.pick_open("CHAIN", "scene_rule", 1) end, hold_at = TAP_FRAMES,
+      hold_label = "CHAIN", release = function() ctx.pick_close(true) end, pick = true },
     -- the slot selected when K1+K3 went DOWN, not when the arc lands a second
     -- later: a running orbit re-aims the selector every leg, and clearing the
     -- slot it wandered to would destroy a scene you did not pick
@@ -1056,13 +1367,36 @@ local ALT_DRY = { label = "DRY", dryerase = true }
 -- throw-to-full, retired to the erode knob itself (VOICE K1+E2 in PLAY).
 local VOICE_HEAL = throw("HEAL", { "erode", "regen" }, function()
   params:set("erode", 0)
-end)
+end, nil, "throw_heal", "VOICE", 1)
 
 local function key_def(n)
   if ctx.alt then
     return n == 2 and ALT_STOP or ALT_DRY
   end
   local page = PAGES[ctx.page]
+  -- a picker whose choice brings rows: K2 steps to the next row (the 114th
+  -- change)
+  -- (THE SEND has one row: K2 stays the page's INF or WASH there)
+  if n == 2 and ctx.pick and ctx.pick.page == ctx.page and ctx.pick_rows()
+      and ctx.pick.kind ~= "SEND" then
+    return ctx.PICK_NEXT
+  end
+  -- an empty TAKE: K3 loads a file into the focused track (the 113th change)
+  if page == "TAKE" and n == 3 and not ctx.wave_any and pget("rec", 0) ~= 1 then
+    return ctx.TAKE_LOAD
+  end
+  if page == "VOICE" and n == 2 then
+    local m = pget(MODE_ID[tsel()], 1)
+    -- an empty VOICE asks as TAKE does, and K2 records; while a pass runs it
+    -- stops it, so a take begun here ends here (the 114th change)
+    if pget("rec", 0) == 1 or (not ctx.wave_any
+        and not (m == 7 and pget(tid("pv_freeze"), 0) ~= 1)) then
+      return TAKE_REC
+    end
+    -- LIVE's K2 is LOCK on every track (the 114th change: on tracks 2 to
+    -- 4 it read FRZ)
+    if m == 7 then return ctx.LOCK_K[tsel()] end
+  end
   if TRACK_PAGES[page] and track2() then
     local tk = T_KEYS[tsel()][page]
     return n == 2 and tk.k2 or tk.k3
@@ -1073,9 +1407,17 @@ local function key_def(n)
     if ctx.solo == t then return T_SOLO[t] end
     return pget(MODE_ID[t], 1) == 1 and T_ON[t] or T_MUTE[t]
   end
-  -- VOICE K2 is mode-contextual, like its encoders: PLAY = HEAL, else FRZ
+  -- VOICE K2 is mode-contextual, like its encoders: PLAY = HEAL, LIVE =
+  -- LOCK (the ring's lock is the PV freeze), else FRZ
+  if page == "VOICE" and n == 2 and pget(MODE_ID[tsel()], 1) == 7 then
+    return ctx.LOCK_K[tsel()]
+  end
   if page == "VOICE" and n == 2 and pget("mode", 5) == 5 then
     return VOICE_HEAL
+  end
+  -- MOTION with a modulator selected: K3 tap PLAY, held the SHAPE picker
+  if page == "MOTION" and n == 3 and pget("mod_focus", 1) > 1.5 then
+    return ctx.MOTION_K3
   end
   local defs = KEYS[page]
   if not defs then return nil end
@@ -1087,6 +1429,11 @@ end
 local function page_erase()
   local defs = KEYS[PAGES[ctx.page]]
   return defs and defs.erase or nil
+end
+-- the arc's word: COPY on TRACKS, ERASE elsewhere
+function ctx.page_erase_label()
+  local defs = KEYS[PAGES[ctx.page]]
+  return defs and defs.erase_label or nil
 end
 
 -- ============================================================================
@@ -1123,7 +1470,10 @@ local ENC_MAP = {
 }
 
 -- VOICE face pair per engine mode (the S-4 move: the encoders always
--- control what you're hearing). mode options: OFF GRAIN WARP PV PLAY CLOUD.
+-- control what you're hearing). mode options: OFF GRAIN WARP PV PLAY CLOUD LIVE.
+-- LIVE's pair is how far behind the write head the grains read (POS) and
+-- their size. K1 keeps scan and pitch, and in LIVE scan is the read's speed
+-- against the write head: 1 follows it, 0 stands, between them it stretches.
 local VOICE_FACE = {
   { "scan", "pitch" },            -- OFF (the universal pair still)
   { "size", "density" },          -- GRAIN
@@ -1131,39 +1481,116 @@ local VOICE_FACE = {
   { "scan", "pitch" },            -- PV
   { "scan", "pitch" },            -- PLAY
   { "size", "density" },          -- CLOUD
+  { "size", "clouds_pos" },       -- LIVE (GRAIN on LIVE: SIZE, then POS)
 }
+ctx.VOICE_FACE = VOICE_FACE
 -- GRAIN's K1 pair: SPRAY (how far grains land from the head) and the pitch
 -- spread. scan and pitch stay on K1 in every other mode.
 local GRAIN_ALT = { "pos_jitter", "grain_pitch_spread" }
+-- LIVE's K1 pair (the 109th change): the feedback and the pitch. The read's
+-- speed (scan, STRETCH) is in PARAMS and MIDI.
+ctx.LIVE_ALT = { "clouds_fb", "pitch" }
 
--- MOTION with a modulator row selected (mod_focus 2 to 5): E3 its depth,
+-- MOTION with a modulator row selected (mod_focus 2 to 9): E3 its depth,
 -- K1+E2 its period, K1+E3 its target. E2 stays the row selector. Picking a
 -- target puts the modulator on the focused track (K1+E1 picks the track).
 local MOTION_LFO, LFO_TRACK = {}, {}
 for i = 1, Mlfo.N do
   local p = "lfo" .. i .. "_"
-  MOTION_LFO[i] = { "@mo_sel", p .. "period", p .. "depth", p .. "target" }
+  MOTION_LFO[i] = { "@mo_sel", p .. "period", p .. "depth", p .. "target", p .. "shape", p .. "src" }
   LFO_TRACK[p .. "target"] = p .. "track"
 end
+-- THE SHAPE PICKER (the 118th change): K3 held on MOTION with a modulator
+-- selected. The wheel is the shape; its rows are the modulator's TRACK and,
+-- for ENV, what it follows (SOURCE), its RISE and its FALL. A tap of K3 is
+-- still PLAY.
+ctx.LFO_SRC = Mlfo.SRC
+ctx.LFO_ROW_ID = {}
+for i = 1, Mlfo.N do
+  ctx.LFO_ROW_ID[i] = {}
+  for _, w in ipairs({ "src", "rise", "fall", "track" }) do
+    ctx.LFO_ROW_ID[i][w] = "lfo" .. i .. "_" .. w
+  end
+end
+do
+  local R = ctx.PICK_ROW
+  R.SOURCE = { word = "SOURCE", id = "src", names = "LFO_SRC" }
+  R.RISE = { word = "RISE", id = "rise", ms = true }
+  R.FALL = { word = "FALL", id = "fall", ms = true }
+  R.TRACK = { word = "TRACK", id = "track", track = true }
+  ctx.PICK_ROWS.ENV = { R.SOURCE, R.RISE, R.FALL, R.TRACK }
+  ctx.PICK_ROWS.WAVE = { R.TRACK }
+end
+ctx.PICK.SHAPE = { words = Mlfo.SHAPES, vals = { 1, 2, 3, 4, 5, 6, 7 }, enc = "@pick_shape",
+  rows = function(p)
+    return ctx.PICK.SHAPE.vals[p.sel] == 6 and ctx.PICK_ROWS.ENV or ctx.PICK_ROWS.WAVE
+  end,
+  row_id = function(p, row) return ctx.LFO_ROW_ID[p.n][row.id] end,
+  commit = function(p, v)
+    if math.floor(pget(p.id, 1) + 0.5) ~= v then params:set(p.id, v) end
+  end }
+-- THE CHAIN PICKER (the 119th change): K3 held on SCENE. The wheel is the
+-- rule (STAY NEXT RND SAME, `scene_rule`), landing at the release; its rows
+-- are the CHANCE that a bar line moves on (`scene_chance`) and the BARS a
+-- scene holds (`scene_hold`).
+do
+  local R = ctx.PICK_ROW
+  R.CHANCE = { word = "CHANCE", id = "scene_chance", pcti = true }
+  R.BARS = { word = "BARS", id = "scene_hold" }
+  ctx.PICK_ROWS.CHAIN = { R.CHANCE, R.BARS }
+end
+ctx.PICK.CHAIN = { words = { "STAY", "NEXT", "RND", "SAME" }, vals = { 1, 2, 3, 4 },
+  enc = "@pick_rule",
+  rows = function() return ctx.PICK_ROWS.CHAIN end,
+  row_id = function(p, row) return row.id end,
+  commit = function(p, v)
+    if math.floor(pget(p.id, 1) + 0.5) ~= v then params:set(p.id, v) end
+  end }
+ctx.MOTION_K3 = { label = "PLAY", lit = function() return pget("motion_play", 0) == 1 end,
+  tap = function() ptoggle("motion_play") end,
+  hold = function()
+    local i = math.floor(pget("mod_focus", 1) + 0.5) - 1
+    if MOTION_LFO[i] then ctx.pick_open("SHAPE", MOTION_LFO[i][5], i) end
+  end, hold_at = TAP_FRAMES, hold_label = "SHAPE",
+  release = function() ctx.pick_close(true) end, pick = true }
 
 -- the param id addressed by encoder n (2 or 3), page + alt + mode aware
 local function enc_param(n)
   local page = PAGES[ctx.page]
+  -- THE MIX POP (K1 held, E1 turned): E3 the focused track's level, E2 its
+  -- pan, or its send on DELAY and REVERB
+  if ctx.pick and ctx.pick.page == ctx.page then
+    if n == 3 then return ctx.PICK[ctx.pick.kind].enc end
+    if n == 2 and ctx.pick_rows() then return "@pick_row" end
+    if n == 2 and ctx.pick.kind == "EFFECT" then return "@pick_slot" end
+    return nil
+  end
+  if ctx.mix_pop then
+    if n == 3 then return "@trk_level" end
+    if n == 2 then return (page == "DELAY" or page == "REVERB") and "@pop_send" or "@trk_pan" end
+    return nil
+  end
   if page == "MOTION" then
     local f = math.floor(pget("mod_focus", 1) + 0.5)
     local m = MOTION_LFO[f - 1]
     if m then
+      -- an ENV follows: K1+E2 is its SOURCE where the others have a PERIOD
+      -- (the 118th change)
+      if n == 2 and ctx.alt and pget(m[5], 1) == 6 then return m[6] end
       if n == 2 then return ctx.alt and m[2] or m[1] end
       if n == 3 then return ctx.alt and m[4] or m[3] end
       return nil
     end
   end
   if page == "VOICE" and not ctx.alt then
-    local f = VOICE_FACE[clamp(pget(tid("mode"), 5), 1, 6)]
+    local f = VOICE_FACE[clamp(pget(tid("mode"), 5), 1, #MODE_NAMES)]
     return tid(n == 2 and f[1] or f[2])
   end
   if page == "VOICE" and ctx.alt and pget(tid("mode"), 5) == 2 then
     return tid(n == 2 and GRAIN_ALT[1] or GRAIN_ALT[2])
+  end
+  if page == "VOICE" and ctx.alt and pget(tid("mode"), 5) == 7 then
+    return tid(n == 2 and ctx.LIVE_ALT[1] or ctx.LIVE_ALT[2])
   end
   -- VOICE's alt pair is mode-contextual too: in PLAY mode the face already IS
   -- scan/pitch, so the alt copy was redundant there — it now carries the
@@ -1222,6 +1649,8 @@ function ctx.menu_keys()
     end
   end
   if ctx.solo then ctx.set_solo(nil) end
+  ctx.mix_pop = false   -- (the menu can take K1's release)
+  ctx.pick = nil        -- (and K3's, with the picker open)
 end
 local function tick_keys()
   -- a key held to the arc on a def with a `hold` (TAKE K3 = UNDO) fires AT
@@ -1262,6 +1691,7 @@ end
 ctx.enc_param = enc_param
 ctx.key_def = key_def
 ctx.page_erase = page_erase
+ctx.tick_keys = tick_keys   -- (a harness lands the arc without the frame clock)
 ctx.ERASE_FRAMES = ERASE_FRAMES
 ctx.TAP_FRAMES = TAP_FRAMES
 -- the frame key n's hold began on, while a def with a `hold` is held on the
@@ -1719,7 +2149,7 @@ end
 -- time it happens. The knobs' actions also mark the strip (strip_wrote): a
 -- burst that starts and ends between two frames still wrote the buffer.
 local function take_writing()
-  return pget("regen", 0) > 0 or Mpages.eroding()
+  return pget("regen", 0) > 0 or Mpages.eroding() or ctx.live_open(ctx.focus())
 end
 local function strip_wrote()
   strip_stale, strip_quiet = true, 0
@@ -1750,6 +2180,8 @@ function ctx.clear_recording()
   -- recording into the freshly cleared buffer, and the rec-stop later built a
   -- window whose first seconds were the erased silence
   if pget("rec", 0) == 1 then ctx.rec_set(0) end
+  -- (FOCUS is declared further down: read here it would be a global)
+  ctx.live_lock(ctx.focus())   -- an open LIVE ring would write into the silence
   engine.clear()
   -- the engine's \clear released a held repeat with it. Through ctx: the
   -- local is declared further down, and read from here it would be a global
@@ -1777,6 +2209,7 @@ end
 -- put a file in the take buffer and make every page agree about it. The
 -- display is read from the FILE: lua cannot see the SC buffer (Mpages.load_wave).
 local function read_into_buffer(path, shown)
+  ctx.live_lock(ctx.focus())   -- an open LIVE ring would write over the file
   engine.read_file(path)
   ctx.wave_any = true    -- audio is in the buffer now, drawable or not — never
                          -- lie "EMPTY" over an audible sample, even for formats
@@ -1932,6 +2365,7 @@ function ctx.take_pset_read(number)
     -- /b_write is async, so an interrupted save can leave _L without _R, and
     -- reading that would zero both buffers then restore a left-only take.
     if util.file_exists(stem .. "_L.wav") and util.file_exists(stem .. "_R.wav") then
+      ctx.live_lock(n)
       buf_track(n)
       engine.read_take(stem)
       if n == FOCUS then
@@ -2050,6 +2484,9 @@ end
 -- is there a state to go back to (TAKE draws its "<" while there is)
 function ctx.undo_ready() return undo_prev ~= nil end
 function ctx.take_undo()
+  -- an open LIVE ring would write over what comes back: lock it, and what
+  -- it left is the state UNDO goes back from
+  if ctx.live_lock(FOCUS) then ctx.undo_mark() end
   if not (undo_prev and engine.read_take) then
     ctx.take_say("UNDO - NOTHING TO GO BACK TO", "UNDO — nothing to go back to")
     return
@@ -2122,6 +2559,164 @@ function ctx.focus_take(n)
 end
 function ctx.focus() return FOCUS end
 
+-- ============================================================================
+-- LIVE (the seventh voice, doc/s4-plan.md)
+-- ============================================================================
+-- A LIVE track writes the line input round its own window, and grains read
+-- behind the write head. The ring is the track's buffer, so a locked ring is
+-- a take that PLAY, PV and WARP can play. K2 on VOICE (pv_freeze) is the lock.
+-- A track that holds a take enters LIVE locked, so nothing is lost. Opening
+-- it writes over the take: the focused track keeps an UNDO copy first, and
+-- the ring opens once that copy is on the card (as REC waits for it). A ring
+-- on another track that holds a take does not open: its UNDO is not here.
+-- The engine's writer lives only while the track is LIVE and open.
+-- AN OPEN RING IS A WRITER, like regen: the strip repaints a second after it
+-- locks, and that marks the state UNDO goes back from. Whatever else puts
+-- material in the buffer (UNDO, a file, a PSET take, REC, a clear) locks
+-- the ring first (`ctx.live_lock`), or the ring writes over it.
+-- (one table: this chunk is at Lua's limit of 200 locals)
+-- wait: the track whose ring waits for the copy. auto[n]: LIVE locked track
+-- n itself on the way in, so it unlocks on the way out: a MODE cycle through
+-- LIVE must not leave GRAIN or PV frozen. since[n]: the frame track n's ring
+-- opened, nil while it is shut.
+local LV = { MODE = 7, wait = nil, auto = {}, since = {} }
+function LV.freeze_id(n) return n == 1 and "pv_freeze" or ("t" .. n .. "_pv_freeze") end
+function LV.mode_id(n) return n == 1 and "mode" or ("t" .. n .. "_mode") end
+function LV.send(n, v)
+  local f = engine[LV.freeze_id(n)]
+  if f then f(v) end
+end
+-- a save writes at least the ring's window
+function LV.cover(n)
+  local hi = pget(tid_n(n, "pos_end"), 1)
+  if n == FOCUS then
+    ctx.take_len = math.max(ctx.take_len or 0, hi)
+  else
+    TAKES[n].take_len = math.max(TAKES[n].take_len or 0, hi)
+  end
+end
+-- keep the track's state in step with its ring: open while LIVE and unlocked
+function LV.sync(n)
+  local open = pget(LV.mode_id(n), 1) == LV.MODE and pget(LV.freeze_id(n), 0) == 0
+  if open and not LV.since[n] then
+    LV.since[n] = ctx.frame or 0
+    -- the ring replaces the material: a job in flight for the old take is
+    -- dropped, and the cuts, SNAP and the erosion's age go with it
+    if n == FOCUS then
+      local keep = ctx.take_len or 0
+      buffer_replaced()
+      ctx.take_len = keep
+    end
+    LV.cover(n)
+  elseif not open and LV.since[n] then
+    local ran = (ctx.frame or 0) - LV.since[n]
+    LV.since[n] = nil
+    -- a ring that ran a second is material. One that a K3 cycle passed
+    -- through on an empty track is not: the track stays EMPTY
+    if (take_of(n)) or ran >= FPS then
+      if n == FOCUS then ctx.wave_any = true else TAKES[n].wave_any = true end
+      LV.cover(n)
+    end
+    if n == FOCUS then strip_wrote() end
+  end
+end
+function ctx.live_open(n) return LV.since[n] ~= nil end
+-- lock track n's ring, and call off an opening that waits. True when a ring
+-- that was open is now locked
+function ctx.live_lock(n)
+  if LV.wait == n then LV.wait = nil end
+  if not LV.since[n] then return false end
+  params:set(LV.freeze_id(n), 1, true)
+  LV.send(n, 1)
+  LV.sync(n)
+  return true
+end
+-- GRAIN's SOURCE (the ninety-seventh change): `grain_src` and its twins,
+-- TAKE or LIVE. It is a view of the mode: LIVE is GRAIN on LIVE, so the
+-- mode stays the one truth (and every PSET reads as it did). Setting the
+-- source on GRAIN moves the mode, and the mode keeps the source in step.
+ctx.SRC_ID = { "grain_src", "t2_grain_src", "t3_grain_src", "t4_grain_src" }
+function ctx.add_grain_src(n)
+  local id = ctx.SRC_ID[n]
+  params:add_option(id, (n == 1 and "" or ("t" .. n .. " ")) .. "grain source", { "TAKE", "LIVE" }, 1)
+  params:set_action(id, function(v)
+    local mid = LV.mode_id(n)
+    local m = math.floor(pget(mid, 1) + 0.5)
+    if v == 2 and m == 2 then params:set(mid, LV.MODE)
+    elseif v == 1 and m == LV.MODE then params:set(mid, 2) end
+  end)
+end
+function ctx.live_mode(n, v)
+  local sid = ctx.SRC_ID[n]
+  if params.lookup[sid] then params:set(sid, v == LV.MODE and 2 or 1, true) end
+  local f = engine[LV.mode_id(n)]
+  if v == LV.MODE and pget(LV.freeze_id(n), 0) == 0 and (take_of(n)) then
+    -- (set first, so the engine never makes a writer over the take)
+    params:set(LV.freeze_id(n), 1, true)
+    LV.send(n, 1)
+    LV.auto[n] = true
+    if n == FOCUS then take_say("LIVE LOCKED - K2 OPENS", "LIVE: the take is kept, K2 opens the ring") end
+  end
+  -- an empty track opens at once: empty is the state UNDO goes back to
+  if v == LV.MODE and n == FOCUS and undo_cur == nil and pget(LV.freeze_id(n), 0) == 0 then
+    ctx.undo_mark()
+  end
+  if f then f(v - 1) end
+  if v ~= LV.MODE and LV.wait == n then LV.wait = nil end
+  if v ~= LV.MODE and LV.auto[n] then
+    LV.auto[n] = nil
+    if pget(LV.freeze_id(n), 0) == 1 then
+      params:set(LV.freeze_id(n), 0, true)
+      LV.send(n, 0)
+    end
+  end
+  LV.sync(n)
+end
+function ctx.live_freeze(n, v)
+  LV.auto[n] = nil
+  local live = pget(LV.mode_id(n), 1) == LV.MODE
+  if v == 0 and live and (take_of(n)) and not LV.since[n] then
+    -- the take before the ring is what UNDO brings back
+    params:set(LV.freeze_id(n), 1, true)
+    if n ~= FOCUS then
+      -- (a scene, MIDI or OSC): its UNDO is not on this track, so the take stays
+      take_say("LIVE T" .. n .. " KEPT - OPEN IT THERE",
+        "LIVE: track " .. n .. " holds a take, so its ring opens only in focus")
+      return
+    end
+    if LV.wait == n then
+      -- a second press while it waits: the opening is called off
+      LV.wait = nil
+      take_say("LIVE CALLED OFF", "LIVE: the opening is called off")
+      return
+    end
+    ctx.undo_mark()
+    LV.wait = n
+    if not ctx.undo_settled() then
+      take_say("LIVE - KEEPING UNDO", "LIVE waits for the UNDO copy to be written")
+    end
+    ctx.live_tick()
+    return
+  end
+  if v == 0 and live and n == FOCUS and undo_cur == nil and not LV.since[n] then
+    ctx.undo_mark()
+  end
+  LV.send(n, v)
+  LV.sync(n)
+end
+function ctx.live_tick()
+  if not LV.wait then return end
+  local n = LV.wait
+  if n ~= FOCUS or pget(LV.mode_id(n), 1) ~= LV.MODE then LV.wait = nil; return end
+  if ctx.undo_settled() then
+    LV.wait = nil
+    params:set(LV.freeze_id(n), 0, true)
+    LV.send(n, 0)
+    LV.sync(n)
+    take_say("LIVE OPEN", "LIVE: the ring writes")
+  end
+end
+
 -- LOAD A FILE INTO TRACK n (its `t<n>_file` param, and the presets): the
 -- focused track loads exactly as the take does; another track loads into its
 -- own buffer through buf_track, draws its own strip, keeps its own take state,
@@ -2138,6 +2733,7 @@ function ctx.track_load(n, path)
     "track " .. n,
     function(file, shown)
       if n == FOCUS then read_into_buffer(file, shown); return end
+      ctx.live_lock(n)
       buf_track(n)
       engine.read_file(file)
       buf_track(FOCUS)
@@ -2704,10 +3300,17 @@ for n = 1, NTRACKS do
   for _, id in ipairs({ "drive", "crush", "effect", "effect2", "cutoff", "resonance" }) do
     DRY_IDS[#DRY_IDS + 1] = pre .. id
   end
+  if n > 1 then DRY_IDS[#DRY_IDS + 1] = pre .. "clouds_fb" end   -- (the 109th change)
 end
 ctx.DRY_IDS = DRY_IDS
 function ctx.dry_lit() return throw_mem.DRY ~= nil end
+-- DRY's param is `throw_dry` (the 104th change). The K1+K3 tap and the grid's
+-- DRY pad set it to the other value; its action calls ctx.dry_apply.
+ctx.THROW_KEY.DRY = "throw_dry"
 function ctx.fx_dry()
+  params:set("throw_dry", throw_mem.DRY and 0 or 1)
+end
+function ctx.dry_apply()
   if throw_mem.DRY then
     throw_restore("DRY")
     print("four: DRY again: the wet path is back")
@@ -2727,6 +3330,8 @@ function ctx.fx_dry()
   params:set("clouds_fb", 0)
   for n = 1, NTRACKS do
     local pre = n == 1 and "" or ("t" .. n .. "_")
+    -- LIVE's feedback on every track (the 109th change): DRY leaves no loop
+    if n > 1 then params:set(pre .. "clouds_fb", 0) end
     params:set(pre .. "drive", 0)
     params:set(pre .. "crush", 0)
     params:set(pre .. "effect", 1)
@@ -2862,8 +3467,13 @@ local function init_params()
         params:set("rec", 0)
         return
       end
-      -- the take before the pass is what UNDO brings back. A take that a
-      -- PSET restored on another track has no mark yet: mark it now
+      -- the take before the pass is what UNDO brings back. An open LIVE ring
+      -- stops first, and what it left is that take. A take that a PSET
+      -- restored on another track has no mark yet: mark it now
+      if ctx.live_lock(FOCUS) then
+        ctx.undo_mark()
+        strip_stale = false   -- (its repaint would mark again during the pass)
+      end
       if undo_cur == nil and ctx.wave_any then ctx.undo_mark() end
       -- ...and the pass waits until that copy is on the card (undo_settled)
       if not ctx.undo_settled() then
@@ -3139,7 +3749,7 @@ local function init_params()
     controlspec.new(-2, 2, "lin", 0, 1.0, "x"))
   add_eng_control("pos_jitter", "jitter", unit(0.0))
 
-  params:add_group("grp_grain", "voice - grain", 9)
+  params:add_group("grp_grain", "voice - grain", 12)
   add_eng_control("size", "size",
     controlspec.new(0.01, 0.5, "exp", 0, 0.1, "s"))
   add_eng_control("density", "density",
@@ -3178,6 +3788,13 @@ local function init_params()
   add_eng_control("grain_pitch_spread", "pitch spread",
     controlspec.new(0, 12, "lin", 0, 0.0, "st"))
   add_eng_option("grain_shape", "grain shape", { "HANN", "WELCH", "PERC" }, 1)
+  -- THE THREE GRAIN RANDOMS of GRAIN and LIVE (the 108th change), read at each
+  -- grain's trigger: the chance a grain plays backwards, the scale the detune
+  -- snaps to (the pitch spread is its reach: 12 st is four steps each way),
+  -- and how far each grain's level is thrown (with FourStretch only)
+  add_eng_control("grain_rev", "grain reverse", unit(0.0))
+  add_eng_option("grain_scale", "pitch scale", ctx.GRAIN_SCALES, 1)
+  add_eng_control("grain_amp", "grain level rand", unit(0.0))
 
   -- MiClouds granular controls (CLOUD mode uses the Clouds voice when
   -- mi-UGens are installed; on the GrainBuf fallback these are stored but
@@ -3185,21 +3802,27 @@ local function init_params()
   -- shared size/density/spread/pitch already remap to Clouds; these are the
   -- Clouds-specific attributes. PARAMS (and MIDI) only: VOICE's GRAIN face
   -- carries size/density.
-  params:add_group("grp_clouds", "voice - clouds", 5)
+  params:add_group("grp_clouds", "voice - clouds", 6)
   add_eng_control("clouds_pos", "grain position", unit(0.5))
   add_eng_control("clouds_tex", "grain texture", unit(0.5))
   add_eng_control("clouds_fb", "grain feedback", unit(0.0))
   add_eng_option("clouds_mode", "clouds mode",
     { "GRANULAR", "STRETCH", "LOOP", "SPECTRAL" }, 1)
   add_eng_control("clouds_lofi", "grain lofi", unit(0.0))
+  -- LIVE's delay in beats (the 109th change): the grain position follows the
+  -- clock (Lua only, no engine command)
+  params:add_option("live_sync", "live delay sync", ctx.LIVE_SYNC_NAMES, 1)
+  params:set_action("live_sync", function() ctx.live_sync_tick(true) end)
 
-  params:add_group("grp_stretch", "voice - stretch", 5)
+  params:add_group("grp_stretch", "voice - stretch", 6)
   -- mode swaps the playback synth in the engine: only the active algorithm
   -- costs CPU; OFF frees the SC voice entirely
   -- PLAY (clean straight loop = the exact recorded sample) is the
   -- DEFAULT so a fresh take plays back untouched; GRAIN/WARP/PV are switched
   -- on for mangling. appended (not reordered) so 1..4 keep their meaning.
   add_eng_option("mode", "mode", MODE_NAMES, 5)
+  params:set_action("mode", function(v) ctx.live_mode(1, v) end)
+  ctx.add_grain_src(1)
   add_eng_control("warp_window", "warp window",
     controlspec.new(0.05, 0.5, "exp", 0, 0.25, "s"))
   params:add_number("warp_overlaps", "warp overlaps", 1, 8, 4)
@@ -3208,6 +3831,7 @@ local function init_params()
   end)
   add_eng_control("warp_rand", "warp rand", unit(0.0))
   add_eng_binary("pv_freeze", "pv freeze")
+  params:set_action("pv_freeze", function(v) ctx.live_freeze(1, v) end)
 
   params:add_group("grp_tape", "tape", 9)
   params:add_binary("tape_rec", "tape record", "toggle", 0)
@@ -3336,7 +3960,7 @@ local function init_params()
   -- grain knobs, filter and level. Each id is track 1's with a `t<n>_`
   -- prefix, with the same range, so a knob means the same thing on every
   -- track. OFF by default: a track costs nothing until it is switched on.
-  params:add_group("grp_tracks", "tracks", 6)
+  params:add_group("grp_tracks", "tracks", 8)
   -- which track VOICE and FILTER address (K3 held on either page steps it),
   -- and the ROUTE grid's cursor
   params:add_number("track_sel", "track (focus)", 1, NTRACKS, 1)
@@ -3346,13 +3970,19 @@ local function init_params()
     params:add_binary(ctx.MUTE_ID[n], "t" .. n .. " mute", "toggle", 0)
     params:set_action(ctx.MUTE_ID[n], function() ctx.level_send(n) end)
   end
+  -- COPY A TRACK (the 107th change): every knob of `copy from` that a scene
+  -- holds onto the track in focus; the < cell on SCENE undoes it
+  params:add_option("copy_from", "copy from", { "T1", "T2", "T3", "T4" }, 1)
+  add_momentary("copy_track", "copy to focus", function() ctx.copy_go() end)
   for n = 2, NTRACKS do
     local pre, lab = "t" .. n .. "_", "t" .. n .. " "
-    params:add_group("grp_t" .. n, "track " .. n, 35)
+    params:add_group("grp_t" .. n, "track " .. n, 40)
     -- its own material from a file (the take of track n), like `sample_file`
     params:add_file(pre .. "file", lab .. "load file", _path.audio)
     params:set_action(pre .. "file", function(f) ctx.track_load(n, f) end)
     add_eng_option(pre .. "mode", lab .. "mode", MODE_NAMES, 1)
+    params:set_action(pre .. "mode", function(v) ctx.live_mode(n, v) end)
+    ctx.add_grain_src(n)
     add_eng_control(pre .. "level", lab .. "level", controlspec.new(0, 1.5, "lin", 0, 1.0, ""),
       function(v) return v * ctx.track_gain(n) end)
     add_eng_control(pre .. "pos_start", lab .. "win start", fine_unit(0.0))
@@ -3380,12 +4010,17 @@ local function init_params()
     add_eng_control(pre .. "grain_pitch_spread", lab .. "pitch spread",
       controlspec.new(0, 12, "lin", 0, 0.0, "st"))
     add_eng_option(pre .. "grain_shape", lab .. "grain shape", { "HANN", "WELCH", "PERC" }, 1)
+    add_eng_control(pre .. "grain_rev", lab .. "grain reverse", unit(0.0))
+    add_eng_option(pre .. "grain_scale", lab .. "pitch scale", ctx.GRAIN_SCALES, 1)
+    add_eng_control(pre .. "grain_amp", lab .. "grain level rand", unit(0.0))
     add_eng_control(pre .. "clouds_pos", lab .. "grain position", unit(0.5))
     add_eng_control(pre .. "clouds_tex", lab .. "grain texture", unit(0.5))
     add_eng_control(pre .. "clouds_fb", lab .. "grain feedback", unit(0.0))
     add_eng_option(pre .. "clouds_mode", lab .. "clouds mode",
       { "GRANULAR", "STRETCH", "LOOP", "SPECTRAL" }, 1)
     add_eng_control(pre .. "clouds_lofi", lab .. "grain lofi", unit(0.0))
+    params:add_option(pre .. "live_sync", lab .. "live delay sync", ctx.LIVE_SYNC_NAMES, 1)
+    params:set_action(pre .. "live_sync", function() ctx.live_sync_tick(true) end)
     add_eng_control(pre .. "warp_window", lab .. "warp window",
       controlspec.new(0.05, 0.5, "exp", 0, 0.25, "s"))
     params:add_number(pre .. "warp_overlaps", lab .. "warp overlaps", 1, 8, 4)
@@ -3395,6 +4030,7 @@ local function init_params()
     end)
     add_eng_control(pre .. "warp_rand", lab .. "warp rand", unit(0.0))
     add_eng_binary(pre .. "pv_freeze", lab .. "pv freeze")
+    params:set_action(pre .. "pv_freeze", function(v) ctx.live_freeze(n, v) end)
     add_eng_option(pre .. "filt_type", lab .. "filter type", { "LP", "HP", "BP" }, 1)
     add_eng_control(pre .. "cutoff", lab .. "cutoff", controlspec.new(20, 20000, "exp", 0, 20000, "hz"))
     add_eng_control(pre .. "resonance", lab .. "resonance", unit(0.0))
@@ -3486,6 +4122,35 @@ local function init_params()
     if pget("beat_repeat", 0) ~= 1 then return end
     if repeat_on then engine.beat_repeat(repeat_secs()) else repeat_start() end
   end)
+
+  -- THE THROWS (the 104th change): every throw a key holds is a momentary
+  -- param, 1 exactly while its snapshot exists, so MIDI and PARAMS reach
+  -- it from any page. None rides a PSET: a latched throw saved as 1 would
+  -- fire at a load.
+  params:add_group("grp_throws", "throws", 12)
+  local throws = {
+    { "throw_open_1", "open t1" }, { "throw_open_2", "open t2" },
+    { "throw_open_3", "open t3" }, { "throw_open_4", "open t4" },
+    { "throw_inf", "delay inf" }, { "throw_kill", "delay kill" },
+    { "throw_wash", "reverb wash" }, { "throw_bloom", "reverb bloom" },
+    { "throw_eng", "mix engine" }, { "throw_tape", "mix tape" },
+    { "throw_heal", "heal" }, { "throw_dry", "dry" },
+  }
+  for _, t in ipairs(throws) do
+    local id = t[1]
+    params:add_binary(id, t[2], "momentary", 0)
+    if params.set_save then params:set_save(id, false) end
+    if id == "throw_dry" then
+      params:set_action(id, function(v)
+        if (v == 1) ~= ctx.dry_lit() then ctx.dry_apply() end
+      end)
+    else
+      params:set_action(id, function(v)
+        local d = ctx.THROWS[id]
+        if v == 1 then d.engage() else d.release() end
+      end)
+    end
+  end
 
   -- polyphonic voices: the per-note/per-pad layer that coexists with the
   -- drone. `pad_input` reroutes MIDI + grid note-pads to voices instead of
@@ -3616,7 +4281,9 @@ local function init_params()
       return ids[v]
     end)
   -- which rows MOTION's encoders address: the lanes, or one modulator
-  params:add_option("mod_focus", "motion focus", { "LANES", "LFO 1", "LFO 2", "LFO 3", "LFO 4" }, 1)
+  -- (append-only: the 118th change added LFO 5 to LFO 8)
+  params:add_option("mod_focus", "motion focus",
+    { "LANES", "LFO 1", "LFO 2", "LFO 3", "LFO 4", "LFO 5", "LFO 6", "LFO 7", "LFO 8" }, 1)
   params:add_control("motion_depth", "motion depth", unit(1.0))
   -- settable loop length (K1+E2 on MOTION). 0 = AUTO (the recorded length);
   -- >0 retimes the loop's playback SPEED without touching the stored gesture.
@@ -3633,7 +4300,7 @@ local function init_params()
   -- and the whole point is a footswitch that captures, recalls, rescues or
   -- throws. every action fires on the press edge (v == 1) only — a stray 0
   -- from params:bang() or a pset read must never do anything.
-  params:add_group("grp_scene", "scenes", 13)
+  params:add_group("grp_scene", "scenes", 17)
   -- ONE selector, three jobs: the slot K2 recalls, K3 captures into, and the
   -- morph aims at (B, the crossfader's right end).
   -- slot 0 is the ◄ cell — the way back (mscenes branches on it)
@@ -3686,6 +4353,17 @@ local function init_params()
   -- buffer or the tape audio.
   add_momentary("scene_safe_capture", "mark safe state", Mscenes.safe_capture)
   add_momentary("scene_safe_restore", "restore safe state", Mscenes.safe_restore)
+  -- SCENES THAT CHAIN (the 106th change): after a landing, `scene bars` bar
+  -- lines, then a draw of `scene chance`, then the rule's next scene. One
+  -- rule for the bank. Program Change 0 to 7 recalls slots 1 to 8 when
+  -- `program change` is on (it starts off: an Octatrack sends one at every
+  -- pattern change).
+  params:add_option("scene_rule", "scene rule", { "STAY", "NEXT", "RANDOM", "SAME" }, 1)
+  params:set_action("scene_rule", function() Mscenes.chain_rule() end)
+  params:add_number("scene_chance", "scene chance", 0, 100, 100,
+    function(p) return math.floor(p:get() + 0.5) .. "%" end)
+  params:add_number("scene_hold", "scene bars", 1, 64, 4)
+  params:add_binary("scene_pc", "program change", "toggle", 0)
   -- chaos: HOLD it for a bounded random throw, release to land back on the
   -- safe state (it marks one for you if you never did). a footswitch or grid
   -- pad you can lean on — the release is what makes it safe to press.
@@ -3763,6 +4441,7 @@ local function init_params()
     -- PSET saved while the tape recorded opened a pass against the OLD
     -- session; its disarm then re-cut the loop just restored.
     tape_arm_phase, tape_arm_was = nil, nil
+    ctx.live_sync_count()   -- a silent read fires no live_sync action
     -- norns saves a momentary binary like any other, so a PSET saved while
     -- a footswitch held the repeat loads it held, with no release to come
     if pget("beat_repeat", 0) == 1 then params:set("beat_repeat", 0) end
@@ -3791,6 +4470,48 @@ end
 -- norns callbacks
 -- ============================================================================
 
+ctx.GRAIN_SCALES = { "FREE", "OCT", "5TH", "MIN", "MAJ" }
+-- LIVE's DELAY IN BEATS (the 109th change). With `live_sync` other than FREE
+-- the clock owns POS: clouds_pos = sqrt(secs / 4) (the delay is POS squared
+-- times 4 s), the seconds clamped to 0.005 to 4. A hand's turn is put back
+-- the next frame, as on DELAY.
+ctx.LIVE_SYNC_NAMES = { "FREE", "1/16", "1/8", "1/8.", "1/4", "1/4.", "1/2", "1 BAR" }
+ctx.LIVE_BEATS = { 0, 0.25, 0.5, 0.75, 1, 1.5, 2, 4 }
+ctx.LIVE_SYNC_ID, ctx.LIVE_POS_ID, ctx.LIVE_MODE_ID = {}, {}, {}
+for n = 1, NTRACKS do
+  local pre = n == 1 and "" or ("t" .. n .. "_")
+  ctx.LIVE_SYNC_ID[n], ctx.LIVE_POS_ID[n] = pre .. "live_sync", pre .. "clouds_pos"
+  ctx.LIVE_MODE_ID[n] = n == 1 and "mode" or (pre .. "mode")
+end
+-- ctx.live_synced: some track's live_sync is above FREE. The live_sync
+-- actions (through the forced tick) and a PSET read count it again, so the
+-- frame tick costs nothing while no track is synced (the 124th change).
+ctx.live_synced = false
+function ctx.live_sync_count()
+  local any = false
+  for n = 1, NTRACKS do
+    if math.floor(pget(ctx.LIVE_SYNC_ID[n], 1) + 0.5) > 1 then any = true end
+  end
+  ctx.live_synced = any
+end
+function ctx.live_sync_tick(force)
+  if force then ctx.live_sync_count() end
+  if not ctx.live_synced then return end
+  local t = ctx.tempo()
+  if not (t and t > 0) then return end
+  for n = 1, NTRACKS do
+    local s = math.floor(pget(ctx.LIVE_SYNC_ID[n], 1) + 0.5)
+    if s > 1 and math.floor(pget(ctx.LIVE_MODE_ID[n], 1) + 0.5) == 7 then
+      local secs = clamp(ctx.LIVE_BEATS[s] * 60 / t, 0.005, 4)
+      local want = math.sqrt(secs / 4)
+      local id = ctx.LIVE_POS_ID[n]
+      if force or math.abs(pget(id, want) - want) > 0.0025 then
+        params:set(id, want)
+        if ctx.motion and ctx.motion.account then ctx.motion.account(id) end
+      end
+    end
+  end
+end
 function init()
   print("four: init() called")
   init_params()
@@ -3811,6 +4532,11 @@ function init()
   end
   ctx.splash_from = ctx.frame      -- the opening picture, see Mpages.redraw
   print("four: init() done, params built")
+  -- the grain randoms came with the 108th change (count 211): an older engine
+  -- has no such command, and norns only warns at each send
+  if engine.commands and not engine.commands.grain_rev then
+    print("four: the engine is older than the 108th change - SYSTEM > RESTART")
+  end
 
   -- four's own plugin: the binary shipped for this machine goes where
   -- SuperCollider finds it (lib/mplugin.lua), and is heard after a RESTART.
@@ -3862,7 +4588,7 @@ function init()
     end
   end
   watch("play_phase", function(v) ctx.play_phase = v end)
-  watch("play_phase2", function(v) ctx.play_phase2 = v; ctx.play_phases[2] = v end)
+  watch("play_phase2", function(v) ctx.play_phases[2] = v end)
   watch("play_phase3", function(v) ctx.play_phases[3] = v end)
   watch("play_phase4", function(v) ctx.play_phases[4] = v end)
   watch("rec_phase", ctx.head_poll)
@@ -3893,6 +4619,7 @@ function init()
     ctx.frame = ctx.frame + 1
     ctx.idle_dim = ctx.frame - ctx.last_input > FPS * 120
     sync_delay_time()    -- keep a synced delay on the clock (writes when off)
+    ctx.live_sync_tick()  -- ...and a synced LIVE delay (the 109th change)
     sync_window_len()    -- ...and a locked window's length, on a tempo move
     sync_locks()         -- ...and every locked track's (the sixty-ninth change)
     tick_rec_wait()        -- a start-on-sound take begins at the sound
@@ -3902,12 +4629,15 @@ function init()
       ctx.arm_waiting = false
       if pget("rec", 0) == 0 then params:set("rec", 1) end
     end
+    ctx.live_tick()        -- a LIVE ring that waited for the UNDO copy opens
     Msample.tick()         -- AUTOSAMPLE: the next note out, or the end of the pass
     Mpages.erosion_tick()  -- count loop passes while the take erodes
     tick_take_strip()      -- repaint the strip once regen and erosion stop
     Mwav.load_tick()   -- fill a loaded/restored waveform a batch/frame
     -- the meters: read only while TRACKS shows them
-    local meters = PAGES[ctx.page] == "TRACKS"
+    -- (and while a modulator follows a track: FOLLOW, the 105th change)
+    local meters = PAGES[ctx.page] == "TRACKS" or ctx.mix_pop == true
+      or Mlfo.follows()
     if meters ~= ctx.meters_on then
       ctx.meters_on = meters
       for _, p in ipairs(ctx.meter_polls) do
@@ -4017,6 +4747,7 @@ end
 -- draws the overlay while this is armed).
 function ctx.step_page(d)
   ctx.page = clamp(ctx.page + d, 1, #PAGES)
+  if PAGES[ctx.page] ~= "TRACKS" then ctx.copy_armed = false end   -- (a copy's pick)
   ctx.page_flash = ctx.frame + math.floor(FPS * 0.7)
 end
 
@@ -4027,13 +4758,53 @@ local k1_down, k1_used, k1_last_tap = nil, false, nil
 function enc(n, d)
   ctx.last_input = ctx.frame
   if ctx.alt then k1_used = true end
+  -- K3 down on a key whose hold is a picker, and E2 or E3 turns before the
+  -- hold is due: the turn says it is a hold, so the picker opens now and
+  -- takes this turn (the 122nd change: K3+E2 on DELAY is one gesture). The
+  -- release then closes it and does not tap.
+  local k3 = key_state[3]
+  if n > 1 and ctx.held[3] and not ctx.alt and k3.def and k3.def.pick
+      and not k3.fired and k3.page == ctx.page then
+    k3.fired = true
+    k3.def.hold()
+  end
+  if ctx.pick then
+    -- THE PICKER: E3 turns the wheel one row a detent, and moves no param
+    if n == 1 or ctx.pick.page ~= ctx.page then
+      ctx.pick_close(false)
+    else
+      if n == 3 then
+        local P = ctx.PICK[ctx.pick.kind]
+        ctx.pick.sel = clamp(ctx.pick.sel + d, 1, #P.words)
+      elseif n == 2 and ctx.pick_rows() then
+        ctx.pick_row_turn(d)
+        ctx.flash_id, ctx.flash_until = "@pick_row", ctx.frame + math.floor(FPS * 0.7)
+      elseif n == 2 and ctx.pick.kind == "EFFECT" then
+        ctx.pick_slot(d)
+      end
+      redraw()
+      return
+    end
+  end
   if n == 1 then
     if ctx.alt then
       -- (four) K1+E1 picks the TRACK from any page, the S-4's track
       -- buttons on a knob: the badge in the header and the page name pop
       -- show where you landed. The scene morph lives on SCENE (E3).
-      params:delta("track_sel", d)
-      ctx.page_flash = ctx.frame + math.floor(FPS * 0.7)
+      -- THE MIX POP (the ninety-fourth change): on every page but TRACKS
+      -- the first detent opens the pop on the track in the focus, and the
+      -- later ones change the track (doc/ui-design-review.md, finding 1).
+      -- K1's release closes it.
+      if PAGES[ctx.page] == "TRACKS" then
+        params:delta("track_sel", d)
+        ctx.page_flash = ctx.frame + math.floor(FPS * 0.7)
+      elseif not ctx.mix_pop then
+        ctx.mix_pop, ctx.page_flash = true, nil
+        local more = d > 0 and d - 1 or d + 1
+        if more ~= 0 then params:delta("track_sel", more) end
+      else
+        params:delta("track_sel", d)
+      end
     else
       ctx.step_page(d)
     end
@@ -4052,9 +4823,8 @@ function enc(n, d)
       -- source). Another clock sets it: the turn says so and moves nothing.
       local src = ctx.clock_source()
       if src ~= "internal" or not params.lookup["clock_tempo"] then
-        ctx.pop_text = "TEMPO: " .. (src == "internal" and "PARAMS"
-          or CLOCK_WORD[src] or string.upper(src))
-        ctx.pop_until = ctx.frame + math.floor(FPS * 0.9)
+        ctx.say("TEMPO: " .. (src == "internal" and "PARAMS"
+          or CLOCK_WORD[src] or string.upper(src)), false)
       else
         params:delta("clock_tempo", d)
       end
@@ -4066,7 +4836,7 @@ function enc(n, d)
       if k >= 1 and k <= #SRC_NAMES then params:set("rec_source", k) end
     -- these address whichever track or send is selected, so they resolve to a
     -- param id at turn time rather than being fixed in ENC_MAP
-    elseif id == "@route_amt" or id == "@trk_level" then
+    elseif id == "@route_amt" or id == "@trk_level" or id == "@trk_pan" or id == "@pop_send" then
       -- delta the REAL param, but keep `id` as the compound target: the footer
       -- matches its flash against the slot's id, and the resolver turns it back
       -- into a value for display. (@win_move works for exactly this reason.)
@@ -4075,19 +4845,22 @@ function enc(n, d)
       else params:delta(real, fine_delta(real, d)) end
     elseif id == "@mo_sel" then
       -- one walk over the rows MOTION draws: no lane (0), the lanes, then
-      -- the four modulators
+      -- the eight modulators, grouped by track (Mlfo.order, the 118th change)
       local n = #ctx.motion.lane_ids
       local f = math.floor(pget("mod_focus", 1) + 0.5)
-      local cur = f > 1 and n + f - 1
+      Mlfo.order()
+      local cur = f > 1 and n + Mlfo.POS[f - 1]
         or clamp(math.floor(pget("motion_lane", 0) + 0.5), 0, n)
       local nxt = clamp(cur + d, 0, n + Mlfo.N)
       if nxt > n then
-        params:set("mod_focus", nxt - n + 1)
+        params:set("mod_focus", Mlfo.ORD[nxt - n] + 1)
       else
         params:set("mod_focus", 1)
         params:set("motion_lane", nxt)
       end
     elseif id and params.lookup[id] then
+      -- the first WET on a set with no send gives the focus one (the 112th change)
+      if ctx.FIRST_SEND[id] and d > 0 then ctx.first_send(id) end
       params:delta(id, fine_delta(id, d))
       -- a modulator's target picked on MOTION: it moves the focused track's
       if LFO_TRACK[id] then params:set(LFO_TRACK[id], tsel()) end
@@ -4095,8 +4868,9 @@ function enc(n, d)
       id = nil
     end
     if id then
-      -- mark the param actively-turning: its footer value swells for ~1.2s
-      ctx.flash_id, ctx.flash_until = id, ctx.frame + math.floor(FPS * 1.2)
+      -- mark the param actively-turning: the value pop stays 0.7 s after
+      -- the last detent
+      ctx.flash_id, ctx.flash_until = id, ctx.frame + math.floor(FPS * 0.7)
     end
   end
   redraw()
@@ -4108,8 +4882,7 @@ end
 function ctx.motion_toggle()
   local on = pget("motion_rec", 0) ~= 1
   params:set("motion_rec", on and 1 or 0)
-  ctx.pop_text = on and "MOTION REC" or "MOTION OFF"
-  ctx.pop_until = ctx.frame + math.floor(FPS * 0.7)
+  ctx.say(on and "MOTION REC" or "MOTION OFF", false)
 end
 
 function key(n, z)
@@ -4117,6 +4890,8 @@ function key(n, z)
   if n ~= 1 and z == 1 and ctx.alt then k1_used = true end
   if n == 1 then
     ctx.alt = (z == 1)
+    if z == 0 then ctx.mix_pop = false end
+    if z == 1 and ctx.pick then ctx.pick_close(false) end
     if z == 1 then
       k1_down, k1_used = ctx.frame, false
     elseif k1_down and not k1_used and ctx.frame - k1_down < TAP_FRAMES then

@@ -8,7 +8,7 @@ block current, and add a change-log entry for every change.
 
 ---
 
-## STATUS (2026-11-28)
+## STATUS (2026-11-30, after the 128th change, deployed)
 
 This block is the one record of the device, the fingerprint and what nobody has heard.
 doc/plan.md points here. Keep it current. When you change it, date it.
@@ -20,15 +20,20 @@ are `/four/...` (lib/mosc.lua and visuals/bridge.js must agree), and the log lin
 with `four:`. The one-track mangler is retired as the git tag `mangler-1`. The GitHub
 repository is `Alejo-end/four` since 2026-11-13, and the old address redirects.
 
-**The fingerprint.** After a RESTART, maiden must read **`count: 199`**. That is
-mangler's 66 and nine for track 1: crush, the two FX sends, and six effect commands for
-the two slots. Then `dly_rev`, 36 for each of tracks 2 to 4, 12 sends, `rec_track`,
-`buf_track` and `head_sync` (the sixty-seventh change).
-Older text in this repository says 63, 65, 66, 173, 185, 197 or 198: each was true in its
-day. The device runs 199 since 2026-11-21.
+**The fingerprint.** After a RESTART, maiden must read **`count: 211`** (since the
+108th change; the device still runs 199). That is mangler's 66 and nine for track 1:
+crush, the two FX sends, and six effect commands for the two slots. Then `dly_rev`, 36
+for each of tracks 2 to 4, 12 sends, `rec_track`, `buf_track` and `head_sync` (the
+sixty-seventh change): 199. Then the three grain randoms (`grain_rev`, `grain_scale`,
+`grain_amp`) for track 1 and for each of tracks 2 to 4 (the 108th change): 211.
+Older text in this repository says 63, 65, 66, 173, 185, 197, 198 or 199: each was true in
+its day. The device runs 199 since 2026-11-21; 211 is not on it yet.
 
 **The instrument.**
-- Four tracks, each with its own material (four 60 s buffers). K1+E1 picks the track.
+- Four tracks, each with its own material (four 60 s buffers). K1+E1 opens THE MIX POP
+  (the ninety-fourth change): its first detent shows the four rows, the later ones pick
+  the track, E3 is the level, E2 the pan (the send on DELAY and REVERB). On TRACKS K1+E1
+  picks the track.
   A new take starts at the start of its track's buffer (the forty-ninth change), so four
   parts of up to 60 s each fit. An overdub writes where the track plays and loops in its
   window (`rec_align` ALIGN, the sixty-seventh change: `\four_dub`), or with FREE goes
@@ -37,25 +42,59 @@ day. The device runs 199 since 2026-11-21.
   tempo and K1+E2 sets it. A track whose window is whole beats (`win_beats`, or a take
   on the clock, `rec_sync`) is locked: it keeps its length on a tempo move, and its head
   restarts on the clock (`loop_sync`, `head_sync`). A motion pass in bars counts from
-  the bar line before its first move. K1 held on MIX shows the input's two ways out
+  the bar line before its first move. K1 held on MASTER (the page MIX) shows the input's two ways out
   (MONITOR and DRY/WET).
-- Each track has a voice (OFF GRAIN WARP PV PLAY CLOUD), a window, a filter, COLOR
+- Each track has a voice (OFF GRAIN WARP PV PLAY CLOUD; VOICE K3 steps it, K3 held is
+  THE PICKER, a wheel that changes the voice once at the release; GRAIN's source TAKE or
+  LIVE is on the picker's E2), a window, a filter, COLOR
   (drive, crush), two EFFECT slots in series and its sends to the delay and the reverb.
-  The effect types are OFF CHORUS FLANGE WOBBLE RESON RING ECHO, each with an amount and
-  a rate. The second slot's type has no key yet: it is in PARAMS. The amount knob rises
+  The effect types are OFF CHORUS FLANGE WOBBLE RESON RING ECHO PITCH SHIFT VOWEL, each
+  with an amount and a rate (PITCH, SHIFT and VOWEL are the new effects, stock UGens, not
+  on the device yet). The second slot's type is on EFFECT's picker (K3 held, E2 the slot) since the
+  ninety-eighth change. FILTER's K3 held is the same picker (LP HP BP). The amount knob rises
   fast at first (its square root, the forty-fifth change), and no type is quieter than
   the dry sound.
 - GRAIN is a granulator that reads the take: stereo grain pairs, spray, and timing from
   regular to Poisson. A cloud holds 48 pairs with the plugin and 32 without. CLOUD is
   Mutable Instruments Clouds: `FourCloud` from our plugin, else an installed MiClouds,
   else the GRAIN granulator. The log says which (`four: CLOUD is FourCloud`).
-- Four modulators, each on any track.
+- LIVE (the eighty-ninth change, doc/s4-plan.md) grains the line input with no take. Since
+  the ninety-seventh change it is GRAIN with the source LIVE (`grain_src` and its twins,
+  a view of the mode: the mode param's option 7 and engine mode 6 stay the truth). The
+  track writes the input round its window (`\four_live_w`) and `\four_live` reads behind
+  the write head. `clouds_pos` is the distance, `scan` the read's speed against the head,
+  `pv_freeze` the lock. A locked ring is a take. No command was added. Since the 109th
+  change `clouds_fb` sends the track's own grains back into the ring (K1+E2 on VOICE,
+  `scan` moved to PARAMS) and `live_sync` puts `clouds_pos` on the clock.
+- Eight modulators since the 118th change (`lfo5_*` to `lfo8_*` appended), each on any
+  track, grouped by track on MOTION. An ENV modulator follows IN or a track's meter
+  (`lfo<i>_src`, the 105th change). On MOTION K3 held is the SHAPE picker and K1+E2 on
+  an ENV is its SOURCE.
+- THE POLISH (the 111th to the 120th change, Lua only): the header's flags in words (two,
+  then `+N`, K1 lists them), the pickers' ROWS (GRAIN's SCALE REV AMP SYNC, the SHAPE
+  picker, the CHAIN picker on SCENE K3 held; K2 is NEXT inside a picker with rows), the
+  first send (WET up from 0 with no send sends the focus at half), LOAD on an empty TAKE's
+  K3 (norns's file browser), EFFECT in two halves, MASTER's fader and diagram, TAPE's map
+  on the loop.
+- THE MOTION PASS (the 121st change on, Lua only, doc/ui-design.md 2.9): THE FADE, one
+  law in the kit for every page (a thing that starts, stops, appears or leaves climbs or
+  falls over the greys in four frames), and THE SIGNAL (a light runs the focused track's
+  chain on the beat, D and R a step lower, light flows along a send's bar, SCENE's bar
+  under the tempo, the header's page dots glowed while their part worked, off since the 128th change). THE SEND (the
+  122nd): K3 held on DELAY and REVERB sets the sends.
+- THE S-4 WORK (the 104th to the 109th change, doc/s4-build-plan.md): every throw is a
+  param (`throw_*`), FOLLOW, scenes that chain and Program Change (`scene_rule`,
+  `scene_pc`), copy a track (K1+K3 twice on TRACKS), three grain randoms (`grain_rev`,
+  `grain_scale`, `grain_amp`, `count: 211`), LIVE's feedback and its delay in beats.
 - AUTOSAMPLE (lib/msample.lua, PARAMS > take - autosample): every note of a range
   goes out of a MIDI port, comes back on the line input into one take, and is cut on
   its attack. A MIDI keyboard then plays the take as a multisample (`ctx.pad_notes`).
 - TRACKS (the seventy-third and seventy-fourth changes): E3 is the level in steps of
-  0.5 dB, K2 MUTE, held SOLO, K3 held OFF. The bar is each track's meter.
-- Twelve pages: TAKE VOICE TRACKS TAPE FILTER EFFECT DELAY REVERB MIX PADS MOTION SCENE.
+  0.5 dB, K2 MUTE, held SOLO, K3 VOICE, held THE PICKER (OFF is in its wheel). The bar is each track's meter. Since the
+  ninety-third change each row also shows the pan, and K1 held draws the sends on the rows.
+- Twelve pages: TAKE VOICE TRACKS TAPE FILTER EFFECT DELAY REVERB MASTER PADS MOTION SCENE.
+  MASTER is the page MIX by its title since the ninety-second change: `PAGES`, the key
+  maps and every param id still say MIX.
   TRACKS is the hub: E2 picks the focused track, which TAKE, VOICE, FILTER and EFFECT
   then edit. K1 held on TRACKS shows the sends.
 - Each track's path is a lane of small synths (`buildLane`, `laneSet` in the engine).
@@ -63,13 +102,17 @@ day. The device runs 199 since 2026-11-21.
   one synth for each effect slot that is on.
 - SPACE is two sends. Each track's `fx_dly` and `fx_rev` start at 0. The returns are
   added to the dry sum, which never ducks. `dly_rev` sends the echoes into the reverb.
-  When the effect is up and nothing feeds it, DELAY and REVERB say `NO SEND - TRACKS K1`.
+  E2 raising WET from 0 with no send sends the focus at half (the 112th change). K3 held
+  on DELAY and REVERB is THE SEND (the 122nd change): E2 a track's send, E3 the track, the
+  focus lands at the release. When the effect is up and nothing feeds it, DELAY and REVERB
+  say `NO SEND - K3+E2` (the mix pop's E2 is the send there too). Their floor is THE SENDS ROW, and REVERB draws four
+  rooms as wide as the screen (the ninety-ninth change).
   The presets in `data/` say `fx_dly = 1` and so on for the tracks that sent before.
 - A track leaves its filter at the level of its take (`dfmTrim`). The output is 7 dB
   quieter than before the tenth change, so drive and RESON bite later on the knob.
 - The tape is the one softcut deck, on the deck law in lib/mdeck.lua. A pass records
   what four plays: `cut_source` starts at 1 (WET, the engine's output), and K1+E3 on
-  TAPE turns it to DRY, the line input alone. TAPE names the source and says when a pass
+  TAPE turns it to DRY, the line input alone. TAPE names the source (a tag in every state) and says when a pass
   hears nothing. A new take (a REPLACE pass) starts at the tape's start, and its loop is
   the first seconds of the tape. The layer decks are gone. `MOTION_IDS` keeps their fourteen ids in
   place as tombstones (`MOTION_TOMBSTONES`). `data/layers/` and doc/layers.md stay,
@@ -111,10 +154,15 @@ offline DSP check with one verdict (see the workflow). Invariant 3 below is out 
 stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 
 **On the device.** A norns shield on a Pi 4: `norns.local`, user `we`.
-- Since 2026-11-28 it runs the eighty-sixth change (`main`; `perf` was merged into it on 2026-11-28) at
-  `count: 199`, with the plugin built there that day. Before that, from 2026-11-24, it ran the seventy-fourth change (branch `mix`) at `count: 199`, with
+- Since 2026-11-30 (morning) it runs the 128th change (Lua only, loaded with no error). Before that, from 2026-11-30, it ran the 124th change with the new effects (branch `live`, cbbbf29) at
+  `count: 211`, after a RESTART: `four: FourStretch on`, `four: CLOUD is FourCloud`. The plugin
+  is the one built on 2026-11-29. Before that, from 2026-11-29, it ran the 110th change at `count: 211`, with the plugin built
+  there that day (`four: FourStretch on`, `four: CLOUD is FourCloud`, no warning of an older
+  binary). The plugin before it is `~/fourstretch-backup/FourStretch-2026-11-29pre.so`. On
+  that day the norns answered at 192.168.1.201 and not at `norns.local` (`NORNS_HOST`).
+  From 2026-11-28 it ran the eighty-seventh change (`main`) at `count: 199`. Before that, from 2026-11-24, it ran the seventy-fourth change (branch `mix`) at `count: 199`, with
   the plugin built there that day (`ignore/plugins/armv7l/`), which four's startup install
-  put in Extensions. Its scsynth is 3.13.0-dev (the Mac's is 3.14.1). The plugins of 2026-11-13, 2026-11-16, 2026-11-24, 2026-11-25 and two of 2026-11-28 (`-28a`, `-28b`) are kept in
+  put in Extensions. Its scsynth is 3.13.0-dev (the Mac's is 3.14.1). The plugins of 2026-11-13, 2026-11-16, 2026-11-24, 2026-11-25 and three of 2026-11-28 (`-28a`, `-28b`, `-28c`) are kept in
   `~/fourstretch-backup/` on the device. mi-UGens is installed there too
   (`Extensions/supercollider-plugins/`).
 - `dust/code/mangler` and `dust/code/mangler2` are deleted. `dust/data/mangler` and
@@ -201,6 +249,48 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 84th: THE ROOM a block at a time, the same samples as before (plugin; branch `perf`) | yes, 2026-11-28, `count: 199`, plugin built there: the reverb adds 3.3 points (4.8), the dense set 56.6%, the supported set 50.0% | nothing to hear: bit for bit the same |
 | 85th: the review's fixes to the room's block path: any line length in a chunk, an input floor of 1e-20, more proof (plugin, test tools) | yes, 2026-11-28, `count: 199`, plugin built there: the budget as after the 84th | nothing to hear |
 | 86th: one pass for each diffusion step, the floor's and the chunk rule's tests (plugin, test tools) | yes, 2026-11-28, `count: 199`, plugin built there: the reverb adds 2.6 points, the dense set 56.0%, the supported set 48.5% | nothing to hear |
+| 87th: the room keeps no DC at short decays: a floor under the loss filter's pole (plugin, test tools; doc/room-dc-plan.md) | yes, 2026-11-28, `count: 199`, plugin built there: the budget unchanged (56.0%, 48.6%) | no. Changes the sound only under a decay of 0.83 s |
+| 89th: LIVE, a granulator on the line input: a seventh voice that writes the input round its window and reads grains behind the write head, `pv_freeze` locks it (engine, Lua, test tools; branch `live`, doc/s4-plan.md) | yes, 2026-11-29, `count: 211`: probes 11 and 12 on the norns's scsynth as on the Mac | no |
+| 90th: LIVE's review fixes: no writer while a voice change waits, the delay after a lock, the head where a short ring wraps, a ring that other writes lock first and UNDO can step over (engine, Lua, test tools; branch `live`) | yes, 2026-11-29, `count: 211`: probes 11 and 12 on the norns's scsynth as on the Mac | no |
+| 91st: THE KIT, `lib/mui.lua`: the shared objects of the new screen (doc/ui-design.md). No page calls it yet (Lua, test tools) | yes, 2026-11-29, loaded, not walked | nothing to hear |
+| 92nd: THE CHROME: MASTER, THE SAY in the title row on every page, the page pop with its dots, the value pop's leave, the opening's flight (Lua, test tools) | yes, 2026-11-29, loaded, not walked | nothing to hear |
+| 93rd: TRACKS and MASTER on the row law: the pan has a column, the sends keep the four rows, MASTER's four rows (Lua, test tools) | yes, 2026-11-29, loaded, not walked | nothing to hear |
+| 94th: THE MIX POP: K1+E1 on any page but TRACKS shows the four rows, E3 the level, E2 the pan or the send (Lua, test tools) | yes, 2026-11-29, loaded, not walked | nothing to hear |
+| 95th: TAKE: the stage is the take (1024 bins), the map, the flag, the landing, the count from a table (Lua, test tools) | yes, 2026-11-29, loaded, not walked | nothing to hear |
+| 96th: VOICE on the window with each voice's picture, the cross, THE PICKER on K3 held (VOICE, TRACKS) (Lua, test tools) | yes, 2026-11-29, loaded, not walked | nothing to hear |
+| 97th: THE FOLD: LIVE is GRAIN with the source LIVE (`grain_src` and twins, the picker's E2, K2 LOCK, E2 SIZE E3 POS) (Lua, test tools) | yes, 2026-11-29, loaded, not walked | nothing to hear |
+| 98th: FILTER and EFFECT: the chain, OPEN's ghost, the still spectrum, the wire through two slots, the picker on both (E2 the slot) (Lua, test tools) | yes, 2026-11-29, loaded, not walked | nothing to hear |
+| 99th: DELAY and REVERB: the time and decay chips, the walking light, four wide rooms, the sends row (Lua, test tools) | yes, 2026-11-29, loaded, not walked | nothing to hear. The user to look at `reverb.png` (the rooms) |
+| 100th: TAPE: the reels at the ends, the pack, the map, the source as a tag in every state, the say held while silent (Lua, test tools) | yes, 2026-11-29, loaded, not walked | nothing to hear |
+| 101st: PADS: the chip PAD n with its lock, the tiles with their real edges, the hit frame, the sequencer's row on the floor (Lua, test tools) | yes, 2026-11-29, loaded, not walked | nothing to hear |
+| 102nd: MOTION: the title row, three rows on the row law, the track cells, one needle across the lanes, the bar at x 126 (Lua, test tools) | yes, 2026-11-29, loaded, not walked | nothing to hear |
+| 103rd: SCENE: the bank, B white, the ring of the scene that plays, A and B at 2x, the middle tick, the cues in the say; the cost and garbage checks (Lua, test tools) | yes, 2026-11-29, loaded, not walked | nothing to hear |
+| 104th: every throw is a param: the group `throws`, twelve momentary params that read 1 while their throw holds, DRY through `throw_dry`, none in a PSET (Lua, test tools) | yes, 2026-11-29, loaded, not walked | no |
+| 105th: FOLLOW: an ENV modulator follows IN or a track's meter, with its own rise and fall (`lfo<i>_src`, `_rise`, `_fall`) (Lua, test tools) | yes, 2026-11-29, loaded, not walked | no |
+| 106th: scenes that chain (`scene_rule` STAY NEXT RANDOM SAME, `scene_chance`, `scene_hold`) and Program Change 0 to 7 (`scene_pc`), `NEXT 3` on SCENE (Lua, test tools) | yes, 2026-11-29, loaded, not walked | no |
+| 107th: copy a track: K1+K3 twice on TRACKS (the cell reads C), `copy_from` and `copy_track`, the `<` cell undoes it (Lua, test tools) | yes, 2026-11-29, loaded, not walked | no |
+| 108th: three grain randoms for GRAIN and LIVE: reverse, a pitch scale, a level random (FourGrain's eleventh input), `count: 211` (engine, plugin, Lua, test tools) | yes, 2026-11-29, `count: 211`, plugin built there: probe13 on the norns's scsynth as on the Mac. Four GRAIN at density 200: 44.2% of the thread, 45.3% with every random at 1 | no |
+| 109th: LIVE, second version: the feedback (`clouds_fb` into the ring, K1+E2 on VOICE) and the delay in beats (`live_sync`), `count: 211` (engine, Lua, test tools) | yes, 2026-11-29, `count: 211`, `fb_bus` in the engine there: probe14 on the norns's scsynth as on the Mac. The cost of an open ring with feedback is not measured yet (the tracks of the run held takes, so they entered LIVE locked) | no |
+| 110th: TAPE: the sound runs past a head that stands still, reels with a pack and turning windows, the tape's edges leave the packs (Lua) | yes, 2026-11-29, loaded | nothing to hear |
+| 111th: the chrome in words: the header's flags as words (two, then `+N`, K1 lists them), the chain at LAB, the invitation's box, the mix pop's dB and `PAN R12`, COPY's FROM and TO (Lua, test tools) | yes, 2026-11-30, loaded, not walked | nothing to hear |
+| 112th: the first send: E2 raising WET from 0 with no send sends the focus at half (`T1 SENDS 50%`); DELAY and REVERB without a send draw the invitation alone (Lua, test tools) | yes, 2026-11-30, loaded, not walked | no |
+| 113th: TAKE while it records: the source as the chip, the count in the title row, the map kept, the input as two 1 px lines; K3 on an empty TAKE is LOAD (norns's file browser into the focus) (Lua, test tools) | yes, 2026-11-30, loaded, not walked | nothing to hear |
+| 114th: VOICE: the picker's rows (GRAIN: SRC SCALE REV AMP, SYNC on LIVE; K2 NEXT, E2 turns), OFF as the take's outline, an empty VOICE asks `EMPTY - K2 REC` and K2 records, LIVE's K2 is LOCK on every track (Lua, test tools) | yes, 2026-11-30, loaded, not walked | no |
+| 115th: EFFECT in two halves: each slot named above its half, the track's recent sound as bars with the type acting on it (added bright, taken away a ghost), an off slot dim (Lua, test tools) | yes, 2026-11-30, loaded, not walked | nothing to hear |
+| 116th: MASTER finished: one level bar style, the crossfade as one upright fader, 1 px lines for ENG and TAPE, K1 as a diagram of the input's two paths (Lua, test tools) | yes, 2026-11-30, loaded, not walked | nothing to hear |
+| 117th: TAPE: the map zooms onto the loop, the reels' flanges at RAIL (Lua, test tools) | yes, 2026-11-30, loaded, not walked | nothing to hear |
+| 118th: eight modulators grouped by track on MOTION, rows in words with a shape glyph, the SHAPE picker on K3 held (TRACK, SOURCE, RISE, FALL), ENV's SOURCE on K1+E2 (Lua, test tools) | yes, 2026-11-30, loaded, not walked | no |
+| 119th: SCENE: K3 held is the CHAIN picker (the rule on the wheel, CHANCE and BARS as rows), CAP on the release (Lua, test tools) | yes, 2026-11-30, loaded, not walked | no |
+| 120th: the polish's documents: doc/ui rendered again, STATUS and Next work | documents only | |
+| the new effects: PITCH, SHIFT and VOWEL, three effect types after ECHO (PitchShift, FreqShift, BPF; no command, `count: 211`) (engine, Lua, test tools) | yes, 2026-11-30, `count: 211` after a RESTART. probe6 and probe7 on the norns's scsynth as on the Mac (no click on a type change). Four slots on four PLAY tracks: PITCH 0.7 points a slot, SHIFT 1.0, VOWEL 0.5 (FLANGE 1.1, ECHO 0.9 in the same run) | no. The user asked for it: "the effects are a bit boring" |
+| 121st: THE FADE (a thing that starts, stops, appears or leaves climbs or falls over the greys in four frames, on every page) and THE SIGNAL (a light runs the chain on the beat, D and R a step lower, the sends flow, SCENE's bar) (Lua, test tools) | yes, 2026-11-30, loaded, not walked | nothing to hear |
+| 122nd: THE SEND: K3 held on DELAY and REVERB, E2 a track's send at once, E3 the track, the focus at the release; a turn while K3 is down opens any picker at once; `NO SEND - K3+E2`; D and R 1 px lower (Lua, test tools) | yes, 2026-11-30, loaded, not walked | no |
+| 123rd: THE LIVE DOTS (a page's dot glows while its part works, read every 8 frames), THE SEND's sentence over the say, doc/ui rendered again with `delay-send.png` (Lua, test tools, documents) | yes, 2026-11-30, loaded, not walked | nothing to hear |
+| 124th: lighter text and less dead code: each glyph drawn from its rectangles, one fill for each run of one level (TAKE, a voice's ground, the page dots), fifteen unused exports and `ctx.play_phase2` gone, `live_sync_tick` idle while no track is synced, test_screen's garbage bound at 0 (Lua, test tools). The same pixels; the bench's frame 217 to 151 us | yes, 2026-11-30, loaded, not walked | nothing to hear |
+| 125th: THE TEN PICTURES: each effect type draws its own figure on EFFECT (CHORUS twin copies, FLANGE a sweeping comb, WOBBLE a weave, RESON a ringing string, RING lobes, ECHO repeats stepping away, PITCH the outline lifted or dropped, SHIFT climbing stripes, VOWEL a mouth), a type change crossfades, a silent track stands still; the idle dim fades in on THE FADE (Lua, test tools). EFFECT's frame 180 to 227 us (191 to 211 before) | yes, 2026-11-30, loaded, not walked | nothing to hear |
+| 126th: the review of THE TEN PICTURES: the idle dim's old levels back, ECHO in slot 2 echoes slot 1, each track keeps its own types and phases (no fade on a focus change), a silent track and amount 0 draw like OFF (Lua, test tools). EFFECT's frame 182 to 230 us | yes, 2026-11-30, loaded, not walked | nothing to hear |
+| 127th: even margins in every box with a word: the chips and tags, the header's track cell, the footer pills, the STOP title, THE SEND's cell, THE VALUE POP (Lua, test tools) | yes, 2026-11-30, loaded, not walked | nothing to hear |
+| 128th: THE TEN MACHINES on EFFECT (an 84 px stage for the hand's slot, a machine for each type, names and numbers), THE LIVE DOTS off, the title chip's fade slot fixed (Lua, test tools) | yes, 2026-11-30, loaded, not walked | nothing to hear |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody
@@ -258,6 +348,9 @@ On 2026-11-24, with the seventy-first change on the norns, the user said "it sou
 again a general judgement. They named no row of stage 21 and no item of Phase 2.
 Later that day, after playing: "sounds great just a bit hard to mix the different tracks"
 (doc/ux-feedback.md, item 36).
+On 2026-11-29, with the 110th change on the norns, after playing: "it was pretty nice. I like
+it a lot", the load under 30%. The effects are "a bit boring", and the send into DELAY and
+REVERB is a bit hidden (doc/ux-feedback.md, item 37).
 
 **The walkthrough.** doc/device-gate.md, stages 0 to 22, top to bottom. Stage 22 is the mix of the
 tracks (`gate.py 22`). Stage 21 is the
@@ -269,7 +362,7 @@ passed since 2026-07-16 at `count: 63`, under mangler. On 2026-11-06
 (doc/measurements/2026-11-06/README.md). It has not run on four. When it passes, write
 the date and the count here. Costs, budgets and platform traps: doc/norns-platform.md.
 
-**No presets ship.** `data/` holds the two MIDI maps only. The user's own preset set for
+**No presets ship.** `data/` holds the three MIDI maps only. The user's own preset set for
 a live show, its tools and its test are private: they are not in this repo and must never
 be pushed (the agent memory says where they are). The user wants example presets built on
 freely usable ambient samples instead, and none are chosen yet. A new example set needs a
@@ -287,15 +380,29 @@ the number 114 until 2026-11-27). `full-review` was
 merged into `main` on 2026-10-23. mangler2 then forked from mangler and became four.
 doc/changelog.md holds that history.
 
-**Next work:** doc/plan.md, and doc/clock-plan.md (the user's notes of 2026-11-21, deployed: stage 21 by ear is next).
+**Next work:** the 111th to the 124th change and the new effects are on the norns (2026-11-30). Walk them
+on the OLED: the flags' words and K1's list, the pickers' rows (VOICE on GRAIN, MOTION's
+SHAPE, SCENE's CHAIN), LOAD from an empty TAKE (norns's `fileselect` opened from a key has
+not run on the device), EFFECT's halves on real material, MASTER's fader, HAIR and RAIL on
+the dim screen, THE SEND (K3+E2 on DELAY and REVERB), the fades' four steps and the chain's signal on the OLED (does a step of
+grey read, is the signal calm or busy at the user's tempo). Still open from the review: erosion on tracks 2 to 4 is engine work, so
+VOICE in PLAY keeps FRZ and SPEED/PITCH there.
+The 89th to the 110th change are on the norns (2026-11-29). The user tests them:
+the listening list of doc/s4-build-plan.md section 9, HAIR against RAIL and every page on the
+OLED, REVERB's wide rooms. Still to measure: an open LIVE ring with feedback (a track with no
+take, so it enters LIVE open), and the old rows of stage 19 and 22. The budget of 2026-11-29:
+the dense set 56.4% (56.0 on 2026-11-28), the supported set 49.4% (48.6), no xruns. Then
+doc/plan.md and doc/clock-plan.md (stage 21 by ear). The new effects (PITCH, SHIFT, VOWEL)
+wait for the engine ritual: then probe6 and probe7 on the norns's scsynth
+(test/device/norns_nrt.sh), the cost of four slots of each with `measure.py`, and the ears.
 
 **Engine deploy ritual (every time the .sc changes, no exceptions):**
 1. replace the file, and check it on disk with a REPL grep
 2. SYSTEM > RESTART (sclang only recompiles at startup; a script reload is NOT enough)
-3. load the script and check `Engine.register_commands; count: 199` in maiden. A wrong
+3. load the script and check `Engine.register_commands; count: 211` in maiden. A wrong
    count means an old engine is still live. An arity change on an existing command does
    NOT move the count. test/test_control.lua parses the command set and fails if the
-   source no longer adds up to 199. `rec_track` took a second argument in the
+   source no longer adds up to 211. `rec_track` took a second argument in the
    forty-ninth change and a third (the take's source) in the fifty-ninth: the script
    reads `engine.commands.rec_track.fmt` (`iii`) and says so when the engine is older.
    Its second argument 2 (an aligned overdub, the sixty-seventh change) is sent only to
@@ -316,7 +423,8 @@ Current. Keep these true to the code:
 - doc/device-gate.md: the walkthrough. It was written for mangler, and its top says what
   that means for four.
 - doc/controls.md: GENERATED, never edit by hand.
-- doc/octatrack-midi.md, data/README.md, ugen/README.md, visuals/README.md.
+- doc/octatrack-midi.md, doc/nanokontrol2-midi.md, data/README.md, ugen/README.md,
+  visuals/README.md.
 
 Design references. Partly built, and each one says what is built:
 - doc/signature-workflow.md (the loop: record four parts, bend them, keep the sound,
@@ -517,6 +625,11 @@ Each line was learned the hard way; the change log has the story.
   buffer, so the tape clears it whole (`Mdeck.zero`).
 - A PV frame or a WARP grain reads past the head. A looped read must wrap in the loop, not
   in the buffer: outside a take there is silence.
+- A control value in an operator with an audio signal is RAMPED over the block, not held
+  (SuperCollider's `_ak` operators, the same as `K2A`). A value that wraps (a head's place)
+  then sweeps back through the whole range in the block where it wraps: LIVE's grains read
+  from anywhere there (the ninetieth change). Carry such a value on at audio rate from its
+  place at each block's start (`Phasor.ar(Impulse.ar(ControlRate.ir), ...)`).
 - A synth that frees itself at its first block (`FreeSelf`) still plays that block. An
   envelope that starts to fall at once prints a step: `\four_sync` waits two blocks.
 - A head that is put back on the clock at every beat line moves by the jitter of the
@@ -721,7 +834,7 @@ lua test/amalgamate.lua
 lua test/controls.lua
 
 # the DSP, offline on the Mac, after ANY engine or ugen change: compiles the real
-# engine (count 199), renders the review probes, one verdict. About 30 s. KNOWN rows
+# engine (count 211), renders the review probes, one verdict. About 30 s. KNOWN rows
 # are open faults that fail only when they get worse. FOUR_PLUGIN_DIR (a folder with
 # FourStretch.scx from ugen/build_mac.sh) adds the plugin build.
 # The work folder must be OUTSIDE the repo: it holds a stand-in CroneEngine .sc file,
@@ -767,13 +880,16 @@ Lua 5.3 and 5.5, so the orbit's shot differs across them by design.
 - Brightness encodes audibility: a thing that is not sounding lies flat and dim (mode
   OFF, STOP, a deck thrown away by the MIX crossfade, a dormant FX page at mix 0).
 - An empty buffer is an invitation, always in the same voice: "EMPTY - K2 REC".
-- The header: the four track cells, the page title, the ◇ purity mark, CPU while the
-  load is near the limit (steady), the write flags (T and M), the hold flags, and
-  uniform page dots top-right. The cell of the track that
-  records and the dots of T and M are the ONLY fast blink.
+- The header: the four track cells, the page title, the ◇ purity mark, then the flags in
+  words, at most two and `+N` for the rest (CPU, TAPE and MOTION as writers, FRZ, TAPE
+  FRZ, REPEAT, SEQ, MOD), and uniform page dots top-right. The cell of the track that
+  records and the writers' dots are the ONLY fast blink. K1 held lists every lit flag.
 - The footer: four quiet words, K2 K3 | E2 E3. A turning knob brightens its word and
   swells its value in a framed 2x box above the footer; selector pages (SLICE, LANE,
   SLOT) read their value at rest. E1 pops the page name big for a moment.
 - VOICE draws the active mode's own texture (one unbroken wave, grains, warp windows,
   spectral columns).
+- Nothing pops: a thing that starts, stops, appears or leaves fades over the greys in four
+  frames through the kit's one law (`U.fade`, `U.appear`), and a moving light is data (the
+  chain's signal on the beat, the sends' flow, the bar). doc/ui-design.md 2.9.
 - The redraw path allocates nothing per frame.

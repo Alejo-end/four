@@ -56,9 +56,11 @@ FourDelay : UGen {
 // GRAIN's cloud: a pair of stock GrainBuf (one for each buffer, each panned)
 // as one UGen, with the same laws. envbuf -1 is the Hann window.
 FourGrain : MultiOutUGen {
+    // amp (the 108th change): each grain's gain, read at its trigger. A
+    // binary older than it reads ten inputs and leaves it alone.
     *ar { arg bufL, bufR, trig, dur = 0.1, rate = 1, pos = 0, panL = -1, panR = 1,
-            envbuf = -1, maxGrains = 64;
-        ^this.multiNew('audio', bufL, bufR, trig, dur, rate, pos, panL, panR, envbuf, maxGrains)
+            envbuf = -1, maxGrains = 64, amp = 1;
+        ^this.multiNew('audio', bufL, bufR, trig, dur, rate, pos, panL, panR, envbuf, maxGrains, amp)
     }
     init { arg ... theInputs;
         inputs = theInputs;

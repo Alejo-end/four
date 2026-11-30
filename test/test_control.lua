@@ -190,6 +190,9 @@ do
       params:set("track_sel", 1)
     end
   end
+  -- (the 112th change: DELAY's and REVERB's first WET gave track 1 a send;
+  -- the rest of the file expects the sends at their default)
+  params:set("fx_dly", 0); params:set("fx_rev", 0)
 end
 
 -- ============================================================================
@@ -927,14 +930,15 @@ do
     "VOICE K1+E2/E3 in GRAIN move SPRAY and the pitch spread")
   params:set("pos_jitter", j0); params:set("grain_pitch_spread", s0)
   key(1, 0)
-  -- the K3 cycle: PLAY > GRAIN > WARP > PV > CLOUD > PLAY, OFF skipped
+  -- the K3 cycle: PLAY > GRAIN > WARP > PV > CLOUD > PLAY, OFF skipped, and
+  -- LIVE too: it is GRAIN on LIVE, on the picker (the ninety-seventh change)
   params:set("mode", 5)
   local seen = {}
-  for _ = 1, 5 do
+  for _ = 1, 6 do
     key(3, 1); key(3, 0)
     seen[#seen + 1] = params:string("mode")
   end
-  ok(table.concat(seen, " ") == "GRAIN WARP PV CLOUD PLAY",
+  ok(table.concat(seen, " ") == "GRAIN WARP PV CLOUD PLAY GRAIN",
     "VOICE K3 cycles GRAIN WARP PV CLOUD and back to PLAY (" .. table.concat(seen, " ") .. ")")
   local sent_mode
   local real_mode = engine.mode
@@ -1610,7 +1614,14 @@ do
   end
   for id in sc:gmatch("addCommand%(\\([%w_]+)") do add(id) end
   four_cmds(sc, add)
-  ok(n == 199, "the engine command count is 199, the expected fingerprint (got " .. n .. ")")
+  ok(n == 211, "the engine command count is 211, the expected fingerprint (got " .. n .. ")")
+  -- (the 108th change: the three grain randoms and their nine twins)
+  for _, k in ipairs({ "grain_rev", "grain_scale", "grain_amp" }) do
+    for _, pre in ipairs({ "", "t2_", "t3_", "t4_" }) do
+      ok(params.lookup[pre .. k] ~= nil and (pre == "" and cmds[k] or sc:find("playParams", 1, true)),
+        pre .. k .. " is a param, and a command of the engine")
+    end
+  end
 
   -- (b) the buffer length lives in two languages; positions drift with no
   -- error anywhere if only one side changes
@@ -2036,8 +2047,9 @@ do
   -- (\four_dub, the aligned overdub of the sixty-seventh change, is the
   -- other: it too lives only while it writes)
   table.sort(writers)
-  ok(#writers == 2 and writers[1] == "dub" and writers[2] == "erode",
-    "only the erosion and the aligned overdub synths write the take with BufWr ("
+  ok(#writers == 3 and writers[1] == "dub" and writers[2] == "erode"
+    and writers[3] == "live_w",
+    "only the erosion, the aligned overdub and LIVE's writer write the take with BufWr ("
       .. table.concat(writers, ",") .. ")")
   local set_mode = sc:match("setMode { arg i;(.-)\n    }")
   ok(set_mode and set_mode:find("this.updateErode", 1, true),
@@ -2619,7 +2631,7 @@ do
   local function tindex(id)
     for k, t in ipairs(lfo.TARGETS) do if t == id then return k + 1 end end
   end
-  ok(lfo.N == 4, "there are four modulators")
+  ok(lfo.N == 8, "there are eight modulators (the 118th change)")
   local sent = {}
   local names = { "cutoff", "t3_cutoff", "t2_level", "delay_mix" }
   local real = {}
@@ -2705,7 +2717,14 @@ do
   for _ = 1, 4 do key(3, 1); key(3, 0) end
   ok(params:get("effect") == 6, "...and on to RING")
   key(3, 1); key(3, 0)
-  ok(params:get("effect") == 7, "...and to ECHO, the last type")
+  ok(params:get("effect") == 7, "...and to ECHO")
+  key(3, 1); key(3, 0)
+  ok(params:get("effect") == 8 and params:string("effect") == "PITCH",
+    "...and on to PITCH, the first of the new effects (appended: a PSET keeps its index)")
+  key(3, 1); key(3, 0)
+  ok(params:string("effect") == "SHIFT", "...then SHIFT")
+  key(3, 1); key(3, 0)
+  ok(params:get("effect") == 10 and params:string("effect") == "VOWEL", "...and VOWEL, the last type")
   key(3, 1); key(3, 0)
   ok(params:get("effect") == 2, "...and wraps to CHORUS, not through OFF")
   params:set("effect", 4)
@@ -3282,6 +3301,7 @@ end
 -- selected modulator go and leaves the lanes.
 do
   T.goto_page("MOTION")
+  for i = 1, 8 do params:set("lfo" .. i .. "_track", 1) end
   params:set("mod_focus", 1); params:set("motion_lane", 0)
   local n = #CTX.motion.lane_ids
   for _ = 1, n do enc(2, 1) end
@@ -3291,12 +3311,21 @@ do
   ok(params:get("mod_focus") == 2, "...then LFO 1")
   enc(2, 1)
   ok(params:get("mod_focus") == 3, "...then LFO 2")
-  enc(2, 1); enc(2, 1)
-  ok(params:get("mod_focus") == 5, "...then LFO 3 and LFO 4")
+  for _ = 1, 6 do enc(2, 1) end
+  ok(params:get("mod_focus") == 9, "...then LFO 3 to LFO 8 (the 118th change: eight)")
   enc(2, 5)
-  ok(params:get("mod_focus") == 5, "...and stops there")
-  for _ = 1, 3 do enc(2, -1) end
+  ok(params:get("mod_focus") == 9, "...and stops there")
+  for _ = 1, 7 do enc(2, -1) end
   ok(params:get("mod_focus") == 2, "back down to LFO 1")
+  -- grouped by track: LFO 2 on track 3 comes after every modulator on track 1
+  params:set("lfo2_track", 3)
+  enc(2, 1)
+  ok(params:get("mod_focus") == 4, "LFO 2 on track 3 leaves the track 1 group: after LFO 1 comes LFO 3")
+  for _ = 1, 6 do enc(2, 1) end
+  ok(params:get("mod_focus") == 3, "...and LFO 2 stands last, in track 3's group")
+  params:set("lfo2_track", 1)
+  params:set("mod_focus", 2)
+  enc(2, -1)
   enc(2, -1)
   ok(params:get("mod_focus") == 1 and params:get("motion_lane") == n,
     "...and back onto the last lane")
@@ -3348,10 +3377,14 @@ do
   key(3, 1); _h.run_ticks(1); key(3, 0)
   ok(params:get("mode") == 3 and params:get("t2_mode") == 1,
     "VOICE K3 tapped cycles track 1's mode, not track 2's")
-  -- a hold to the arc switches the track and keeps the mode
+  -- a hold is THE PICKER now (the ninety-sixth change): with the wheel
+  -- left where it was, the release changes nothing. K1+E1 picks the track.
   key(3, 1); _h.run_ticks(20); key(3, 0)
+  ok(params:get("track_sel") == 1 and params:get("mode") == 3,
+    "VOICE K3 held and let go with the wheel unturned changes no mode and no track")
+  key(1, 1); enc(1, 1); enc(1, 1); key(1, 0)
   ok(params:get("track_sel") == 2 and params:get("mode") == 3,
-    "VOICE K3 held to the arc switches to track 2 and changes no mode")
+    "K1+E1 (the pop, then a detent) switches to track 2 and changes no mode")
   ok(Mp and Mp.page_title() == "VOICE" and CTX.tsel() == 2, "...and the title reads VOICE 2")
   -- on track 2 the tap cycles track 2's mode: OFF lands on PLAY
   key(3, 1); _h.run_ticks(1); key(3, 0)
@@ -3369,11 +3402,16 @@ do
   enc(2, 5)
   ok(params:get("t2_size") > ts0 and params:get("size") == s0,
     "track 2's GRAIN face moves t2_size, not track 1's size")
+  -- (the 114th change: an empty VOICE's K2 is REC; FRZ needs material)
+  local wa2 = CTX.wave_any
+  CTX.wave_any = true
   ok(CTX.key_def(2).label == "FRZ", "K2 on track 2 is its FRZ")
   key(2, 1); key(2, 0)
   ok(params:get("t2_pv_freeze") == 1 and params:get("pv_freeze") == 0,
     "...and it holds track 2's freeze only")
   key(2, 1); key(2, 0)
+  CTX.wave_any = wa2
+  ok(CTX.key_def(2).label == "REC", "an empty VOICE's K2 is REC, as on TAKE")
   -- FILTER follows the same track
   T.goto_page("FILTER")
   ok(Mp.page_title() == "FILTER" and CTX.tsel() == 2, "FILTER on track 2 reads FILTER 2")
@@ -3394,17 +3432,23 @@ do
     "OPEN on track 2 opens track 2's filter only")
   key(2, 1); key(2, 0)
   ok(params:get("t2_cutoff") == 500, "...and a second tap puts it back")
-  -- hold again: on to track 3, then 4, then round to track 1
-  key(3, 1); _h.run_ticks(20); key(3, 0)
+  -- K3 held on FILTER is THE PICKER now (the ninety-eighth change): it picks
+  -- the focused track's type once, at the release, and leaves the focus
+  key(3, 1); _h.run_ticks(20); enc(3, 2); key(3, 0)
+  ok(params:get("t2_filt_type") == 3 and params:get("filt_type") == ft0 and params:get("track_sel") == 2,
+    "FILTER K3 held picks track 2's type (BP) at the release, and the focus stays")
+  params:set("t2_filt_type", 1)
+  -- the next track is on K1+E1, from the page: on to track 3, 4, round to 1
+  key(1, 1); enc(1, 1); enc(1, 1); key(1, 0)
   ok(params:get("track_sel") == 3 and Mp.page_title() == "FILTER" and CTX.tsel() == 3,
-    "FILTER K3 held again steps on to track 3")
+    "K1+E1 steps on to track 3 on FILTER")
   ok(CTX.enc_param(2) == "t3_cutoff", "...and the knobs are track 3's")
-  key(3, 1); _h.run_ticks(20); key(3, 0)
+  key(1, 1); enc(1, 1); enc(1, 1); key(1, 0)
   ok(params:get("track_sel") == 4 and CTX.enc_param(3) == "t4_resonance",
     "...then track 4")
-  key(3, 1); _h.run_ticks(20); key(3, 0)
+  key(1, 1); enc(1, 1); enc(1, -3); key(1, 0)
   ok(params:get("track_sel") == 1 and Mp.page_title() == "FILTER" and CTX.tsel() == 1,
-    "...and round to track 1")
+    "...and back to track 1")
   ok(CTX.enc_param(2) == "cutoff", "...with track 1's knobs again")
   -- the track cells in the header: bright while a track sounds, dim when
   -- OFF, a box on the track the page edits, an underline on shared pages
@@ -3464,12 +3508,17 @@ do
   params:set("pos_start", 0); params:set("pos_end", 1)
   key(3, 1); key(3, 0)
   ok(params:get("t2_mode") == 2, "K3 cycles its mode (PLAY to GRAIN)")
-  -- K3 held is OFF, and K2 on a track that is OFF is ON (the punch law)
-  key(3, 1); _h.run_ticks(CTX.ERASE_FRAMES + 2); key(3, 0)
-  ok(params:get("t2_mode") == 1, "K3 held turns it off")
+  -- K3 held is THE PICKER, OFF in its wheel, and K2 on a track that is OFF
+  -- is ON (the punch law)
+  key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1)
+  enc(3, -10)
+  ok(params:get("t2_mode") == 2 and CTX.pick and CTX.pick.sel == 1,
+    "K3 held on TRACKS opens the picker, and the wheel turns to OFF with nothing moved")
+  key(3, 0)
+  ok(params:get("t2_mode") == 1, "...the release turns the track off")
   key(2, 1); key(2, 0)
   ok(params:get("t2_mode") == 2, "...and K2 brings back GRAIN")
-  key(3, 1); _h.run_ticks(CTX.ERASE_FRAMES + 2); key(3, 0)
+  key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1); enc(3, -10); key(3, 0)
   key(2, 1); _h.run_ticks(10); key(2, 0)
   ok(params:get("t2_mode") == 1, "K2 held on a track that is off plays it only while held")
   -- MUTE AND SOLO (the seventy-third change)
@@ -3610,6 +3659,9 @@ do
   -- SNAP on track 2: onto track 1's window, and back
   params:set("pos_start", 0.1); params:set("pos_end", 0.4)
   local s0, e0 = params:get("t2_pos_start"), params:get("t2_pos_end")
+  -- (the 113th change: K3 on an EMPTY take is LOAD; SNAP needs material)
+  local wa = CTX.wave_any
+  CTX.wave_any = true
   key(3, 1); _h.run_ticks(1); key(3, 0)
   ok(math.abs(params:get("t2_pos_start") - 0.1) < 1e-9 and math.abs(params:get("t2_pos_end") - 0.4) < 1e-9,
     "SNAP on TAKE 2 puts track 2's window on track 1's")
@@ -3617,6 +3669,7 @@ do
   ok(math.abs(params:get("t2_pos_start") - s0) < 1e-9 and math.abs(params:get("t2_pos_end") - e0) < 1e-9,
     "...and a second SNAP puts it back")
   ok(params:get("pos_start") == 0.1, "...track 1's window is untouched")
+  CTX.wave_any = wa
   redraw()
   T.goto_page("VOICE")
   ok(Mp.page_title() == "VOICE" and CTX.tsel() == 2, "VOICE follows the focus")
@@ -3871,13 +3924,196 @@ do
   params:set("track_sel", 1)
   T.goto_page("FILTER")
   local m0 = params:get("scene_morph_amt")
-  key(1, 1); enc(1, 2); key(1, 0)
+  key(1, 1); enc(1, 1)
+  ok(params:get("track_sel") == 1 and CTX.mix_pop == true,
+    "K1+E1's first detent opens the mix pop on the track in the focus")
+  enc(1, 2); key(1, 0)
   ok(params:get("track_sel") == 3 and params:get("scene_morph_amt") == m0,
-    "K1+E1 picks the track from any page (and no longer morphs)")
+    "...its later detents pick the track from any page (and no longer morph)")
   ok(Mp.page_title() == "FILTER" and CTX.enc_param(2) == "t3_cutoff",
     "...the page stays, now on track 3's filter")
   redraw()
   params:set("track_sel", 1)
+end
+
+-- ============================================================================
+-- THE MIX POP (the ninety-fourth change): K1 held, E1 turned, on every page
+-- but TRACKS. E3 the focused track's level, E2 its pan, or its send on DELAY
+-- and REVERB. K1's release closes it.
+-- ============================================================================
+do
+  params:set("track_sel", 1)
+  T.goto_page("VOICE")
+  local p0, s0 = params:get("pitch"), params:get("scan")
+  key(1, 1); enc(1, 1)
+  ok(CTX.mix_pop == true and params:get("track_sel") == 1, "the first detent opens the pop and keeps the focus")
+  enc(1, 1)
+  ok(params:get("track_sel") == 2, "the next detent picks track 2")
+  local l0 = params:get("t2_level")
+  enc(3, 1)
+  ok(params:get("t2_level") ~= l0 and params:get("pitch") == p0 and params:get("scan") == s0,
+    "E3 is track 2's level, and VOICE's own knobs stay")
+  ok(math.abs(CTX.level_db(params:get("t2_level")) - CTX.level_db(l0) - 0.5) < 0.01,
+    "...one detent is one 0.5 dB step")
+  params:set("t2_pan", 0)
+  enc(2, 5)
+  ok(params:get("t2_pan") > 0 and params:get("pitch") == p0 and params:get("scan") == s0,
+    "E2 is track 2's pan")
+  ok(CTX.enc_param(2) == "@trk_pan" and CTX.enc_target("@trk_pan") == "t2_pan", "...through one resolver")
+  key(1, 0)
+  ok(CTX.mix_pop == false, "K1's release closes the pop")
+  ok(CTX.enc_param(3) ~= "@trk_level", "...and K1+E3 is VOICE's own again")
+  _h.run_ticks(10)
+  -- a K1 tap after the pop is not half a double tap
+  local mr = params:get("motion_rec")
+  key(1, 1); enc(1, 1); key(1, 0); key(1, 1); key(1, 0)
+  ok(params:get("motion_rec") == mr, "K1 used with the pop is not half a double tap")
+  _h.run_ticks(10)
+  -- on DELAY and REVERB, E2 is the focused track's send into that effect
+  T.goto_page("DELAY")
+  params:set("t2_fx_dly", 0); params:set("t2_pan", 0)
+  key(1, 1); enc(1, 1)
+  ok(params:get("track_sel") == 2 and CTX.enc_param(2) == "@pop_send", "on DELAY the pop's E2 is the send")
+  enc(2, 5)
+  ok(params:get("t2_fx_dly") > 0 and params:get("t2_pan") == 0, "...it moves t2_fx_dly, not the pan")
+  key(1, 0)
+  T.goto_page("REVERB")
+  params:set("t2_fx_rev", 0)
+  key(1, 1); enc(1, 1); enc(2, 5); key(1, 0)
+  ok(params:get("t2_fx_rev") > 0, "on REVERB it moves t2_fx_rev")
+  params:set("t2_fx_dly", 0); params:set("t2_fx_rev", 0)
+  -- TRACKS keeps K1+E1 as the track: no pop there
+  T.goto_page("TRACKS")
+  key(1, 1); enc(1, -1)
+  ok(CTX.mix_pop ~= true and params:get("track_sel") == 1, "on TRACKS K1+E1 moves the track and opens no pop")
+  key(1, 0)
+  -- the meters run while the pop shows
+  T.goto_page("FILTER")
+  key(1, 1); enc(1, 1); _h.run_ticks(2)
+  ok(CTX.meters_on == true, "the meters run while the pop shows")
+  key(1, 0); _h.run_ticks(2)
+  ok(CTX.meters_on == false, "...and stop when it closes")
+  params:set("track_sel", 1); params:set("t2_pan", 0)
+  _h.run_ticks(10)
+end
+
+-- ============================================================================
+-- THE PICKER (the ninety-sixth change): K3 held on VOICE and TRACKS
+-- ============================================================================
+do
+  params:set("track_sel", 1)
+  params:set("mode", 5)
+  T.goto_page("VOICE")
+  _h.run_ticks(2)
+  local calls = 0
+  local real = engine.mode
+  engine.mode = function(...) calls = calls + 1; if real then return real(...) end end
+  -- a tap still steps the voice
+  key(3, 1); _h.run_ticks(1); key(3, 0)
+  ok(params:get("mode") == 2 and calls == 1, "a K3 tap on VOICE still steps the voice (PLAY to GRAIN)")
+  params:set("mode", 5); calls = 0
+  -- a hold opens the picker; E2 and E3 move no param while it is open
+  local sz, sc, p0 = params:get("size"), params:get("scan"), params:get("pitch")
+  key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1)
+  ok(CTX.pick ~= nil and params:get("track_sel") == 1, "K3 held opens the picker, and the focus stays")
+  enc(3, 1); enc(3, 1); enc(2, 3); enc(3, -1)
+  ok(calls == 0 and params:get("mode") == 5 and params:get("size") == sz
+    and params:get("scan") == sc and params:get("pitch") == p0,
+    "E2 and E3 under a held K3 move no param and send no mode")
+  ok(CTX.enc_param(3) == "@pick", "...E3 is the wheel")
+  key(3, 0)
+  ok(params:get("mode") == 2 and calls == 1, "the release commits GRAIN once (" .. calls .. " mode calls)")
+  -- K1 aborts
+  calls = 0
+  key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1); enc(3, 2)
+  key(1, 1); key(3, 0); key(1, 0)
+  ok(params:get("mode") == 2 and calls == 0 and CTX.pick == nil, "K1 closes the picker with no change")
+  -- E1 closes it too, and the page moves
+  key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1); enc(3, 2); enc(1, 1); key(3, 0)
+  ok(params:get("mode") == 2 and CTX.pick == nil, "E1 closes the picker with no change")
+  -- on track 2 the picker sets track 2's voice
+  T.goto_page("VOICE")
+  params:set("track_sel", 2); params:set("t2_mode", 1); calls = 0
+  key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1); enc(3, 3); key(3, 0)
+  ok(params:get("t2_mode") == 3 and params:get("mode") == 2, "on track 2 it picks track 2's voice (OFF to WARP)")
+  params:set("t2_mode", 1); params:set("track_sel", 1); params:set("mode", 5)
+  -- THE FOLD (the ninety-seventh change): GRAIN's source on E2 of the picker
+  T.goto_page("VOICE"); calls = 0
+  key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1); enc(3, 1)
+  ok(CTX.enc_param(2) == "@pick_row" and CTX.pick.row == 1 and CTX.pick.src == 1, "on GRAIN the picker's E2 is its first row, the source, TAKE first")
+  enc(2, 1)
+  ok(CTX.pick.src == 2 and params:get("mode") == 5 and calls == 0, "...E2 turns it to LIVE and moves nothing")
+  key(3, 0)
+  ok(params:get("mode") == 7 and params:get("grain_src") == 2 and calls == 1,
+    "the release lands GRAIN on LIVE once: the engine's LIVE (mode 7)")
+  ok(CTX.key_def(2).label == "LOCK", "VOICE K2 on GRAIN on LIVE is LOCK")
+  key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1)
+  ok(CTX.pick.sel == 3 and CTX.pick.src == 2, "the picker opens on GRAIN with the source LIVE")
+  key(1, 1); key(3, 0); key(1, 0)
+  -- the source param: a view of the mode, kept in step both ways
+  params:set("grain_src", 1)
+  ok(params:get("mode") == 2, "grain_src TAKE takes GRAIN on LIVE back to GRAIN on the take")
+  params:set("grain_src", 2)
+  ok(params:get("mode") == 7, "...and LIVE on GRAIN is the ring again")
+  params:set("mode", 5)
+  ok(params:get("grain_src") == 1, "another voice puts the source back to TAKE")
+  params:set("grain_src", 2)
+  ok(params:get("mode") == 5, "the source alone moves no other voice")
+  params:set("grain_src", 1)
+  params:set("t3_mode", 7)
+  ok(params:get("t3_grain_src") == 2, "the twins follow their own track's mode")
+  params:set("t3_mode", 1)
+  params:set("pv_freeze", 0)
+  engine.mode = real
+  _h.run_ticks(2)
+  -- FILTER and EFFECT (the ninety-eighth change): the same picker
+  T.goto_page("FILTER")
+  params:set("filt_type", 1)
+  key(3, 1); _h.run_ticks(1); key(3, 0)
+  ok(params:get("filt_type") == 2, "a K3 tap on FILTER still steps the type")
+  params:set("filt_type", 1)
+  local c0 = params:get("cutoff")
+  key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1); enc(3, 2); enc(2, 4)
+  ok(params:get("filt_type") == 1 and params:get("cutoff") == c0 and CTX.enc_param(3) == "@pick_type",
+    "on FILTER the wheel turns to BP and moves nothing")
+  key(3, 0)
+  ok(params:get("filt_type") == 3, "...the release lands BP")
+  params:set("filt_type", 1)
+  T.goto_page("EFFECT")
+  params:set("effect", 2); params:set("effect2", 1)
+  key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1)
+  ok(CTX.enc_param(2) == "@pick_slot" and CTX.pick.slot == 1 and CTX.pick.sel == 2,
+    "on EFFECT the picker opens on slot 1's type, and E2 is the slot")
+  enc(2, 1)
+  ok(CTX.pick.slot == 2 and CTX.pick.sel == 1, "E2 reaches slot 2: the wheel goes to its type (OFF)")
+  enc(3, 4)
+  ok(params:get("effect2") == 1 and params:get("effect") == 2, "...E3 turns it, and nothing moves")
+  key(3, 0)
+  ok(params:get("effect2") == 5 and params:get("effect") == 2, "the release sets slot 2's type: RESON, the second slot has a key")
+  ok(CTX.say_text == "SLOT 2 RESON - K1 SHAPES", "...and the say tells where its knobs are (" .. tostring(CTX.say_text) .. ")")
+  key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1); enc(3, -1); key(3, 0)
+  ok(params:get("effect") == 1, "picking OFF turns slot 1 off")
+  -- the new effects: the wheel reaches them, and the picker and the page
+  -- draw each one (a missing word or picture is a redraw error, a black screen)
+  key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1); enc(3, 20)
+  local drew = pcall(redraw)
+  key(3, 0)
+  ok(params:get("effect") == 10 and drew, "the picker's wheel ends at VOWEL, the last type, and draws it")
+  local all = true
+  for v = 8, 10 do
+    params:set("effect", v); params:set("effect2", v)
+    for _, r in ipairs({ 0, 0.5, 1 }) do
+      params:set("effect_rate", r); params:set("effect2_rate", r)
+      all = all and pcall(redraw)
+      key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1)
+      all = all and pcall(redraw)
+      key(3, 0)
+    end
+  end
+  ok(all, "EFFECT and its picker draw PITCH, SHIFT and VOWEL in both slots at every rate")
+  params:set("effect_rate", 0.5); params:set("effect2_rate", 0.5)
+  params:set("effect", 1); params:set("effect2", 1)
+  _h.run_ticks(2)
 end
 
 -- ============================================================================
@@ -4587,10 +4823,10 @@ do
   -- (d) double-tap K1: motion record on and off from any page
   T.goto_page("FILTER")
   key(1, 1); key(1, 0); _h.run_ticks(2); key(1, 1); key(1, 0)
-  ok(params:get("motion_rec") == 1 and CTX.pop_text == "MOTION REC", "a double tap of K1 arms motion record from FILTER")
+  ok(params:get("motion_rec") == 1 and CTX.say_text == "MOTION REC", "a double tap of K1 arms motion record from FILTER")
   _h.run_ticks(10)
   key(1, 1); key(1, 0); _h.run_ticks(1); key(1, 1); key(1, 0)
-  ok(params:get("motion_rec") == 0 and CTX.pop_text == "MOTION OFF", "...and another disarms it")
+  ok(params:get("motion_rec") == 0 and CTX.say_text == "MOTION OFF", "...and another disarms it")
   key(1, 1); enc(2, 1); key(1, 0); key(1, 1); key(1, 0)
   ok(params:get("motion_rec") == 0, "K1 used with a knob is not a tap")
   _h.run_ticks(10)
@@ -4747,7 +4983,7 @@ do
   Mosc.osc_in("/four/set", { "t3_mode", 2.6 })
   ok(params:get("t3_mode") == 3, "an option from the network is rounded (2.6 is 3)")
   Mosc.osc_in("/four/set", { "t3_mode", 9 })
-  ok(params:get("t3_mode") == 6, "...and kept in range")
+  ok(params:get("t3_mode") == 7, "...and kept in range")
   Mosc.osc_in("/four/set", { "track_sel", 2.4 })
   ok(params:get("track_sel") == 2, "a number is rounded")
   params:set("t3_mode", 1); params:set("track_sel", 1)
@@ -4915,16 +5151,27 @@ do
   params:set("pos_start", 0.2); params:set("pos_end", 0.4)
   CTX.wave_any = true
   T.goto_page("TAKE")
-  local y = 30 + 11 + 3
-  local function mark_at(x) return _h.pixel(x, y) > 0 and _h.pixel(x - 1, y + 1) > 0 end
+  CTX.page_flash = nil      -- (the page pop reaches down to y 45)
+  -- THE FLAG, hollow: a 5 x 5 frame at y 21 to 25 round its x
+  local Mp
+  for i = 1, 255 do
+    local n, v = debug.getupvalue(redraw, i)
+    if n == nil then break end
+    if n == "Mpages" then Mp = v end
+  end
+  local function mark_at(f)
+    local x = Mp.take_x(f)
+    x = math.max(4, math.min(123, x))
+    return _h.pixel(x - 2, 21) > 0 and _h.pixel(x + 2, 25) > 0 and _h.pixel(x, 23) == 0
+  end
   params:set("pre_level", 0.5)
   CTX.play_phase = 0.3; _h.run_ticks(1)
-  ok(mark_at(38), "an aligned overdub's mark is at the play head")
+  ok(mark_at(0.3), "an aligned overdub's flag is at the play head")
   params:set("rec_align", 1)
   _h.run_ticks(5); _h.push("rec_phase", 0.75); _h.run_ticks(1)
-  ok(mark_at(95) and not mark_at(38), "a free overdub's mark is at the write head")
+  ok(mark_at(0.75) and not mark_at(0.3), "a free overdub's flag is at the write head")
   params:set("rec_align", 2); params:set("pre_level", 0); _h.run_ticks(1)
-  ok(mark_at(1) and not mark_at(95), "a new take's mark is at the buffer's start")
+  ok(mark_at(0) and not mark_at(0.75), "a new take's flag is at the buffer's start")
 
   -- (3) LOCKED TRACKS and LOOP SYNC (69th)
   params:set("pos_start", 0.5); params:set("pos_end", 0.6)
@@ -5017,23 +5264,1008 @@ do
   ok(bpm > 120, "SCENE K1+E2 sets the tempo (" .. bpm .. ")")
   params:set("clock_source", 2)
   key(1, 1); enc(2, 3); key(1, 0)
-  ok(params:get("clock_tempo") == bpm and CTX.pop_text == "TEMPO: MIDI",
+  ok(params:get("clock_tempo") == bpm and CTX.say_text == "TEMPO: MIDI",
     "...and with MIDI leading it says so and moves nothing")
   params:set("clock_source", 1); params:set("clock_tempo", 120)
   T.goto_page("MIX")
   local mon = params:get("monitor_level")
   key(1, 1); enc(2, 5); _h.run_ticks(1)
   ok(params:get("monitor_level") > mon, "MIX K1+E2 is the norns's MONITOR")
+  -- (the 116th change: a diagram, IN branching into the two paths)
+  local MI
+  for i = 1, 255 do
+    local n, v = debug.getupvalue(redraw, i)
+    if n == nil then break end
+    if n == "Mpages" then MI = v.MI end
+  end
   local lit = 0
-  for x = 2, 60 do if _h.pixel(x, 13) > 0 then lit = lit + 1 end end
+  for x = MI.X0, MI.X1 do if _h.pixel(x, MI.ROWS[1][3]) > 1 then lit = lit + 1 end end
+  local p1, p2 = _h.pixel(MI.BX, MI.ROWS[1][3]), _h.pixel(MI.X0 + 2, MI.ROWS[2][3])
   key(1, 0)
-  ok(lit > 10, "...and K1 held shows the input's two ways")
+  ok(lit > 40 and p1 > 0 and p2 > 0,
+    "...and K1 held shows the input's two ways, MON and DRY, each a path with a bar ("
+    .. lit .. ", " .. p1 .. ", " .. p2 .. ")")
   params:set("monitor_level", mon)
 
   CTX.wave_any = false
   engine.rec_track, engine.rec, engine.head_sync, engine.commands, CTX.beats =
     saved[1], saved[2], saved[3], saved[4], saved[5]
   clock.get_tempo = nil
+end
+
+-- ============================================================================
+-- LIVE · the seventh voice (doc/s4-plan.md)
+-- ============================================================================
+-- A track that holds a take enters LIVE locked (pv_freeze, sent before the
+-- mode, so the engine never makes a writer over the take), a K2 opens it
+-- after the UNDO copy, and a MODE cycle through LIVE leaves no freeze behind.
+do
+  local saved = { engine.mode, engine.pv_freeze }
+  local sent = {}
+  engine.mode = function(v) sent[#sent + 1] = "mode " .. v end
+  engine.pv_freeze = function(v) sent[#sent + 1] = "fz " .. v end
+  params:set("track_sel", 1)
+  T.goto_page("VOICE")
+  params:set("pv_freeze", 0); params:set("mode", 5)
+  CTX.wave_any = true
+  sent = {}
+  params:set("mode", 7)
+  ok(params:get("pv_freeze") == 1 and table.concat(sent, ",") == "fz 1,mode 6",
+    "LIVE on a take locks first, then sends the mode (" .. table.concat(sent, ",") .. ")")
+  ok(CTX.enc_param(2) == "size" and CTX.enc_param(3) == "clouds_pos",
+    "GRAIN on LIVE's face is SIZE and POS (the user's decision)")
+  sent = {}
+  params:set("mode", 5)
+  ok(params:get("pv_freeze") == 0 and table.concat(sent, ",") == "mode 4,fz 0",
+    "...and leaving it takes its own lock away (" .. table.concat(sent, ",") .. ")")
+  params:set("mode", 7)
+  sent = {}
+  params:set("pv_freeze", 0)
+  ok(params:get("pv_freeze") == 0 and CTX.wave_any and sent[#sent] == "fz 0",
+    "K2 opens the ring once the UNDO copy is kept (" .. table.concat(sent, ",") .. ")")
+  params:set("pv_freeze", 1)
+  sent = {}
+  params:set("mode", 5)
+  ok(params:get("pv_freeze") == 1 and table.concat(sent, ",") == "mode 4",
+    "...and a lock the player set stays when LIVE is left")
+  params:set("pv_freeze", 0)
+  -- an empty track enters LIVE open: the ring has nothing to keep
+  CTX.wave_any = false
+  sent = {}
+  params:set("mode", 7)
+  ok(params:get("pv_freeze") == 0 and table.concat(sent, ",") == "mode 6" and CTX.live_open(1),
+    "LIVE on an empty track opens at once")
+  params:set("mode", 5)
+  ok(not CTX.wave_any and not CTX.live_open(1),
+    "...and a K3 cycle through it leaves the track EMPTY")
+  params:set("mode", 7)
+  _h.run_ticks(CTX.FPS + 1)
+  params:set("mode", 5)
+  ok(CTX.wave_any and CTX.take_len >= params:get("pos_end"),
+    "a ring that ran a second is material, and a save writes its window")
+
+  -- WHAT ELSE FILLS THE BUFFER LOCKS AN OPEN RING FIRST, or the ring writes
+  -- over it. And an open ring is a change UNDO can step back over.
+  local writes, reads = 0, 0
+  engine.write_take = function() writes = writes + 1; sent[#sent + 1] = "write" end
+  engine.read_take = function() reads = reads + 1; sent[#sent + 1] = "read" end
+  engine.clear = function() sent[#sent + 1] = "clear" end
+  local function open_on_take()
+    params:set("pv_freeze", 0); params:set("mode", 5)
+    CTX.wave_any = true
+    params:set("mode", 7)
+    params:set("pv_freeze", 0)
+    _h.run_ticks(CTX.FPS + 1)
+  end
+  CTX.undo_forget()
+  open_on_take()
+  ok(CTX.live_open(1) and writes == 1, "K2 keeps the take for UNDO, then opens the ring")
+  params:set("pv_freeze", 1)
+  ok(not CTX.undo_ready(), "a ring that just locked is not a state yet")
+  _h.run_ticks(CTX.FPS + 2)
+  ok(CTX.undo_ready(), "...a second later it is, and UNDO can go back to the take")
+  open_on_take()
+  sent = {}
+  CTX.take_undo()
+  ok(params:get("pv_freeze") == 1 and sent[1] == "fz 1" and reads == 1,
+    "UNDO with the ring open locks it before the take comes back (" .. table.concat(sent, ",") .. ")")
+  ok(CTX.undo_ready(), "...and what the ring left is the state UNDO goes forward to")
+  open_on_take()
+  sent = {}
+  CTX.clear_recording()
+  local fz, cl
+  for i, v in ipairs(sent) do
+    if v == "fz 1" and not fz then fz = i end
+    if v == "clear" and not cl then cl = i end
+  end
+  ok(fz and cl and fz < cl and not CTX.live_open(1),
+    "a clear locks an open ring first (" .. table.concat(sent, ",") .. ")")
+  open_on_take()
+  sent = {}
+  params:set("rec", 1)
+  ok(sent[1] == "fz 1" and not CTX.live_open(1), "REC locks an open ring first")
+  params:set("rec", 0)
+  params:set("pv_freeze", 0); params:set("mode", 5)
+  engine.write_take, engine.read_take, engine.clear = nil, nil, nil
+  CTX.undo_forget()
+
+  -- another track's ring that holds a take does not open: its UNDO is not here
+  local t2 = {}
+  local saved2 = { engine.t2_pv_freeze, params:get("t2_mode") }
+  engine.t2_pv_freeze = function(v) t2[#t2 + 1] = v end
+  params:set("track_sel", 2); CTX.wave_any = true; params:set("track_sel", 1)
+  params:set("t2_mode", 7)
+  ok(params:get("t2_pv_freeze") == 1, "track 2 with a take enters LIVE locked")
+  t2 = {}
+  params:set("t2_pv_freeze", 0)
+  ok(params:get("t2_pv_freeze") == 1 and #t2 == 0 and not CTX.live_open(2),
+    "...and a scene, MIDI or OSC cannot open it out of focus")
+  params:set("t2_mode", saved2[2])
+  params:set("t2_pv_freeze", 0)
+  params:set("track_sel", 2); CTX.wave_any = false; params:set("track_sel", 1)
+  engine.t2_pv_freeze = saved2[1]
+  CTX.wave_any = false
+  local sc = io.open("lib/Engine_Four.sc"):read("a")
+  ok(sc:find("(i == 6).if({ ^\\four_live })", 1, true) ~= nil,
+    "the engine's mode 6 is \\four_live")
+  engine.mode, engine.pv_freeze = saved[1], saved[2]
+end
+
+
+-- ============================================================================
+-- THE THROWS AS PARAMS (the 104th change)
+-- ============================================================================
+-- Every throw a key holds is a momentary param that reads 1 exactly while its
+-- snapshot exists: MIDI and PARAMS reach it from any page, and the key, the
+-- grid pad and the param go one way.
+do
+  local IDS = { "throw_open_1", "throw_open_2", "throw_open_3", "throw_open_4",
+    "throw_inf", "throw_kill", "throw_wash", "throw_bloom", "throw_eng",
+    "throw_tape", "throw_heal", "throw_dry" }
+  local grp
+  for _, g in ipairs(params.groups) do if g.id == "grp_throws" then grp = g end end
+  ok(grp and grp.n == #IDS, "the throws are one group of twelve")
+  for k, id in ipairs(IDS) do
+    local p = params:lookup_param(id)
+    ok(p and p.behavior == "momentary" and p.save == false and p.value == 0,
+      id .. " is a momentary param, off, and kept out of a PSET")
+    ok(params.list[grp.at + k] == p, id .. " sits in the group in order")
+  end
+  params:set("track_sel", 1)
+  T.goto_page("TAKE")
+  -- 1. from TAKE, each throw does what its key does, and 0 puts it back
+  local cases = {
+    { "throw_inf", "delay_fb", 0.3, 1 },
+    { "throw_kill", "delay_mix", 0.4, 0 },
+    { "throw_wash", "rev_decay", 3, 30 },
+    { "throw_bloom", "shimmer", 0.2, 0.6 },
+    { "throw_eng", "mix", 0.5, 0 },
+    { "throw_tape", "mix", 0.5, 1 },
+    { "throw_open_1", "cutoff", 800, 20000 },
+    { "throw_open_2", "t2_cutoff", 700, 20000 },
+    { "throw_heal", "erode", 0.5, 0 },
+  }
+  for _, c in ipairs(cases) do
+    params:set(c[2], c[3])
+    params:set(c[1], 1)
+    near(params:get(c[2]), c[4], 1e-6, c[1] .. " 1 sets " .. c[2])
+    ok(CTX.THROWS[c[1]].lit(), "...and the key's pill is lit")
+    params:set(c[1], 0)
+    near(params:get(c[2]), c[3], 1e-6, "...and 0 puts it back")
+  end
+  -- a throw from a page that does not show its key says so
+  CTX.say_text = nil
+  params:set("throw_wash", 1)
+  ok(CTX.say_text == "WASH" and CTX.say_page == CTX.page, "WASH from TAKE says WASH there")
+  params:set("throw_wash", 0)
+  ok(CTX.say_text == "WASH OFF", "...and WASH OFF")
+  -- 2. the key goes through the param
+  T.goto_page("REVERB")
+  params:set("rev_decay", 4)
+  CTX.say_text = nil
+  key(2, 1); key(2, 0)
+  ok(params:get("throw_wash") == 1 and params:get("rev_decay") == 30,
+    "REVERB K2 tapped: throw_wash reads 1")
+  ok(CTX.say_text == nil, "...and on its own page nothing is said")
+  key(2, 1); key(2, 0)
+  ok(params:get("throw_wash") == 0 and params:get("rev_decay") == 4, "...tapped again: 0, decay back")
+  key(2, 1); CTX.frame = CTX.frame + CTX.TAP_FRAMES + 1; key(2, 0)
+  ok(params:get("throw_wash") == 0 and params:get("rev_decay") == 4, "a hold rides it and comes back")
+  -- 3. two throws of one knob: the second takes the first's back
+  params:set("mix", 0.5)
+  params:set("throw_eng", 1)
+  params:set("throw_tape", 1)
+  ok(params:get("throw_eng") == 0 and params:get("throw_tape") == 1 and params:get("mix") == 1,
+    "throw_tape after throw_eng: eng reads 0, mix is 1")
+  params:set("throw_tape", 0)
+  near(params:get("mix"), 0.5, 1e-6, "...and tape's 0 brings mix home")
+  -- 4. a recall forgets the throw and its param
+  params:set("rev_decay", 4)
+  params:set("scene_slot", 6); T.pulse("scene_capture")
+  params:set("throw_wash", 1)
+  params:set("scene_slot", 6); T.pulse("scene_recall")
+  _h.run_ticks(2)
+  ok(params:get("throw_wash") == 0, "a scene recall while WASH holds: the param reads 0")
+  local d = params:get("rev_decay")
+  params:set("throw_wash", 1); params:set("throw_wash", 0)
+  near(params:get("rev_decay"), d, 1e-6, "...and a later throw comes back to the recalled decay")
+  CTX.scene.slots[6] = nil
+  -- 5. DRY: the param both ways, and the tap and the grid's pad through it
+  params:set("delay_mix", 0.4); params:set("t3_drive", 0.3)
+  params:set("throw_dry", 1)
+  ok(CTX.dry_lit() and params:get("delay_mix") == 0 and params:get("t3_drive") == 0,
+    "throw_dry 1 is DRY")
+  params:set("throw_dry", 0)
+  ok(not CTX.dry_lit() and math.abs(params:get("delay_mix") - 0.4) < 1e-9
+    and math.abs(params:get("t3_drive") - 0.3) < 1e-9, "...and 0 gives every id back")
+  CTX.fx_dry()
+  ok(params:get("throw_dry") == 1, "the K1+K3 tap's DRY sets the param")
+  CTX.fx_dry()
+  ok(params:get("throw_dry") == 0 and math.abs(params:get("delay_mix") - 0.4) < 1e-9,
+    "...and its second tap clears it")
+  if _h.grid and _h.grid.key then
+    _h.grid.key(7, 2, 1); _h.grid.key(7, 2, 0)
+    ok(params:get("throw_dry") == 1, "the grid's DRY pad sets the param")
+    _h.grid.key(7, 2, 1); _h.grid.key(7, 2, 0)
+    ok(params:get("throw_dry") == 0, "...and clears it")
+  end
+  params:set("throw_wash", 1)
+  CTX.fx_dry()
+  ok(params:get("throw_wash") == 0 and params:get("throw_dry") == 1,
+    "DRY forgets a held WASH, and keeps its own param")
+  CTX.fx_dry()
+  params:set("delay_mix", 0); params:set("t3_drive", 0)
+  -- 6. one track's OPEN, whatever the focus
+  params:set("track_sel", 1)
+  params:set("cutoff", 900); params:set("t3_cutoff", 600); params:set("t3_resonance", 0.4)
+  params:set("throw_open_3", 1)
+  ok(params:get("t3_cutoff") > 19999 and params:get("t3_resonance") == 0
+    and params:get("cutoff") == 900, "throw_open_3 with the focus on track 1 opens track 3 alone")
+  ok(CTX.say_text == "OPEN", "...and says OPEN")
+  params:set("throw_open_3", 0)
+  near(params:get("t3_cutoff"), 600, 1e-6, "...and closes it")
+  params:set("cutoff", 20000); params:set("t3_cutoff", 20000); params:set("t3_resonance", 0)
+  T.goto_page("TAKE")
+end
+
+
+-- ============================================================================
+-- FOLLOW from any track (the 105th change)
+-- ============================================================================
+-- An ENV modulator follows IN or a track's meter, with its own rise and fall.
+-- The defaults are the old fixed law. The frames are run on the script's own
+-- frame clock (an earlier section's clock.run may hold the stub's).
+do
+  local RC
+  for _, f in ipairs({ init, cleanup }) do
+    for i = 1, 255 do
+      local n, v = debug.getupvalue(f, i)
+      if n == nil then break end
+      if n == "redraw_clock" then RC = v end
+    end
+  end
+  local function frames(k)
+    for _ = 1, k do assert(coroutine.resume(RC)) end
+  end
+  ok(type(RC) == "thread", "the frame clock is reachable")
+  local L = CTX.lfo
+  local saved = { CTX.orbit_on, engine.t2_level }
+  params:set("orbit_on", 0); params:set("motion_play", 0)
+  for i = 1, 4 do params:set("lfo" .. i .. "_depth", 0) end
+  T.goto_page("VOICE")
+  frames(2)
+  ok(CTX.meters_on == false, "on VOICE the meters rest")
+  local sent
+  engine.t2_level = function(v) sent = v end
+  local tgt
+  for k, t in ipairs(L.TARGETS) do if t == "grain_level" then tgt = k + 1 end end
+  params:set("lfo1_target", tgt); params:set("lfo1_shape", 6)
+  params:set("lfo1_track", 2); params:set("lfo1_src", 2)
+  params:set("lfo1_depth", -0.5)
+  frames(2)
+  ok(L.follows() and CTX.meters_on == true, "a modulator that follows T1 runs the meters on VOICE")
+  -- 1. T1 at 0.25 for 30 frames: the knob less 0.5 x sqrt(0.25), unmapped
+  CTX.amp_t[1] = 0.25
+  for _ = 1, 30 do L.tick(0) end
+  local v = params:get("t2_level")
+  local cs = params:lookup_param("t2_level").controlspec
+  local want = cs:map(math.max(cs:unmap(v) - 0.5 * 0.5, 0))
+  local map = CTX.eng_map and CTX.eng_map.t2_level
+  if map then want = map(want) end
+  ok(sent and math.abs(sent - want) <= 0.02 * math.max(math.abs(want), 1e-3),
+    "T1 at 0.25 ducks t2_level by 0.5 x 0.5 (" .. tostring(sent) .. " for " .. want .. ")")
+  -- 2. the rise and the fall
+  local m = L.mods[1]
+  CTX.frame_dt = 1 / CTX.FPS
+  params:set("lfo1_rise", 0.07)
+  m.env = 0; CTX.amp_t[1] = 1; L.tick(0)
+  near(m.env, 0.63, 0.05, "rise 0.07 s: 63% of the way after one frame")
+  params:set("lfo1_fall", 0.4)
+  m.env = 1; CTX.amp_t[1] = 0
+  for _ = 1, 6 do L.tick(0) end
+  near(m.env, 0.37, 0.08, "fall 0.4 s: 63% of the way down after six frames")
+  params:set("lfo1_rise", 2)
+  m.env = 0; CTX.amp_t[1] = 1; L.tick(0); L.tick(0)
+  ok(m.env < 0.1, "rise 2 s: under 10% after two frames")
+  -- 3. a second modulator on IN is not moved by T1, and IN at the defaults is
+  -- the old law
+  params:set("lfo2_target", tgt); params:set("lfo2_shape", 6); params:set("lfo2_track", 3)
+  params:set("lfo2_depth", 0.3); params:set("lfo2_src", 1)
+  L.mods[2].env = 0; CTX.amp_t[1] = 1
+  for _ = 1, 5 do L.tick(0) end
+  ok(L.mods[2].env < 1e-9, "a modulator on IN is not moved by T1")
+  local old = 0
+  local worst = 0
+  local amps = { 0.5, 0.9, 0.2, 0, 0, 0.7, 0.1, 0.3, 0, 0, 0, 1 }
+  L.mods[2].env, L.env = 0, 0
+  for _, a in ipairs(amps) do
+    L.tick(a)
+    local s = math.sqrt(a)
+    old = old + (s - old) * (s > old and 0.6 or 0.15)
+    worst = math.max(worst, math.abs(L.mods[2].env - old))
+  end
+  ok(worst < 0.01, "IN at the defaults follows the old law to 1% (" .. worst .. ")")
+  ok(math.abs(L.env - old) < 1e-9, "...and the shared input envelope keeps its law")
+  -- 4. depth 0: the meters rest again
+  params:set("lfo1_depth", 0); params:set("lfo2_depth", 0)
+  frames(2)
+  ok(not L.follows() and CTX.meters_on == false, "at depth 0 the meters stop")
+  for i = 1, 2 do
+    params:set("lfo" .. i .. "_target", 1); params:set("lfo" .. i .. "_shape", 1)
+    params:set("lfo" .. i .. "_src", 1); params:set("lfo" .. i .. "_track", 1)
+  end
+  params:set("lfo1_rise", 0.073); params:set("lfo1_fall", 0.41)
+  CTX.amp_t[1] = 0
+  engine.t2_level = saved[2]
+  T.goto_page("TAKE")
+end
+
+
+-- ============================================================================
+-- SCENES THAT CHAIN, and Program Change (the 106th change)
+-- ============================================================================
+-- The clock is stubbed: clock.run keeps the job, clock.sync yields a bar,
+-- clock.cancel is counted. math.random is stubbed where a rule draws.
+do
+  local sc = CTX.scene
+  local real = { clock.run, clock.sync, clock.cancel, math.random }
+  local jobs, cancels = {}, 0
+  clock.run = function(fn)
+    local co = coroutine.create(fn)
+    jobs[#jobs + 1] = co
+    return co
+  end
+  clock.sync = function() coroutine.yield() end
+  clock.cancel = function(co)
+    cancels = cancels + 1
+    for k = #jobs, 1, -1 do if jobs[k] == co then table.remove(jobs, k) end end
+  end
+  local function live() local n = 0; for _, co in ipairs(jobs) do if coroutine.status(co) ~= "dead" then n = n + 1 end end; return n end
+  -- run the newest job one bar at a time
+  local function bars(n)
+    for _ = 1, n do
+      local co = jobs[#jobs]
+      if co and coroutine.status(co) ~= "dead" then assert(coroutine.resume(co)) end
+    end
+  end
+  params:set("orbit_on", 0); params:set("scene_morph_amt", 0)
+  params:set("scene_recall_mode", 1)
+  for s = 1, 8 do sc.slots[s] = nil end
+  for _, s in ipairs({ 1, 3, 5 }) do
+    params:set("cutoff", 1000 * s)
+    params:set("scene_slot", s); T.pulse("scene_capture")
+  end
+  -- STAY: a recall arms nothing and draws nothing
+  local draws = 0
+  math.random = function(...) draws = draws + 1; return real[4](...) end
+  params:set("scene_slot", 1); T.pulse("scene_recall")
+  ok(#jobs == 0 and sc.chain == nil and draws == 0, "at STAY a recall arms no chain and draws nothing")
+  -- NEXT, two bars, chance 100: 1, 3, 5, 1
+  params:set("scene_hold", 2); params:set("scene_chance", 100)
+  params:set("scene_rule", 2)
+  ok(live() == 1 and sc.chain and sc.chain.slot == 1, "NEXT set while 1 plays arms one job on it")
+  bars(1)
+  ok(sc.chain.left == 2, "...it counts the bars (" .. sc.chain.left .. " left)")
+  bars(2)
+  ok(params:get("scene_slot") == 3 and sc.plays == 3 and live() == 1,
+    "after two bars slot 3 landed, and one new job waits")
+  near(params:get("cutoff"), 3000, 1e-6, "...with slot 3's sound")
+  bars(3); ok(params:get("scene_slot") == 5, "then 5")
+  bars(3); ok(params:get("scene_slot") == 1, "then 1 again")
+  -- chance 0: the job draws, nothing lands, it counts again
+  params:set("scene_chance", 0)
+  bars(3)
+  ok(params:get("scene_slot") == 1 and live() == 1, "chance 0: nothing lands, the job waits again")
+  params:set("scene_chance", 100)
+  -- RANDOM never picks the playing slot; with one other it is that one
+  sc.slots[5] = nil
+  params:set("scene_rule", 3)
+  local seen = true
+  for _ = 1, 6 do
+    local was = params:get("scene_slot")
+    bars(3)
+    if params:get("scene_slot") == was then seen = false end
+  end
+  ok(seen, "RANDOM with two slots never picks the one that plays")
+  -- SAME puts a moved cutoff back
+  params:set("scene_rule", 4)
+  local s0 = params:get("scene_slot")
+  local c0 = params:get("cutoff")
+  params:set("cutoff", 123)
+  bars(3)
+  ok(params:get("scene_slot") == s0 and math.abs(params:get("cutoff") - c0) < 1e-6,
+    "SAME lands the scene that plays: the moved cutoff goes back")
+  -- a hand recall mid-wait cancels the old job and arms one
+  params:set("scene_rule", 2)
+  bars(1)
+  local c = cancels
+  params:set("scene_slot", 3); T.pulse("scene_recall")
+  ok(cancels == c + 1 and live() == 1 and sc.chain.slot == 3 and sc.chain.left == 0,
+    "a hand recall mid-wait cancels the old job and arms a new one")
+  -- BAR: the queued landing arms; GLIDE: the glide's landing arms
+  params:set("scene_recall_mode", 3)
+  params:set("scene_slot", 1); T.pulse("scene_recall")
+  local q = jobs[#jobs]
+  assert(coroutine.resume(q))               -- it waits for the bar line
+  assert(coroutine.resume(q))               -- the bar line: the queued recall lands
+  ok(sc.plays == 1 and sc.chain and sc.chain.slot == 1, "a queued (BAR) landing arms the chain")
+  params:set("scene_recall_mode", 4); params:set("scene_glide", 1)
+  bars(3)                                   -- the chain's own landing starts a glide
+  ok(sc.glide and sc.glide.slot == 3 and sc.chain == nil, "in GLIDE the chain starts a glide on the bar")
+  CTX.tempo = CTX.tempo or function() return 120 end
+  for _ = 1, 20 do sc.tick(); CTX.frame = CTX.frame + 1 end
+  ok(sc.plays == 3 and sc.chain and sc.chain.slot == 3, "...and the glide's landing arms it again")
+  params:set("scene_recall_mode", 1)
+  -- the rescue, the orbit, a PSET load, cleanup and STAY leave no job
+  local function none(what) ok(sc.chain == nil and live() == 0, what .. " leaves no job") end
+  params:set("scene_slot", 0); T.pulse("scene_safe_restore"); none("the way back")
+  params:set("scene_slot", 1); T.pulse("scene_recall")
+  params:set("orbit_on", 1); none("the orbit"); params:set("orbit_on", 0)
+  params:set("scene_slot", 1); T.pulse("scene_recall")
+  sc.pset_read(98760); none("a PSET load")
+  params:set("scene_slot", 1); T.pulse("scene_recall")
+  sc.cleanup(); none("cleanup")
+  params:set("scene_slot", 1); T.pulse("scene_recall")
+  sc.clear(1); none("a clear of the scene that plays")
+  params:set("scene_slot", 3); T.pulse("scene_recall")
+  params:set("scene_rule", 1); none("STAY")
+  -- the chain lands through the same calls as a hand recall
+  local log = {}
+  local saved_mode = engine.mode
+  engine.mode = function(v) log[#log + 1] = "mode " .. v end
+  params:set("mode", 5)
+  params:set("scene_slot", 1); T.pulse("scene_capture")
+  params:set("mode", 4)
+  params:set("scene_slot", 3); T.pulse("scene_capture")
+  params:set("scene_slot", 1); T.pulse("scene_recall")
+  log = {}
+  params:set("scene_slot", 3); T.pulse("scene_recall")
+  local hand = table.concat(log, ",")
+  params:set("scene_slot", 1); T.pulse("scene_recall")
+  params:set("scene_rule", 2)
+  log = {}
+  bars(5)
+  ok(table.concat(log, ",") == hand and hand ~= "",
+    "a chain that swaps the voice sends what a hand recall sends (" .. hand .. ")")
+  engine.mode = saved_mode
+  params:set("scene_rule", 1)
+  -- PROGRAM CHANGE: on, program 2 recalls slot 3; off, nothing; 9 nothing
+  params:set("scene_slot", 1); T.pulse("scene_recall")
+  params:set("scene_pc", 0)
+  midi.vports[1].event({ 0xC0, 2 })
+  ok(params:get("scene_slot") == 1, "a Program Change does nothing while it is off")
+  params:set("scene_pc", 1)
+  midi.vports[1].event({ 0xC0, 2 })
+  ok(params:get("scene_slot") == 3 and sc.plays == 3, "on, program 2 recalls slot 3")
+  midi.vports[1].event({ 0xC0, 9 })
+  ok(params:get("scene_slot") == 3, "program 9 does nothing")
+  params:set("midi_channel", 5)
+  midi.vports[1].event({ 0xC0, 0 })
+  ok(params:get("scene_slot") == 3, "a channel the MIDI channel refuses does nothing")
+  params:set("midi_channel", 0)
+  params:set("scene_pc", 0)
+  for s = 1, 8 do sc.slots[s] = nil end
+  sc.plays = nil
+  clock.run, clock.sync, clock.cancel, math.random = real[1], real[2], real[3], real[4]
+  params:set("cutoff", 20000); params:set("mode", 5)
+end
+
+
+-- ============================================================================
+-- COPY A TRACK (the 107th change)
+-- ============================================================================
+do
+  local sc = CTX.scene
+  local K = sc.TRACK_KNOBS
+  -- every t2_ id of the scene lists is copied or is one of the three left out,
+  -- so a knob added later cannot be missed
+  local all = true
+  for _, id in ipairs(sc.SCENE_RECALL_IDS) do
+    local rest = id:match("^t2_(.+)$")
+    if rest then
+      local found = sc.COPY_SKIP[rest] == true
+      for _, k in ipairs(K) do if k == rest then found = true end end
+      if not found then all = false; print("  not copied: " .. id) end
+    end
+  end
+  ok(all and #K > 20, "every t2_ knob of the scene lists is copied or left out by name (" .. #K .. ")")
+  for _, w in ipairs({ "mute_3", "t3_file", "send_1_3" }) do
+    local hit = false
+    for _, k in ipairs(K) do if sc.track_id(3, k) == w then hit = true end end
+    ok(not hit, w .. " is not copied")
+  end
+  -- 1. track 1 in GRAIN, a cutoff, an effect and a reverb send, onto track 3
+  params:set("track_sel", 1)
+  params:set("mode", 4); params:set("cutoff", 1234); params:set("effect", 3)
+  params:set("fx_rev", 0.6); params:set("size", 0.3); params:set("grain_level", 0.7)
+  params:set("t3_mode", 5); params:set("t3_pos_start", 0.1); params:set("t3_pos_end", 0.4)
+  params:set("send_1_3", 0.2); params:set("mute_3", 1)
+  params:set("t3_cutoff", 900)
+  CTX.throws_forget()
+  params:set("throw_open_3", 1)
+  ok(params:get("throw_open_3") == 1, "(a latched OPEN on track 3)")
+  local calls = {}
+  local saved_mode = engine.t3_mode
+  engine.t3_mode = function(v) calls[#calls + 1] = "t3_mode" end
+  local real_engine = engine
+  engine = setmetatable({}, { __index = function(_, k)
+    local f = real_engine[k]
+    if type(f) == "function" and k:match("^t3_") and k ~= "t3_mode" then
+      return function(...) calls[#calls + 1] = k; return f(...) end
+    end
+    return f
+  end })
+  params:set("copy_from", 1); params:set("track_sel", 3)
+  T.pulse("copy_track")
+  engine = real_engine
+  local same = true
+  for _, k in ipairs(K) do
+    local a, b = sc.track_id(1, k), sc.track_id(3, k)
+    if params.lookup[a] and params.lookup[b] and math.abs(params:get(a) - params:get(b)) > 1e-6 then
+      same = false; print("  differs: " .. k)
+    end
+  end
+  ok(same, "every knob of TRACK_KNOBS matches track 1's")
+  ok(params:get("t3_mode") == 4 and params:get("t3_cutoff") == 1234 and params:get("t3_effect") == 3
+    and math.abs(params:get("t3_fx_rev") - 0.6) < 1e-6 and math.abs(params:get("t3_level") - 0.7) < 1e-6,
+    "...the voice, the cutoff, the effect, the send to the reverb and the level")
+  ok(math.abs(params:get("t3_pos_start") - 0.1) < 1e-6 and math.abs(params:get("t3_pos_end") - 0.4) < 1e-6
+    and params:get("t3_pv_freeze") == 0 and params:get("mute_3") == 1
+    and math.abs(params:get("send_1_3") - 0.2) < 1e-6,
+    "the window, the hold, the mute and the send between tracks did not move")
+  ok(calls[#calls] == "t3_mode", "t3_mode was the last call to the engine (" .. tostring(calls[#calls]) .. ")")
+  ok(params:get("throw_open_3") == 0, "the copy forgets a latched OPEN on track 3")
+  ok(CTX.say_text == "T1 > T3 COPIED - < UNDOES", "it says so: " .. tostring(CTX.say_text))
+  ok(CTX.font.text_w(CTX.say_text, 1) <= 124, "...and the sentence fits")
+  -- 2. the way back puts all of track 3 back
+  T.pulse("scene_safe_restore")
+  -- (OPEN held when the copy marked the way back: its open cutoff comes back)
+  ok(params:get("t3_mode") == 5 and params:get("t3_cutoff") == 20000 and params:get("t3_effect") == 1,
+    "the < cell puts track 3 back as it was before the copy")
+  -- 3. a copy onto the same track moves nothing and says so
+  params:set("copy_from", 3)
+  local c0 = params:get("t3_cutoff")
+  T.pulse("copy_track")
+  ok(params:get("t3_cutoff") == c0 and CTX.say_text == "COPY - SAME TRACK", "a copy onto itself moves nothing, and says so")
+  -- 4. LIVE onto a track that holds a take leaves the take locked
+  params:set("track_sel", 2); CTX.wave_any = true; params:set("track_sel", 1)
+  params:set("mode", 7); params:set("pv_freeze", 0)
+  params:set("copy_from", 1); params:set("track_sel", 2)
+  params:set("t2_pv_freeze", 0)
+  T.pulse("copy_track")
+  ok(params:get("t2_mode") == 7 and params:get("t2_pv_freeze") == 1,
+    "LIVE copied onto a track that holds a take leaves the take locked")
+  params:set("t2_mode", 5); params:set("t2_pv_freeze", 0)
+  params:set("track_sel", 2); CTX.wave_any = false; params:set("track_sel", 1)
+  params:set("mode", 5); params:set("pv_freeze", 0)
+  -- 5. the two arcs on TRACKS: COPY, not ERASE; nothing erased
+  T.goto_page("TRACKS")
+  params:set("track_sel", 1); params:set("cutoff", 3333); params:set("t4_cutoff", 500)
+  local cleared = false
+  local function arc()
+    key(1, 1); key(3, 1)
+    CTX.frame = CTX.frame + CTX.ERASE_FRAMES + 1
+    CTX.tick_keys()
+    key(3, 0); key(1, 0)
+  end
+  ok(CTX.page_erase_label() == "COPY", "the arc's word on TRACKS is COPY")
+  arc()
+  ok(CTX.copy_armed and params:get("copy_from") == 1 and CTX.say_text == "COPY T1 - PICK, K1+K3",
+    "the first arc picks the focus as the source, and says so")
+  key(1, 1); enc(1, 3); key(1, 0)
+  ok(params:get("track_sel") == 4, "(K1+E1 moves the focus to track 4)")
+  arc()
+  ok(not CTX.copy_armed and params:get("t4_cutoff") == 3333, "the second arc copies track 1 onto track 4")
+  ok(CTX.take_len ~= nil and params:get("cutoff") == 3333, "...and erases nothing")
+  T.pulse("scene_safe_restore")
+  arc()
+  CTX.step_page(1)
+  ok(not CTX.copy_armed, "leaving TRACKS forgets the pick")
+  T.goto_page("TAKE")
+  ok(CTX.page_erase_label() == nil, "on TAKE the arc's word is ERASE")
+  params:set("track_sel", 1); params:set("cutoff", 20000); params:set("t4_cutoff", 20000)
+  params:set("t3_cutoff", 20000); params:set("mute_3", 0); params:set("send_1_3", 0)
+  params:set("fx_rev", 0); params:set("t3_fx_rev", 0); params:set("effect", 1); params:set("t3_effect", 1)
+  params:set("mode", 5); params:set("t3_mode", 1)
+  params:set("t3_pos_start", 0); params:set("t3_pos_end", 1)
+  engine.t3_mode = saved_mode
+end
+
+
+-- ============================================================================
+-- THE THREE GRAIN RANDOMS (the 108th change)
+-- ============================================================================
+do
+  local got = {}
+  local saved = {}
+  local ids = { "grain_rev", "grain_scale", "grain_amp", "t3_grain_rev", "t3_grain_scale", "t3_grain_amp" }
+  for _, id in ipairs(ids) do
+    saved[id] = engine[id]
+    engine[id] = function(v) got[id] = v end
+  end
+  params:set("grain_rev", 0.4); params:set("grain_scale", 3); params:set("grain_amp", 0.7)
+  params:set("t3_grain_rev", 0.2); params:set("t3_grain_scale", 5); params:set("t3_grain_amp", 0.1)
+  ok(math.abs(got.grain_rev - 0.4) < 1e-9 and got.grain_scale == 2 and math.abs(got.grain_amp - 0.7) < 1e-9,
+    "the randoms reach the engine; the scale as its index less 1 (" .. tostring(got.grain_scale) .. ")")
+  ok(got.t3_grain_scale == 4 and math.abs(got.t3_grain_rev - 0.2) < 1e-9 and math.abs(got.t3_grain_amp - 0.1) < 1e-9,
+    "...and track 3's twins reach theirs")
+  ok(params:string("grain_scale") == "5TH" and params:string("t3_grain_scale") == "MAJ", "the scales are named")
+  -- a copy carries all three
+  params:set("copy_from", 1); params:set("track_sel", 2)
+  T.pulse("copy_track")
+  ok(math.abs(params:get("t2_grain_rev") - 0.4) < 1e-9 and params:get("t2_grain_scale") == 3
+    and math.abs(params:get("t2_grain_amp") - 0.7) < 1e-9, "a copy carries all three")
+  T.pulse("scene_safe_restore")
+  ok(params:get("t2_grain_scale") == 1, "...and the way back takes them back")
+  -- a scene keeps them; a motion lane can record two; the scale is a switch
+  local sc = CTX.scene
+  local inrec = {}
+  for _, id in ipairs(sc.SCENE_RECALL_IDS) do inrec[id] = true end
+  local mo = {}
+  for _, id in ipairs(CTX.motion.MOTION_IDS) do mo[id] = true end
+  local all = true
+  for _, pre in ipairs({ "", "t2_", "t3_", "t4_" }) do
+    for _, k in ipairs({ "grain_rev", "grain_scale", "grain_amp" }) do
+      if not inrec[pre .. k] then all = false; print("  not in a scene: " .. pre .. k) end
+    end
+    if not (mo[pre .. "grain_rev"] and mo[pre .. "grain_amp"]) or mo[pre .. "grain_scale"] then all = false end
+  end
+  ok(all, "a scene keeps the three on every track; a lane records reverse and level, not the scale")
+  local L = CTX.lfo
+  ok(L.TARGETS[29] == "grain_rev" and L.TARGETS[30] == "grain_amp",
+    "a modulator can move reverse and level (appended to its targets)")
+  -- VOICE in GRAIN names the randoms that are up
+  params:set("track_sel", 1); params:set("mode", 2)
+  T.goto_page("VOICE")
+  local words = {}
+  local real = CTX.ui.t_word
+  CTX.ui.t_word = function(w, l) words[#words + 1] = w; return real(w, l) end
+  redraw()
+  CTX.ui.t_word = real
+  local wl = table.concat(words, " ")
+  ok(wl:find("REV", 1, true) and wl:find("5TH", 1, true) and wl:find("AMP", 1, true),
+    "VOICE in GRAIN names REV, the scale and AMP (" .. wl .. ")")
+  for _, id in ipairs(ids) do params:set(id, id:find("scale") and 1 or 0) end
+  words = {}
+  CTX.ui.t_word = function(w, l) words[#words + 1] = w; return real(w, l) end
+  redraw()
+  CTX.ui.t_word = real
+  ok(#words == 0, "...and none at rest (" .. table.concat(words, " ") .. ")")
+  params:set("mode", 5)
+  for _, id in ipairs(ids) do engine[id] = saved[id] end
+  T.goto_page("TAKE")
+end
+
+
+-- ============================================================================
+-- LIVE, SECOND VERSION: the feedback and the delay in beats (the 109th change)
+-- ============================================================================
+do
+  local real_tempo = CTX.tempo
+  local bpm = 120
+  CTX.tempo = function() return bpm end
+  params:set("track_sel", 1)
+  params:set("pv_freeze", 0)
+  params:set("mode", 7)
+  params:set("clouds_pos", 0.5)
+  -- 1. the delay on the clock
+  params:set("live_sync", 5)                -- 1/4
+  near(params:get("clouds_pos"), 0.3536, 0.003, "at 120 BPM live_sync 1/4 sets clouds_pos to 0.3536")
+  bpm = 60; CTX.live_sync_tick()
+  near(params:get("clouds_pos"), 0.5, 0.003, "...a tempo of 60 moves it to 0.5")
+  bpm = 40; params:set("live_sync", 8); CTX.live_sync_tick()
+  near(params:get("clouds_pos"), 1, 1e-6, "1 BAR at 40 BPM clamps to 1")
+  params:set("clouds_pos", 0.2); CTX.live_sync_tick()
+  near(params:get("clouds_pos"), 1, 1e-6, "while synced the clock owns POS: a hand's turn is put back")
+  params:set("live_sync", 1); params:set("clouds_pos", 0.2); CTX.live_sync_tick()
+  near(params:get("clouds_pos"), 0.2, 1e-6, "FREE leaves a hand's value")
+  params:set("t3_mode", 5); params:set("t3_clouds_pos", 0.4); params:set("t3_live_sync", 5)
+  CTX.live_sync_tick()
+  near(params:get("t3_clouds_pos"), 0.4, 1e-6, "a track that is not LIVE is left alone")
+  params:set("t3_live_sync", 1); params:set("t3_mode", 1)
+  -- 2. K1+E2 on VOICE in LIVE is the feedback, K1+E3 the pitch
+  T.goto_page("VOICE")
+  params:set("track_sel", 2); params:set("t2_mode", 7)
+  params:set("t2_clouds_fb", 0)
+  key(1, 1)
+  ok(CTX.enc_param(2) == "t2_clouds_fb" and CTX.enc_param(3) == "t2_pitch",
+    "K1 on VOICE in LIVE: E2 the feedback, E3 the pitch")
+  enc(2, 5)
+  key(1, 0)
+  ok(params:get("t2_clouds_fb") > 0, "K1+E2 turns the focused track's clouds_fb")
+  params:set("t2_mode", 5); params:set("t2_pv_freeze", 0); params:set("track_sel", 1)
+  -- 3. DRY zeroes every track's feedback and brings it back
+  params:set("t3_clouds_fb", 0.6); params:set("clouds_fb", 0.3)
+  CTX.fx_dry()
+  ok(params:get("t3_clouds_fb") == 0 and params:get("clouds_fb") == 0 and params:get("t2_clouds_fb") == 0,
+    "DRY zeroes the feedback of every track")
+  CTX.fx_dry()
+  ok(math.abs(params:get("t3_clouds_fb") - 0.6) < 1e-9 and math.abs(params:get("clouds_fb") - 0.3) < 1e-9,
+    "...and brings it back")
+  params:set("t3_clouds_fb", 0); params:set("clouds_fb", 0); params:set("t2_clouds_fb", 0)
+  -- 4. the engine: both command loops call liveSet, for the edges and the feedback
+  local sc = io.open("lib/Engine_Four.sc"):read("a")
+  local n = 0
+  for _ in sc:gmatch("this%.liveSet%(") do n = n + 1 end
+  ok(n == 4 and not sc:find("liveWindow", 1, true),
+    "both command loops name liveSet, for the window and the feedback (" .. n .. ")")
+  ok(sc:find("\\fb_bus,", 1, true) ~= nil, "updateLive hands the writer its drone's bus")
+  -- the lists
+  local L = CTX.lfo
+  ok(L.TARGETS[31] == "clouds_fb", "a modulator can move the feedback (appended)")
+  params:set("mode", 5); params:set("pv_freeze", 0)
+  CTX.tempo = real_tempo
+  T.goto_page("TAKE")
+end
+
+-- ============================================================================
+-- THE FIRST SEND (the 112th change): E2 raising WET from 0 with no send
+-- gives the focused track a send of half, and says so
+-- ============================================================================
+do
+  local DLY = { "fx_dly", "t2_fx_dly", "t3_fx_dly", "t4_fx_dly" }
+  local REV = { "fx_rev", "t2_fx_rev", "t3_fx_rev", "t4_fx_rev" }
+  local keep = {}
+  for _, id in ipairs(DLY) do keep[id] = params:get(id); params:set(id, 0) end
+  for _, id in ipairs(REV) do keep[id] = params:get(id); params:set(id, 0) end
+  local dm, rm = params:get("delay_mix"), params:get("rev_mix")
+  params:set("delay_mix", 0); params:set("rev_mix", 0)
+  params:set("track_sel", 3)
+  T.goto_page("DELAY")
+  enc(2, 1)
+  ok(params:get("t3_fx_dly") == 0.5 and params:get("delay_mix") > 0,
+    "DELAY: the first WET with no send sends the focus (track 3) at half")
+  ok(CTX.say_text == "T3 SENDS 50%", "...and says T3 SENDS 50% (" .. tostring(CTX.say_text) .. ")")
+  ok(params:get("fx_dly") == 0 and params:get("t2_fx_dly") == 0, "...and no other track")
+  -- a send that is there already is left alone
+  params:set("delay_mix", 0); params:set("t3_fx_dly", 0); params:set("t2_fx_dly", 0.2)
+  enc(2, 1)
+  ok(params:get("t3_fx_dly") == 0 and params:get("t2_fx_dly") == 0.2,
+    "...not while another track sends")
+  -- WET moved by a set (a PSET, a scene, MIDI) does not
+  params:set("t2_fx_dly", 0); params:set("delay_mix", 0)
+  params:set("delay_mix", 0.5)
+  ok(params:get("t3_fx_dly") == 0, "...and not when WET is set by anything but the hand")
+  -- E2 down from 0 does nothing
+  params:set("delay_mix", 0)
+  enc(2, -1)
+  ok(params:get("t3_fx_dly") == 0, "...and not on a turn down")
+  T.goto_page("REVERB")
+  params:set("track_sel", 1)
+  enc(2, 1)
+  ok(params:get("fx_rev") == 0.5 and CTX.say_text == "T1 SENDS 50%",
+    "REVERB: the same, into the reverb")
+  for id, v in pairs(keep) do params:set(id, v) end
+  params:set("delay_mix", dm); params:set("rev_mix", rm)
+  params:set("track_sel", 1)
+  T.goto_page("TAKE")
+end
+
+-- ============================================================================
+-- LOAD (the 113th change): K3 on an empty TAKE opens norns's file browser,
+-- and the file it picks goes to the focused track's file param
+-- ============================================================================
+do
+  local seen = {}
+  package.loaded.fileselect = { enter = function(dir, cb) seen.dir, seen.cb = dir, cb end }
+  params:set("track_sel", 3)
+  T.goto_page("TAKE")
+  local wa = CTX.wave_any     -- (the focus's: read after the focus moved)
+  CTX.wave_any = false
+  ok(CTX.key_def(3) == CTX.TAKE_LOAD and CTX.key_def(3).label == "LOAD",
+    "an empty TAKE: K3 is LOAD")
+  key(3, 1); _h.run_ticks(1); key(3, 0)
+  ok(seen.cb ~= nil and seen.dir == _path.audio, "a tap opens the file browser on dust/audio")
+  if not seen.cb then seen.cb = function() end end
+  local set_id
+  local real_set = params.set
+  params.set = function(self, id, v, ...)
+    if id == "t3_file" then set_id = v; return end
+    return real_set(self, id, v, ...)
+  end
+  seen.cb("cancel")
+  ok(set_id == nil, "...a cancel loads nothing")
+  seen.cb("/home/we/dust/audio/x.wav")
+  params.set = real_set
+  ok(set_id == "/home/we/dust/audio/x.wav", "...a file goes to the focused track's file param (t3_file)")
+  CTX.wave_any = true
+  ok(CTX.key_def(3) ~= CTX.TAKE_LOAD, "a TAKE with material keeps SNAP on K3")
+  CTX.wave_any = wa
+  package.loaded.fileselect = nil
+  params:set("track_sel", 1)
+end
+
+-- ============================================================================
+-- THE PICKER'S ROWS and the same keys on every track (the 114th change)
+-- ============================================================================
+do
+  -- (the frame clock does not run this late in the file: frames by hand)
+  local function hold3() key(3, 1); CTX.frame = CTX.frame + CTX.TAP_FRAMES + 1; CTX.tick_keys() end
+  params:set("track_sel", 2)
+  T.goto_page("VOICE")
+  local wa = CTX.wave_any
+  CTX.wave_any = true
+  params:set("t2_mode", 2)
+  params:set("t2_grain_rev", 0); params:set("t2_grain_scale", 1); params:set("t2_grain_amp", 0)
+  hold3()
+  ok(CTX.pick and CTX.pick_rows() and #CTX.pick_rows() == 4, "GRAIN in the picker brings four rows")
+  ok(CTX.key_def(2) == CTX.PICK_NEXT, "...K2 steps them (NEXT)")
+  key(2, 1); key(2, 0)
+  ok(CTX.pick_row().word == "SCALE" and CTX.enc_param(2) == "@pick_row", "...K2: the next row, SCALE")
+  enc(2, 2)
+  ok(params:get("t2_grain_scale") == 3, "...E2 turns the focused track's grain_scale at once")
+  key(2, 1); key(2, 0); enc(2, 20)
+  ok(params:get("t2_grain_rev") > 0.15 and params:get("grain_rev") == 0, "...REV, on track 2 only")
+  -- K1 closes it and puts the rows back
+  key(1, 1); key(1, 0)
+  ok(not CTX.pick and params:get("t2_grain_scale") == 1 and params:get("t2_grain_rev") == 0,
+    "K1 closes the picker and puts the rows' knobs back")
+  key(3, 0)
+  -- the release keeps them
+  hold3()
+  key(2, 1); key(2, 0); key(2, 1); key(2, 0); key(2, 1); key(2, 0)
+  ok(CTX.pick_row().word == "AMP", "...three K2s reach AMP")
+  enc(2, 10)
+  key(3, 0)
+  ok(not CTX.pick and params:get("t2_grain_amp") > 0.05, "...and the release keeps what they turned")
+  params:set("t2_grain_amp", 0)
+  -- LIVE adds SYNC
+  hold3()
+  enc(2, 1)
+  ok(CTX.pick.src == 2 and #CTX.pick_rows() == 5 and CTX.pick_rows()[5].word == "SYNC",
+    "GRAIN on LIVE brings SYNC as a fifth row")
+  key(1, 1); key(1, 0); key(3, 0)
+  -- a voice with no rows: K2 is the voice's own
+  params:set("t2_mode", 4)
+  hold3()
+  ok(CTX.pick_rows() == nil and CTX.key_def(2) ~= CTX.PICK_NEXT, "PV brings no rows")
+  key(1, 1); key(1, 0); key(3, 0)
+  -- 11: LIVE's K2 is LOCK on every track, as on track 1
+  params:set("t2_mode", 7)
+  ok(CTX.key_def(2).label == "LOCK", "VOICE K2 on LIVE is LOCK on track 2 too")
+  params:set("t2_pv_freeze", 0)
+  params:set("t2_mode", 1)
+  CTX.wave_any = wa
+  params:set("track_sel", 1)
+end
+
+-- ============================================================================
+-- MOTION: the SHAPE picker and an ENV's SOURCE (the 118th change)
+-- ============================================================================
+do
+  local function hold3() key(3, 1); CTX.frame = CTX.frame + CTX.TAP_FRAMES + 1; CTX.tick_keys() end
+  T.goto_page("MOTION")
+  params:set("mod_focus", 6)                    -- LFO 5, one of the new four
+  params:set("lfo5_shape", 1); params:set("lfo5_track", 1)
+  ok(CTX.key_def(3) == CTX.MOTION_K3 and CTX.key_def(3).hold_label == "SHAPE",
+    "MOTION with a modulator selected: K3 tap PLAY, held SHAPE")
+  hold3()
+  ok(CTX.pick and CTX.pick.kind == "SHAPE" and CTX.pick.n == 5, "K3 held opens the SHAPE picker on LFO 5")
+  ok(#CTX.pick_rows() == 1 and CTX.pick_row().word == "TRACK", "...a wave brings one row, its TRACK")
+  enc(2, 2)
+  ok(params:get("lfo5_track") == 3, "...E2 puts it on track 3")
+  enc(3, 5)
+  ok(params:get("lfo5_shape") == 1 and CTX.pick_rows()[1].word == "SOURCE",
+    "...the wheel on ENV moves nothing yet, and brings SOURCE first")
+  enc(2, 1)
+  ok(params:get("lfo5_src") == 2, "...E2 turns the SOURCE")
+  key(3, 0)
+  ok(not CTX.pick and params:get("lfo5_shape") == 6, "...the release lands ENV")
+  -- K1+E2 on an ENV is its SOURCE, on a wave its PERIOD
+  key(1, 1)
+  ok(CTX.enc_param(2) == "lfo5_src", "K1+E2 on an ENV is its SOURCE")
+  key(1, 0)
+  params:set("lfo5_shape", 1)
+  key(1, 1)
+  ok(CTX.enc_param(2) == "lfo5_period", "...and on a wave its PERIOD")
+  key(1, 0)
+  params:set("lfo5_src", 1); params:set("lfo5_track", 1)
+  -- lanes selected: K3 is PLAY as before
+  params:set("mod_focus", 1)
+  ok(CTX.key_def(3) ~= CTX.MOTION_K3, "on the lanes K3 is PLAY as before")
+  -- SCENE: K3 tapped captures, held is the CHAIN picker (the 119th change)
+  T.goto_page("SCENE")
+  local r0, c0, h0 = params:get("scene_rule"), params:get("scene_chance"), params:get("scene_hold")
+  params:set("scene_rule", 1)
+  ok(CTX.key_def(3).label == "CAP" and CTX.key_def(3).hold_label == "CHAIN",
+    "SCENE: K3 tap CAP, held CHAIN")
+  hold3()
+  ok(CTX.pick and CTX.pick.kind == "CHAIN" and #CTX.pick_rows() == 2, "K3 held opens the CHAIN picker with two rows")
+  enc(3, 2)
+  ok(params:get("scene_rule") == 1, "...the wheel moves nothing while it turns")
+  enc(2, -30)
+  ok(params:get("scene_chance") == 70, "...E2 turns the CHANCE at once")
+  key(2, 1); key(2, 0); enc(2, 4)
+  ok(CTX.pick_row().word == "BARS" and params:get("scene_hold") == h0 + 4, "...K2 then E2: the BARS")
+  key(3, 0)
+  ok(params:get("scene_rule") == 3, "...the release lands RANDOM")
+  hold3(); enc(2, 10); key(1, 1); key(1, 0); key(3, 0)
+  ok(params:get("scene_chance") == 70 and params:get("scene_rule") == 3, "...K1 puts the row back and keeps the rule")
+  params:set("scene_rule", r0); params:set("scene_chance", c0); params:set("scene_hold", h0)
+  T.goto_page("TAKE")
+end
+
+-- ============================================================================
+-- THE SEND (the 122nd change): K3 held on DELAY and REVERB. E3 the track,
+-- E2 its send into the page's effect at once, the focus lands at the release;
+-- K1 puts the sends back; a tap is still KILL or BLOOM; a turn while K3 is
+-- down opens it at once
+-- ============================================================================
+do
+  local function hold3() key(3, 1); CTX.frame = CTX.frame + CTX.TAP_FRAMES + 1; CTX.tick_keys() end
+  local DLY = { "fx_dly", "t2_fx_dly", "t3_fx_dly", "t4_fx_dly" }
+  local REV = { "fx_rev", "t2_fx_rev", "t3_fx_rev", "t4_fx_rev" }
+  local keep = {}
+  for _, id in ipairs(DLY) do keep[id] = params:get(id); params:set(id, 0) end
+  for _, id in ipairs(REV) do keep[id] = params:get(id); params:set(id, 0) end
+  local dm, rm, sh = params:get("delay_mix"), params:get("rev_mix"), params:get("shimmer")
+  params:set("delay_mix", 0.4); params:set("rev_mix", 0.4)
+  params:set("track_sel", 1)
+  T.goto_page("DELAY")
+  ok(CTX.key_def(3).label == "KILL" and CTX.key_def(3).hold_label == "SEND",
+    "DELAY: K3 tap KILL, held SEND")
+  hold3()
+  ok(CTX.pick and CTX.pick.kind == "SEND" and CTX.pick.sel == 1, "K3 held opens THE SEND on the focus")
+  ok(CTX.enc_param(2) == "@pick_row" and CTX.enc_param(3) == "@pick_track", "...E2 the send, E3 the track")
+  ok(CTX.key_def(2).label == "INF", "...and K2 is still INF (one row: no NEXT)")
+  enc(2, 30)
+  ok(math.abs(params:get("fx_dly") - 0.3) < 0.011 and params:get("delay_mix") == 0.4,
+    "...E2 sets track 1's send at once and leaves WET (" .. params:get("fx_dly") .. ")")
+  enc(3, 2)
+  ok(CTX.pick.sel == 3 and params:get("track_sel") == 1, "...E3 walks to track 3; the focus waits")
+  enc(2, 20)
+  ok(math.abs(params:get("t3_fx_dly") - 0.2) < 0.011, "...E2 now sends track 3")
+  key(3, 0)
+  ok(not CTX.pick and params:get("track_sel") == 3, "...the release lands the focus on track 3")
+  ok(params:get("delay_mix") == 0.4, "...and the release does not tap KILL")
+  -- K1 puts the sends back
+  hold3(); enc(2, 40); key(1, 1); key(1, 0); key(3, 0)
+  ok(math.abs(params:get("t3_fx_dly") - 0.2) < 0.011 and not CTX.pick,
+    "K1 closes it and puts the send back")
+  -- a tap is KILL, as before, and a second tap brings WET back
+  key(3, 1); key(3, 0)
+  ok(params:get("delay_mix") == 0, "a tap is KILL")
+  key(3, 1); key(3, 0)
+  ok(params:get("delay_mix") == 0.4, "...and a second tap brings WET back")
+  -- one gesture: E2 turned while K3 is down opens it at once
+  key(3, 1); enc(2, 10)
+  ok(CTX.pick and CTX.pick.kind == "SEND" and math.abs(params:get("t3_fx_dly") - 0.3) < 0.011,
+    "K3+E2 at once: the turn opens THE SEND and sends")
+  key(3, 0)
+  ok(params:get("delay_mix") == 0.4 and not CTX.pick, "...and its release does not tap")
+  -- REVERB: the same into the reverb, a tap is BLOOM
+  T.goto_page("REVERB")
+  params:set("track_sel", 2)
+  hold3(); enc(2, 25); key(3, 0)
+  ok(math.abs(params:get("t2_fx_rev") - 0.25) < 0.011 and params:get("t2_fx_dly") == 0,
+    "REVERB: K3 held, E2 sends the focus into the reverb only")
+  key(3, 1); key(3, 0)
+  ok(params:get("shimmer") >= 0.6, "...and a tap is BLOOM")
+  key(3, 1); key(3, 0)
+  for id, v in pairs(keep) do params:set(id, v) end
+  params:set("delay_mix", dm); params:set("rev_mix", rm); params:set("shimmer", sh)
+  params:set("track_sel", 1)
+  T.goto_page("TAKE")
 end
 
 T.report("control harness OK")

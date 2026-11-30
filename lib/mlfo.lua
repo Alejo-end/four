@@ -1,4 +1,4 @@
--- mlfo: four modulators that each move the SOUND of one knob, on any track.
+-- mlfo: eight modulators (four until the 118th change) that each move the SOUND of one knob, on any track.
 --
 -- A modulator never writes its target param. The param stays where the hand,
 -- MIDI, a scene, the morph or a motion lane left it: that is the knob, the
@@ -36,6 +36,14 @@
 -- every track shares (the delay, the reverb, dry/wet) is the same knob on
 -- any track. A knob track n does not have (the erosion's wear) moves
 -- nothing there. MOTION sets the track to the focus when you pick a target.
+--
+-- FOLLOW (the 105th change): an ENV modulator follows a source,
+-- `lfo<i>_src`: IN (the line input) or a track's meter (T1 to T4), with its
+-- own rise and fall (`lfo<i>_rise`, `lfo<i>_fall`, in seconds). The defaults
+-- are the old fixed steps of 0.6 and 0.15 a frame at 15 frames a second, so
+-- an old PSET sounds the same. A track is read after its level and mute:
+-- a muted track moves nothing. The meters run while a modulator follows a
+-- track (M.follows, four.lua's frame_tick).
 
 local floor, min, max, sin, pi = math.floor, math.min, math.max, math.sin, math.pi
 local C, pget, FPS
@@ -51,6 +59,10 @@ local TARGETS = {
   "effect_amt", "effect_rate",
   -- the second effect slot (appended)
   "effect2_amt", "effect2_rate",
+  -- the grain randoms (appended, the 108th change)
+  "grain_rev", "grain_amp",
+  -- LIVE's feedback (appended, the 109th change)
+  "clouds_fb",
 }
 -- the knobs all four tracks share: the same id whatever the track
 local SHARED = {
@@ -68,16 +80,18 @@ local ENV_SHAPE, PRESS_SHAPE = 6, 7
 -- beats per cycle, matching the lfoN_period option names (false = FREE)
 local PERIODS = { false, 1, 2, 4, 8, 16, 32 }
 local PERIOD_NAMES = { "FREE", "1 BEAT", "2 BEAT", "1 BAR", "2 BAR", "4 BAR", "8 BAR" }
-local N = 4
+local N = 8   -- (the 118th change: eight, grouped by track on MOTION)
+-- what an ENV modulator follows (APPEND-ONLY: a PSET stores the index)
+local SRC = { "IN", "T1", "T2", "T3", "T4" }
 
 local M = {
-  TARGETS = TARGETS, SHAPES = SHAPES, PERIOD_NAMES = PERIOD_NAMES, N = N,
+  TARGETS = TARGETS, SHAPES = SHAPES, PERIOD_NAMES = PERIOD_NAMES, N = N, SRC = SRC,
   env = 0,        -- the input envelope, 0..1, shared by every ENV modulator
   press = 0,      -- the keyboard pressure, 0..1, shared by every PRESS modulator
   mods = {},      -- mods[i] = { id, phase, cycle, held, out (0..1) }
 }
 for i = 1, N do
-  M.mods[i] = { id = nil, phase = 0, cycle = -1, held = 0, out = 0.5 }
+  M.mods[i] = { id = nil, phase = 0, cycle = -1, held = 0, out = 0.5, env = 0 }
 end
 local sum = {}    -- this frame's swing per target id (reused, never rebuilt)
 
@@ -97,7 +111,8 @@ end
 local PID = {}
 for i = 1, N do
   PID[i] = {}
-  for _, w in ipairs({ "target", "shape", "period", "rate", "depth", "track" }) do
+  for _, w in ipairs({ "target", "shape", "period", "rate", "depth", "track",
+      "src", "rise", "fall" }) do
     PID[i][w] = "lfo" .. i .. "_" .. w
   end
 end
@@ -116,14 +131,12 @@ local function on_track(n, id)
   end
   return r or nil
 end
-M.on_track = on_track
 
 -- the track modulator i sits on (1 to 4)
 local function track_of(i)
   local n = floor(pget(PID[i].track, 1) + 0.5)
   return n < 1 and 1 or (n > NTRACKS and NTRACKS or n)
 end
-M.track_of = track_of
 
 -- the param id modulator i moves (on its track), or nil when it is OFF or
 -- its track has no such knob
@@ -213,7 +226,15 @@ function M.tick(amp)
     end
     -- ENV and PRESS are levels, 0..1; the waves swing -1..1
     local level = shape == ENV_SHAPE or shape == PRESS_SHAPE
-    local w = shape == ENV_SHAPE and M.env or shape == PRESS_SHAPE and M.press
+    if shape == ENV_SHAPE then
+      -- FOLLOW: this modulator's own envelope of its source
+      local src = floor(pget(PID[i].src, 1) + 0.5)
+      local x = src > 1 and (C.amp_t and C.amp_t[src - 1] or 0) or (amp or 0)
+      local e = math.sqrt(min(max(x, 0), 1))
+      local tau = e > m.env and pget(PID[i].rise, 0.073) or pget(PID[i].fall, 0.41)
+      m.env = m.env + (e - m.env) * (1 - math.exp(-(C.frame_dt or 1 / FPS) / tau))
+    end
+    local w = shape == ENV_SHAPE and m.env or shape == PRESS_SHAPE and M.press
       or wave(shape, m.phase, m)
     m.out = level and w or (w + 1) * 0.5
     if id then
@@ -258,6 +279,27 @@ function M.swung(id, v)
 end
 
 
+-- MOTION's order (the 118th change): the modulators grouped by their track,
+-- each group in its own order. M.ORD[k] is the modulator at place k and
+-- M.POS[i] the place of modulator i. Two tables reused, no allocation.
+M.ORD, M.POS = {}, {}
+function M.order()
+  local ORD = M.ORD
+  for i = 1, N do ORD[i] = i end
+  for i = 2, N do
+    local v = ORD[i]
+    local tv = track_of(v)
+    local j = i - 1
+    while j >= 1 and track_of(ORD[j]) > tv do
+      ORD[j + 1] = ORD[j]
+      j = j - 1
+    end
+    ORD[j + 1] = v
+  end
+  for k = 1, N do M.POS[ORD[k]] = k end
+  return ORD
+end
+
 -- does a modulator move one of track n's own knobs (the TRACKS hub asks)
 function M.moves_track(n)
   for i = 1, N do
@@ -274,6 +316,18 @@ end
 function M.active()
   for i = 1, N do
     if depth_of(i) ~= 0 and target_of(i) then return true end
+  end
+  return false
+end
+
+-- a modulator follows a track's meter: ENV, a depth, a target and a
+-- source above IN (four.lua runs the meter polls while it does)
+function M.follows()
+  for i = 1, N do
+    if floor(pget(PID[i].shape, 1) + 0.5) == ENV_SHAPE and depth_of(i) ~= 0
+        and target_of(i) and floor(pget(PID[i].src, 1) + 0.5) > 1 then
+      return true
+    end
   end
   return false
 end
@@ -300,7 +354,7 @@ function M.add_params(add_group)
     local p = params:lookup_param(TARGETS[k])
     names[k + 1] = p and p.name or TARGETS[k]
   end
-  add_group("grp_lfo", "modulators", 6 * N)
+  add_group("grp_lfo", "modulators", 9 * N)
   for i = 1, N do
     params:add_option(PID[i].target, "LFO " .. i .. " target", names, 1)
     params:add_option(PID[i].shape, "LFO " .. i .. " shape", SHAPES, 1)
@@ -313,6 +367,12 @@ function M.add_params(add_group)
     params:add_control(PID[i].depth, "LFO " .. i .. " depth",
       controlspec.new(-1, 1, "lin", 0, 0, ""))
     params:add_number(PID[i].track, "LFO " .. i .. " track", 1, NTRACKS, 1)
+    -- FOLLOW: what an ENV follows, and how fast it rises and falls
+    params:add_option(PID[i].src, "LFO " .. i .. " follows", SRC, 1)
+    params:add_control(PID[i].rise, "LFO " .. i .. " rise",
+      controlspec.new(0.01, 2, "exp", 0, 0.073, "s"))
+    params:add_control(PID[i].fall, "LFO " .. i .. " fall",
+      controlspec.new(0.1, 5, "exp", 0, 0.41, "s"))
   end
 end
 
