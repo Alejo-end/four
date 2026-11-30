@@ -19,16 +19,17 @@ through the track's own chain:
 
 - A voice. PLAY is the take as tape, with varispeed. GRAIN sprays it into a cloud of
   stereo grains. WARP and PV change the speed and keep the pitch. CLOUD is Mutable
-  Instruments Clouds. LIVE grains the line input as it comes in, with no take, and locks
-  what it heard into a take.
+  Instruments Clouds. GRAIN can also read the line input as it comes in (its source LIVE),
+  with no take, and lock what it heard into a take.
 - A diode ladder filter (low-pass, high-pass or band-pass), then drive and crush.
-- Two effect slots: chorus, flanger, wobble, resonator, ring modulator or echo.
+- Two effect slots in series, each one of nine types: chorus, flanger, wobble, resonator,
+  ring modulator, echo, pitch shifter, frequency shifter or vowel filter.
 - Sends to the other tracks, to a shared bucket brigade delay and to a shared room reverb.
 
 Under the tracks runs a tape loop that records what four plays, or the input alone. PADS
 cuts the loop into eight slices, and a step sequencer can play them. SCENE keeps whole
 sounds in eight slots and crossfades between two of them. MOTION loops your knob moves,
-and four modulators move the sound around where you left the knobs.
+and eight modulators move the sound around where you left the knobs.
 
 Everything sits on the three keys and three encoders of the norns. A grid is optional, and
 every parameter maps to MIDI.
@@ -73,7 +74,8 @@ voices and effects. Everything else works the same. To build the plugin yourself
 3. Turn E1 to VOICE and press K3 to step through the voices.
 4. Go on to FILTER and EFFECT and turn things up.
 5. On DELAY or REVERB, turn E2 (WET) up: the track in focus starts sending at half
-   (`T1 SENDS 50%`). Each send is on TRACKS: hold K1, turn E2 to D or R and turn E3.
+   (`T1 SENDS 50%`). To set a send there, hold K3 and turn E2 (E3 picks the track). The
+   sends are also on TRACKS: hold K1, turn E2 to D or R and turn E3.
 6. Hold K1 and turn E1 two clicks to pick track 2 (the first click shows the mix). Record a
    second take there.
 7. On SCENE, press K3 to capture the sound. Change things, then hold K1 and turn E3 to fade
@@ -81,7 +83,8 @@ voices and effects. Everything else works the same. To build the plugin yourself
 
 Three moves work on every page. K1 + K2 stops and starts everything. A tap of K1 + K3 turns
 every effect off. K1 + E1 shows the mix of the four tracks: there E1 picks a track, E3 sets
-its level and E2 its pan.
+its level and E2 its pan (on DELAY and REVERB, its send). On TRACKS, K1 + E1 only picks the
+track.
 
 The tempo is on SCENE (K1+E2), and `PARAMS > CLOCK > source` follows MIDI clock. Hold K1
 on MASTER to see where the input goes: the norns MONITOR and four's DRY/WET both pass it

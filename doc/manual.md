@@ -56,8 +56,8 @@ the plugin yourself, see [ugen/README.md](../ugen/README.md).
    picker, where GRAIN can also take the live input. The picture is the voice's own
    mechanism.
 4. FILTER and EFFECT start at zero. Turn them up.
-5. DELAY and REVERB are silent until a track sends to them. On TRACKS, hold K1 and open
-   the send D or R of the track.
+5. DELAY and REVERB are silent until a track sends to them. On either page, hold K3 and
+   turn E2. Or on TRACKS, hold K1 and open the send D or R of the track.
 6. Hold K1 and turn E1 two clicks to pick track 2. TAKE now records into track 2. TRACKS shows the
    four tracks together.
 7. On SCENE, K3 keeps the whole sound in a slot. Change everything, then hold K1 and turn
@@ -110,7 +110,8 @@ TAKE, VOICE, FILTER and EFFECT edit the focused track. The header shows the focu
 
 Every page answers in the same places. When a page does something (a snap, a capture, a
 refusal), one sentence fills the row under the header for about a second. A knob that
-turns shows its value big at the bottom right while it turns. E1 shows the page's name
+turns shows its value big at the bottom right while it turns (on EFFECT the value lights
+in place instead). E1 shows the page's name
 with a row of twelve dots, this page as a block.
 
 Nothing pops on or off. A thing that starts or stops sounding climbs or falls through the
@@ -178,6 +179,10 @@ and its rows stand at the right, SRC, SCALE, REV, AMP, and SYNC (the live delay 
 LIVE. K2 (NEXT) steps the row, E2 turns it, and the sound follows at once. Let go of K3
 to keep them, or press K1 to put them back as they were.
 
+On GRAIN with the take, hold K1 for JITTER (how far each grain's start strays) and DETUNE
+(the spread of the grains' pitch). At rest the footer spells the K1 knobs out in full
+(`DETUNE`, `FEED`); while one turns it reads the short word.
+
 In PLAY on track 1, hold K1 for erode and wear. Each pass of the loop then rewrites the
 take a little darker and quieter, and GEN counts the passes. K2 becomes HEAL: it parks the
 decay. Recording is never affected.
@@ -194,7 +199,8 @@ decay. Recording is never affected.
 Each row is one track: its number (white for the focus), its voice, its window on the
 take with the head, a small wave when a modulator moves it, its pan as a pip on a short
 rail, and its level. E3 moves the level in steps of 0.5 dB, from silence to +3.5 dB. The
-bar is in dB too, and the two dots on it are 0 dB. The bright bar is how loud the track is now, after its level,
+bar is in dB too, and the two dots on it are 0 dB. The pan is set with the mix pop's E2 on
+any other page (hold K1, turn E1), or in PARAMS. The bright bar is how loud the track is now, after its level,
 and the tick is where the knob stands. Compare the four bright bars to set a balance.
 
 K2 is MUTE on a tap. The loop runs on under the mute, and the level stays as it was. Hold
@@ -243,7 +249,8 @@ cell on SCENE puts every knob back. Leaving TRACKS forgets the pick. In PARAMS >
 | SHIFT: a frequency shifter. RATE is the shift in Hz. | VOWEL: a voice's formants. RATE is the vowel. |
 
 The sixth type is ECHO, a delay of the track's own. On every type, E2 is the amount and E3
-the rate. Hold K1 to turn the same two knobs of the second slot.
+the rate. Hold K1 to turn the same two knobs of the second slot. The slots are in series:
+slot 1 feeds slot 2.
 
 The last three types are new:
 - **PITCH** plays the sound transposed beside itself. RATE picks the step from eight:
@@ -259,31 +266,34 @@ effect is added to it, above the middle the sound leaves and the effect is what 
 PITCH and SHIFT the top half of the amount also feeds the effect back into itself: a step
 on a step, and the rising spiral of a barber pole. On VOWEL the amount narrows the formants.
 
-EFFECT has two halves, slot 1 on the left and slot 2 on the right, each named above it:
-the slot your knobs turn is the white box. Each half is the track's sound of the last two
-seconds, as bars that enter at the left and age to the right, and each type draws its own
-picture over them, so you can tell them apart without reading:
+EFFECT is two stages side by side, slot 1 on the left and slot 2 on the right, with a `>`
+between them. The slot your knobs turn has the open stage, 84 pixels wide, and its type is
+the white box above it. The other slot plays the same picture small and a step dimmer, its
+type in a frame (dim when it is off), with two short bars for its amount and its rate. Hold
+K1 and the hand moves to slot 2: the two stages trade their widths.
 
-| Type | The picture |
-|---|---|
-| OFF | the sound goes through, dim |
-| CHORUS | two copies between the bars that drift up and down, a quarter turn apart |
-| FLANGE | a comb of black notches through the sound that crowd together and spread |
-| WOBBLE | the sound alone, weaving like tape that runs untrue |
-| RESON | a string over the sound: a wave as long as the note, which each hit lifts and time lets fall |
-| RING | lobes above and below the middle in turn, as long as the carrier is slow |
-| ECHO | the sound now, then the sound of one, two, three echo times ago, each smaller and dimmer |
-| PITCH | the sound's outline lifted (a step up) or dropped (a step down) |
-| SHIFT | stripes that climb through the sound, always the same way |
-| VOWEL | a mouth that opens and spreads through U O A E I, and the sound that passes it |
+Each type is a small machine that the track's sound drives, so you can tell them apart
+without reading. Under the open stage are the slot's two knobs, by their names in that
+type and in its units (`FB 64%  RATE 0.50HZ`). The value of a knob that turns lights in
+place as a white box, so EFFECT has no big value at the bottom right. The footer still says
+AMOUNT and RATE.
 
-AMOUNT is how deep and how bright the picture is (at 0 it is the plain bars), RATE how fast
-it moves or how far apart its parts are. The bright part is what the slot adds, the dim
-ghost what it takes away. A new type fades in over the old one, and a change of track shows
-that track's pictures at once (each track keeps its own). A slot that is off lets the sound
-through dim, and on a silent track every type lies flat and dim, the same as OFF. ECHO
-repeats what reaches it: in the second slot, what the first slot lets through. The bars
-under each half are its amount and rate.
+| Type | The machine | E2 reads | E3 reads |
+|---|---|---|---|
+| OFF | a wire, with the sound on it dim | | |
+| CHORUS | a rope: the sound and two copies of it that slide along it, a quarter turn apart, and braid | CENT | RATE |
+| FLANGE | the sound as bars, with the comb's notches through it as contour lines that sweep | FB | RATE |
+| WOBBLE | a plate that turns untrue: it tilts and rocks, and the sound runs in along its grooves | WOW | RATE |
+| RESON | a string between a nut and a bridge: as long as the note is low, lifted by each hit, ringing as long as the decay | RING | KEY |
+| RING | a ribbon that twists: the front face bright, the back face dim | MIX | FREQ |
+| ECHO | a hall: one frame for each echo, further in and dimmer | FB | TIME |
+| PITCH | pendulums: the copy's is shorter and swings faster for a step up, longer and slower for a step down | MIX | STEP |
+| SHIFT | a barber pole: stripes that run one way for ever | MIX | UP |
+| VOWEL | a mouth: as open and as wide as the vowel, moving with the sound | MIX | SAYS |
+
+Both stages draw the track's own sound. A new type fades in over the old one, and a change
+of track shows that track's machines at once (each track keeps its own). A stopped or
+silent track, or a track thrown away on MASTER, lays the machines dim and still.
 
 After two minutes with no key, knob or pad, the whole screen fades to a dim copy of itself
 to spare the OLED. The first touch brings it back at once.
@@ -404,8 +414,10 @@ shape, the knob it moves, then its wave.
 Record a motion loop without coming back to this page:
 
 1. Pick the pass length with K1+E3 here: FREE, or 1, 2, 4 or 8 bars on the clock.
-2. Arm with K2, or double-tap K1 on any page but TRACKS (there K1 shows the sends). The
-   row under the header says `MOTION REC`, and the M in the header blinks.
+2. Arm with K2, or double-tap K1 on any page but TRACKS (there K1 shows the sends; the
+   double tap is not yet tried on the device). The
+   row under the header says `MOTION REC`, and the header shows MOTION with a blinking
+   dot.
 3. Go to any page and move knobs. The pass starts at your first move.
 4. With a length in bars, the pass closes itself after that length and plays. With FREE,
    double-tap K1 again (or K2 here) to close it.
@@ -417,7 +429,8 @@ A modulator moves what the engine hears, never the knob. The knob stays where yo
 or a motion lane put it, and the sound swings around it. Each of the eight modulators has a
 target, a shape, a period and a depth. The shapes are sine, triangle, square, ramp,
 random, ENV and PRESS. ENV is the envelope of the input. PRESS is the pressure of a MIDI
-keyboard with aftertouch, for example an Exquis in KEYS. A negative depth inverts the
+keyboard with aftertouch, for example an Exquis in KEYS (not yet tried with such a
+keyboard). A negative depth inverts the
 wave, so ENV with a negative depth ducks the sound while your gear plays. With a modulator selected on MOTION,
 E3 is its depth, K1+E2 its period (its SOURCE on an ENV) and K1+E3 its target. A tap of
 K3 is still PLAY; hold K3 for the SHAPE picker: E3 turns the shape and the release lands
@@ -497,7 +510,7 @@ while a modulator follows a track.
   orbit, a PSET load, a clear of the scene that plays and STAY stop it.
 - `program change` (off at first: an Octatrack sends one at every pattern change) lets a
   MIDI Program Change 0 to 7 recall slots 1 to 8, by the recall quantize, on the MIDI
-  channel of PARAMS > keys. A higher program does nothing.
+  channel of PARAMS > keys. A higher program does nothing. It is in PARAMS > scenes.
 
 ## The header
 
@@ -508,21 +521,20 @@ The header shows what runs, from every page. It starts with the four track cells
 - A bright number is a track that sounds. A dim one is silent. It brightens and dims over
   a quarter of a second as the track starts and stops.
 
-The twelve dots at the top right are the pages, this one white. A dot that glows grey is a
-page whose part of the instrument works now: a take that records, a track that sounds, a
-tape that plays, a filter or an effect that acts on the focused track, a delay or a reverb
-that a sounding track feeds, sound at the output, the pad sequencer, a motion loop or a
-modulator, a scene fade, an orbit or a chain. STOP rests them all. When E1 turns, the dot of
-the page you left fades out behind you.
 - The track that records blinks as a box.
+
+The twelve dots at the top right are the pages, all the same, this one white. When E1
+turns, the dot of the page you left fades out behind you.
 
 After the title come the flags, in words. TAPE or MOTION with a blinking dot means that
 the tape or the motion loop records. FRZ and TAPE FRZ are the freezes, REPEAT is a held
 beat repeat, SEQ is the pad sequencer and MOD is a modulator that moves a knob. CPU means
 that the load is near the limit: turn a track OFF or take an effect out before the sound
 breaks up. The header has room for two words. The others are counted as `+3`, with a
-blinking dot before it when one of them records. Hold K1 to read them all in the row under
-the header.
+blinking dot before it when one of them records. When CPU has no room for its word, it is
+a line under the page's title. While some flags are hidden, hold K1 to read them all in
+full words (`TAPE REC`, `MOTION REC`, `FREEZE`, `CPU HIGH`) in the row under the header.
+On TRACKS and MASTER, K1 shows the sends and the input instead.
 
 ## Recording
 
@@ -595,13 +607,13 @@ These follow the clock:
 ## Samples
 
 - Load: on an empty TAKE, K3 is LOAD: norns's file browser opens on `dust/audio`, and the
-  file goes to the track in focus. PARAMS > take > load sample (and `t2 load file` and so
-  on) does the same. It reads WAV files of 8, 16, 24 or 32 bits. A file at any sample rate
+  file goes to the track in focus (not yet tried on the device). PARAMS > take - record >
+  load sample (and each track's `load file` in its own group) does the same. It reads WAV files of 8, 16, 24 or 32 bits. A file at any sample rate
   loads in tune.
-- Export: PARAMS > take > export take writes the take to `dust/audio` as a stereo WAV of
-  24 bits.
-- Print: PARAMS > take > print mix records the output and loads that recording as the
-  take. The recording also stays on the card.
+- Export: PARAMS > take - record > export take (wav) writes the take to `dust/audio` as a
+  stereo WAV of 24 bits.
+- Print: PARAMS > take - record > print mix -> take records the output and loads that
+  recording as the take. The recording also stays on the card.
 
 ## Notes, beat repeat and other gear
 
@@ -633,10 +645,11 @@ the pass ends when the track is full and keeps the notes that fit. TAKE shows ea
 as it goes out, and then how many notes came back. `NOTHING CAME BACK` means that the
 MIDI or the audio is not connected. For the pass, overdub, resample and start on sound
 go to 0, and they come back after. The pass turns `pad input` on. PADS shows the
-notes, and the slices ride the PSET with the take.
+notes, and the slices ride the PSET with the take. AUTOSAMPLE has not yet run with real
+gear.
 
-PARAMS > mixer faders makes eight faders of a MIDI controller the mixer. Set `fader
-channel` to the controller's channel and `first fader cc` to the CC of its first fader.
+PARAMS > mixer faders makes eight faders of a MIDI controller the mixer (not yet tried with
+a controller). `fader channel` is OFF at first. Set it to the controller's channel and `first fader cc` to the CC of its first fader.
 The eight faders in a row are then: track 1 to 4 levels, the delay's WET, the reverb's
 WET, eng <> tape and the master out. A fader takes its knob over only when it reaches or
 passes the knob's value, so nothing jumps (pickup). After a scene or a hand moves the
@@ -666,8 +679,9 @@ middle rows follow the page: loop spans, slice pads or the morph bar. On a Launc
 MK3 the colours have meanings: red records, green plays, white is the cursor and purple
 erases. `lib/mgrid.lua` has the details.
 
-An Exquis (Intuitive Instruments) works alone or beside a grid. This driver is written
-from the maker's specification and is not yet tested on an Exquis. The push of encoder 4
+An Exquis (Intuitive Instruments) works alone or beside a grid, over USB. This driver is
+written from the maker's specification. It ran once on a norns, where the pads answered;
+its buttons and encoders 2 to 4 are not yet tested. The push of encoder 4
 changes between two modes. In PADS, the pads show grid rows one to six. Each row of eight zigzags along two rows of
 hexagons from the left edge. The scenes are at the top and the transport row is at the
 bottom. In KEYS, the pads are the Exquis's own keyboard and play four's notes. Encoders 1
