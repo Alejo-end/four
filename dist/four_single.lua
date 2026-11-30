@@ -8981,6 +8981,8 @@ M.FX = { CY = 33, NX = 43, BIG = 84, SMALL = 35, GAP = 5,
   -- the two knobs' names by type, and their values as words: AV[type] and
   -- RV[type][0..100], built once. RESON's note, PITCH's step and VOWEL's
   -- vowel are read from their own tables.
+  -- CHORUS's wave, built once: sin and cos of a turn of 26 px at each column
+  CS = {}, CC = {},
   AN = { "", "CENT", "FB", "WOW", "RING", "MIX", "FB", "MIX", "MIX", "MIX" },
   RN = { "", "RATE", "RATE", "RATE", "KEY", "FREQ", "TIME", "STEP", "UP", "SAYS" },
   AV = {}, RV = {}, NOTE = {},
@@ -9003,6 +9005,7 @@ for i = 0, 128 do
   M.FX.PROF[i] = sqrt(1 - (i / 128) ^ 2)
   M.FX.M1[i], M.FX.M2[i], M.FX.M3[i] = sin(PI * i / 128), sin(2 * PI * i / 128), sin(3 * PI * i / 128)
 end
+for c = 0, 127 do M.FX.CS[c], M.FX.CC[c] = sin(2 * PI * c / 26), cos(2 * PI * c / 26) end
 for dy = -8, 8 do
   M.FX.OFFS[dy] = floor(5.5 * math.asin(dy / 8.6) + 0.5)
   M.FX.SHADE[dy] = abs(dy) <= 2 and 15 or (abs(dy) <= 5 and 10 or (abs(dy) <= 7 and 5 or 3))
@@ -9133,14 +9136,18 @@ M.FX.PIC[2] = function(x, w, a, r, ph, T)
   local F, IN = M.FX, M.FX.IN
   local cy = F.CY
   local D = (0.25 + 0.75 * a) * 2.2
-  local k = 2 * PI / 26
+  local CS, CC = F.CS, F.CC
+  -- sin(k c - t) = sin(k c) cos(t) - cos(k c) sin(t): two sines a frame,
+  -- not two a column
   local t1, t2 = D * sin(ph), D * cos(ph)
+  local c1, s1, c2, s2 = cos(t1), sin(t1), cos(t2), sin(t2)
   local l = T[F.tw(0, 9, sqrt(a))]
   if l > 0 then
     screen.level(l)
     for c = 0, w - 1, 2 do
       local A = 10 * IN[c // 2]
-      local y1, y2 = (A * sin(k * c - t1) + 0.5) // 1, (A * sin(k * c - t2) + 0.5) // 1
+      local y1 = (A * (CS[c] * c1 - CC[c] * s1) + 0.5) // 1
+      local y2 = (A * (CS[c] * c2 - CC[c] * s2) + 0.5) // 1
       if y2 < y1 then y1, y2 = y2, y1 end
       screen.rect(x + c, cy + y1, 1, y2 - y1 + 1)
     end
@@ -9149,7 +9156,7 @@ M.FX.PIC[2] = function(x, w, a, r, ph, T)
   screen.level(T[15])
   local xs, yr = x, cy
   for c = 1, w - 1 do
-    local y = cy + (10 * IN[c // 2] * sin(k * c) + 0.5) // 1
+    local y = cy + (10 * IN[c // 2] * CS[c] + 0.5) // 1
     if y ~= yr then
       local xx = x + c
       screen.rect(xs, yr, xx - xs, 1)
@@ -9180,10 +9187,12 @@ M.FX.PIC[3] = function(x, w, a, r, ph, T)
   screen.fill()
   if lt == lg then return end
   screen.level(lt)
-  local spd = F.spd
+  -- sin(ph - j spd) by a rotation, one step a bar: two sines a frame
+  local sn, cs, sk, ck = sin(ph), cos(ph), sin(F.spd), cos(F.spd)
   for j = 0, nb - 1 do
     local h = (IN[j] * 11 + 0.5) // 1
-    local s = 4.6 * 1.8 ^ (-sin(ph - j * spd))     -- 2.6 to 8.3 rows between notches
+    local s = 4.6 * 1.8 ^ (-sn)     -- 2.6 to 8.3 rows between notches
+    sn, cs = sn * ck - cs * sk, cs * ck + sn * sk
     local xx = x + 2 * j
     local nk = (s * 0.5 + 0.5) // 1
     local c = min(h, nk - 1)
@@ -9314,8 +9323,11 @@ M.FX.PIC[6] = function(x, w, a, r, ph, T)
   local k = 2 * PI / (40 * 0.2 ^ r)        -- a turn of 40 px to 8 px
   local lf, lb = T[F.tw(10, 15, a)], T[4]
   local cur = -1
+  -- sin(k c - ph) by a rotation, one step a column
+  local sn, cs, sk, ck = -sin(ph), cos(ph), sin(k), cos(k)
   for c = 0, w - 1 do
-    local m = cd + sd * sin(k * c - ph)
+    local m = cd + sd * sn
+    sn, cs = sn * ck + cs * sk, cs * ck - sn * sk
     local l = m >= 0 and lf or lb
     if m < 0 then m = -m end
     local h = (IN[c // 2] * 6.4 * m + 0.5) // 1
@@ -9526,10 +9538,13 @@ local function body_EFFECT(frame)
     elseif s == hand then U.t_chip(name, live)
     else U.t_tag(name, U.VAL) end
   end
-  F.listen(live)
+  -- the stage and the floor follow what is HEARD: STOP and the MASTER
+  -- throw lay the machines dim and still too, as a silent track (the
+  -- title's chip keeps the kit's law, the track's own state)
+  F.listen(runs)
   F.lv = runs and F.IN[0] or 0
-  -- a track that starts or stops sounding fades (THE FADE)
-  local kl = U.fade(U.SLOT.DIM + 10 + t, live)
+  -- a track that starts or stops being heard fades (THE FADE)
+  local kl = U.fade(U.SLOT.DIM + 10 + t, runs)
   for s = 1, 2 do
     local fx = clamp(s == 1 and fx1 or fx2, 1, #F.PIC)
     local aid, rid = C.tid(F.AID[s]), C.tid(F.RID[s])
@@ -9584,12 +9599,15 @@ local function body_EFFECT(frame)
         for k2 = 1, 2 do
           local str = k2 == 1 and F.amt_word(fx, a) or F.rate_word(fx, r)
           local name = (k2 == 1 and F.AN or F.RN)[fx]
-          local bx = k2 == 1 and x0 or x0 + w - text_w(name, 1) - 4 - text_w(str, 1)
-          ptext(name, bx, 48, 1, live and U.LAB or U.RAIL)
+          -- (the rate's value ends 3 px inside the stage, so its chip ends
+          -- on the stage's last column: it ran 3 px past it, off the
+          -- screen on slot 2)
+          local bx = k2 == 1 and x0 or x0 + w - 3 - text_w(name, 1) - 4 - text_w(str, 1)
+          ptext(name, bx, 48, 1, runs and U.LAB or U.RAIL)
           bx = bx + text_w(name, 1) + 4
           if is_turning(k2 == 1 and aid or rid) then
             U.chip(str, bx - 3, 46, U.HAND)     -- (a pixel clear of its name)
-          else ptext(str, bx, 48, 1, live and U.VAL or U.LAB) end
+          else ptext(str, bx, 48, 1, runs and U.VAL or U.LAB) end
         end
       else
         for k2 = 1, 2 do
@@ -9601,7 +9619,7 @@ local function body_EFFECT(frame)
     end
   end
   -- the slots are in series
-  ptext_c(F.SEP, 2 + F.W[1] + F.GAP // 2, 31, 1, live and U.LAB or U.RAIL)
+  ptext_c(F.SEP, 2 + F.W[1] + F.GAP // 2, 31, 1, runs and U.LAB or U.RAIL)
 end
 
 -- ============================================================================
@@ -10792,11 +10810,12 @@ M.DOT_TEST = {
 function M.dot_live_read(frame)
   if frame - M.dot_read < 8 and frame >= M.dot_read then return end
   M.dot_read = frame
-  local audible = pget("stop_all", 0) ~= 1
+  -- (with the glow off nothing reads the tests: they are not run)
+  local audible = M.DOT_GLOW and pget("stop_all", 0) ~= 1
   for i = 1, #PAGES do
     local f = M.DOT_TEST[PAGES[i]]
     M.DOT_LIVE[i] = audible and f ~= nil and f() == true
-    M.DOT_LV[i] = (M.DOT_GLOW and M.DOT_LIVE[i]) and U.LAB or 2
+    M.DOT_LV[i] = M.DOT_LIVE[i] and U.LAB or 2
   end
 end
 local function draw_header()

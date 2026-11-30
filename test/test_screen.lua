@@ -573,7 +573,59 @@ do
   _h.run_ticks(3); show()
   ok(F.W[1] == F.SMALL and F.W[2] == F.BIG and F.X0[2] + F.W[2] == 126, "...and land in three frames: slot 2 has the open stage")
   ok(floor_max(F.X0[2], 125) == U.VAL, "...with its values under it")
+  -- a turned rate's chip ends on the open stage's last column, on either
+  -- slot (it ran 3 px past it, and off the screen on slot 2), with 3 px of
+  -- box each side of its text
+  local function chip_right(x0, x1)
+    local r = -1
+    for x = x0, x1 do if px(x, 47) == U.HAND then r = x end end
+    return r
+  end
+  enc(3, 1); _h.run_ticks(1); show()
+  ok(chip_right(F.X0[2], 127) == F.X0[2] + F.W[2] - 1,
+    "slot 2's turned rate: its chip ends on the stage's last column (x " .. chip_right(F.X0[2], 127) .. ")")
+  CTX.flash_until = 0
   key(1, 0); _h.run_ticks(5)
+  enc(3, 1); _h.run_ticks(1); show()
+  ok(chip_right(2, 90) == F.X0[1] + F.W[1] - 1,
+    "slot 1's turned rate: its chip ends on the stage's last column (x " .. chip_right(2, 90) .. ")")
+  CTX.flash_until = 0
+  -- ...and with a chip on either knob the fields keep 1 px apart at the least
+  local tw, close = CTX.font.text_w, 99
+  for fx = 2, 10 do
+    for i = 0, 100 do
+      for j = 0, 100 do
+        local an, rn = F.AN[fx], F.RN[fx]
+        local ae = 2 + tw(an, 1) + 4 + tw(F.amt_word(fx, i / 100), 1) - 1 + 3   -- the amount's chip's last column
+        local rs = 2 + F.BIG - 3 - tw(F.rate_word(fx, j / 100), 1) - 4 - tw(rn, 1)
+        close = math.min(close, rs - ae - 1)
+      end
+    end
+  end
+  ok(close >= 1, "...a turned amount's chip stays clear of the rate's name (" .. close .. " px at the least)")
+  -- THE TITLE ROW keeps one fade slot for its chip: frames that run on take
+  -- none more (on `live` body_EFFECT never called U.title, so the chip took
+  -- a new slot every frame, and the chip popped where it should fade)
+  local t_n = U.t_n
+  _h.run_ticks(30); show()
+  ok(U.t_n == t_n and t_n == 1, "EFFECT's title chip keeps one fade slot (" .. t_n .. " then " .. U.t_n .. ")")
+  params:set("mode", 1); _h.run_ticks(12); show()
+  params:set("mode", 5); _h.run_ticks(1); show()
+  local c1 = px(4, 15)
+  _h.run_ticks(4); show()
+  ok(c1 > 0 and c1 < U.HAND and px(4, 15) == U.HAND,
+    "...so the chip fades in as the track sounds again (" .. c1 .. " then " .. px(4, 15) .. ")")
+  -- STOP is a track that is not heard: the stage lies dim and still
+  params:set("stop_all", 1); _h.run_ticks(6); show()
+  local _, mstop = body(1)
+  local q0 = snap(1)
+  _h.run_ticks(3); show(0.097)
+  ok(mstop <= U.RAIL and snap(1) == q0, "under STOP the machine lies dim and still (level " .. mstop .. ")")
+  params:set("stop_all", 0); _h.run_ticks(6)
+  -- (the checks above ran 64 frames. THE SIGNAL's test in section F reads
+  -- 16 frames from a beat set by the frame count: 4 more keep its beat in
+  -- that window, where 2 to 7 all pass)
+  _h.run_ticks(4)
   U.still = true
 
   -- a silent track: every type lies dim and stands still
