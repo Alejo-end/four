@@ -423,16 +423,19 @@ do
 end
 
 -- ============================================================================
--- 7 · EFFECT: one wire through two slots (the ninety-eighth change). Both
---     slots off are one flat line, a slot that is on bends the wire and moves
---     between two frames, and a silent track's wire is dim.
+-- 7 · EFFECT: THE TEN MACHINES (the 128th change, a proposal). The slot
+--     in the hand has the open stage (84 px) and the other one the small
+--     stage (34 px). Each type draws its own machine, each knob moves it,
+--     the floor says the knobs' values in the type's own units, an off slot
+--     and a silent track lie dim, and a type change fades.
 -- ============================================================================
 do
-  local U = CTX.ui
-  local function body(x0, x1)
+  local U, F = CTX.ui, Mp.FX
+  -- the stage of slot s: its lit pixels, its brightest level, its lit rows
+  local function body(s)
     local lit, maxl, rows = 0, 0, {}
-    for y = 22, 44 do   -- the stage: under the title row, over the floor
-      for x = x0 or 0, x1 or 127 do
+    for y = 22, 45 do
+      for x = F.X0[s], F.X0[s] + F.W[s] - 1 do
         local l = px(x, y)
         if l > 0 then lit = lit + 1; maxl = math.max(maxl, l); rows[y] = true end
       end
@@ -441,78 +444,182 @@ do
     for _ in pairs(rows) do n = n + 1 end
     return lit, maxl, n
   end
-  local function snap(x0, x1)
+  local function snap(s, y0, y1)
     local t = {}
-    for y = 22, 44 do for x = x0, x1 do t[#t + 1] = px(x, y) end end
+    for y = y0 or 22, y1 or 45 do
+      for x = F.X0[s], F.X0[s] + F.W[s] - 1 do t[#t + 1] = px(x, y) end
+    end
     return table.concat(t, ",")
   end
   T.goto_page("EFFECT"); CTX.page_flash = nil
   params:set("track_sel", 1); params:set("mode", 5); params:set("effect", 1); params:set("effect2", 1)
-  -- (the 115th change) each half is the track's recent sound: the head in
-  -- the take's material, which varies (a steady tone through CHORUS or
-  -- WOBBLE looks the same frame to frame, as it sounds)
+  -- the track's recent sound: the head in the take's material, which varies
   local strip = Mp.track_wave(1)
   local kept = {}
-  for i = 40, 130 do kept[i] = strip[i]; strip[i] = 0.1 + 0.4 * ((i * 7) % 11) / 11 end
-  _h.push("play_phase", 0.09)
-  _h.run_ticks(30); redraw()
-  local lit, maxl, rows = body(2, 59)
-  local _, maxl2 = body(68, 125)
-  maxl = math.max(maxl, maxl2)
-  ok(rows >= 4 and maxl <= U.RAIL, "EFFECT, both slots off: the sound goes through, dim (" .. rows .. " rows, level " .. maxl .. ")")
+  for i = 1, #strip do kept[i] = strip[i]; strip[i] = 0.1 + 0.4 * ((i * 7) % 11) / 11 end
+  local function show(p)
+    _h.push("play_phase", p or 0.09); redraw()
+  end
+  _h.run_ticks(30); show()
+  ok(F.W[1] == F.BIG and F.W[2] == F.SMALL and F.X0[2] + F.W[2] == 126,
+    "slot 1, in the hand, has the open stage and slot 2 the small one")
+  local lit, maxl, rows = body(1)
+  local _, maxl2 = body(2)
+  ok(lit > 0 and math.max(maxl, maxl2) <= U.RAIL,
+    "EFFECT, both slots off: the sound on a wire, dim (level " .. math.max(maxl, maxl2) .. ")")
+
+  -- each type is bright on the open stage and moves with the sound, and no
+  -- two types draw the same stage
+  local pics, same = {}, 0
+  U.still = false
   for fx = 2, 10 do
-    params:set("effect", fx); params:set("effect_amt", 0.7)
-    _h.push("play_phase", 0.09)
-    _h.run_ticks(3); redraw()
-    lit, maxl, rows = body(2, 59)
-    local a = snap(2, 59)
-    _h.push("play_phase", 0.095)
-    _h.run_ticks(2); redraw()
-    ok(rows >= 4 and maxl >= U.VAL, params:string("effect") .. " acts on slot 1's half, bright (" .. rows .. " rows, level " .. maxl .. ")")
-    if fx ~= 7 and fx ~= 5 then ok(snap(2, 59) ~= a, "...and it moves between two frames") end
-    local _, m2 = body(68, 125)
-    ok(m2 <= U.RAIL, "...while slot 2, off, lets the sound through dim")
-  end
-  -- (the 125th change) THE TEN PICTURES: on the same sound at the same
-  -- frame, no two types draw the same half
-  local pics = {}
-  for fx = 1, 10 do
+    local name = F.OFF
     params:set("effect", fx); params:set("effect_amt", 0.7); params:set("effect_rate", 0.5)
-    _h.push("play_phase", 0.09); _h.run_ticks(5); redraw()
-    pics[fx] = snap(2, 59)
+    name = params:string("effect")
+    _h.push("play_phase", 0.09); _h.run_ticks(8); show(0.09)
+    lit, maxl, rows = body(1)
+    local a = snap(1)
+    pics[fx] = a
+    _h.push("play_phase", 0.097); _h.run_ticks(3); show(0.097)
+    ok(rows >= 8 and maxl >= U.VAL, name .. " draws on the open stage, bright (" .. rows .. " rows, level " .. maxl .. ")")
+    ok(snap(1) ~= a, "...and it moves with the sound")
+    local _, m2 = body(2)
+    ok(m2 <= U.RAIL, "...while slot 2, off, is a dim wire")
   end
-  local same = 0
-  for i = 1, 10 do for j = i + 1, 10 do if pics[i] == pics[j] then same = same + 1 end end end
-  ok(same == 0, "the ten types draw ten different pictures (" .. same .. " pairs alike)")
+  for i = 2, 10 do for j = i + 1, 10 do if pics[i] == pics[j] then same = same + 1 end end end
+  ok(same == 0, "the nine types draw nine different machines (" .. same .. " pairs alike)")
+
+  -- each knob moves its picture: from the same phase and the same sound,
+  -- five frames at one setting and five at another end in two pictures
+  local function after(fx, a, r)
+    params:set("effect_amt", a); params:set("effect_rate", r)
+    _h.push("play_phase", 0.09); _h.run_ticks(2)
+    F.PH[1][1], F.P2[1][1], F.P3[1][1], F.EN[1][1], F.LS[1][1] = 0, 0, 0, 0.5, 0.5
+    _h.run_ticks(5); show(0.09)
+    return snap(1)
+  end
+  for fx = 2, 10 do
+    params:set("effect", fx); _h.run_ticks(6)
+    local name = params:string("effect")
+    ok(after(fx, 0.3, 0.5) ~= after(fx, 0.9, 0.5), name .. ": AMOUNT moves its picture")
+    ok(after(fx, 0.7, 0.2) ~= after(fx, 0.7, 0.8), name .. ": RATE moves its picture")
+  end
+  U.still = true
+
+  -- the values are true: each knob in its type's own unit, read off the def
+  local want = {
+    [2] = { 0.6, "33", 0.5, "0.8HZ" }, [3] = { 0.49, "63%", 0.5, "0.50HZ" },
+    [4] = { 0.6, "60", 0, "0.3HZ" }, [5] = { 0.5, "0.80S", 0.5, "C4" },
+    [6] = { 0.6, "60%", 1, "4.0K" }, [7] = { 1, "80%", 0.5, "190MS" },
+    [8] = { 0.6, "60%", 0.5, "+7" }, [9] = { 0.6, "60%", 0.5, "44.7HZ" },
+    [10] = { 0.6, "60%", 0.5, "A" },
+  }
+  for fx = 2, 10 do
+    local w = want[fx]
+    ok(F.amt_word(fx, w[1]) == w[2] and F.rate_word(fx, w[3]) == w[4],
+      F.AN[fx] .. " " .. tostring(F.amt_word(fx, w[1])) .. " and " .. F.RN[fx] .. " "
+      .. tostring(F.rate_word(fx, w[3])) .. " (type " .. fx .. ")")
+  end
+  -- ...and no two fields meet, whatever the knobs say
+  local tight = 99
+  for fx = 2, 10 do
+    for i = 0, 100 do
+      for j = 0, 100, 5 do
+        local tw = CTX.font.text_w
+        local w = tw(F.AN[fx], 1) + 4 + tw(F.amt_word(fx, i / 100), 1)
+          + tw(F.RN[fx], 1) + 4 + tw(F.rate_word(fx, j / 100), 1)
+        tight = math.min(tight, F.BIG - w)
+      end
+    end
+  end
+  ok(tight >= 4, "the two fields never meet under the open stage (" .. tight .. " px at the least)")
+  -- the floor: the hand's values at VAL, the name at LAB; a value whose
+  -- knob turns is a chip, and EFFECT has no value pop
+  params:set("effect", 7); params:set("effect_amt", 0.6); params:set("effect_rate", 0.5)
+  _h.run_ticks(1); show()
+  local function floor_max(x0, x1)
+    local m = 0
+    for y = 46, 54 do for x = x0, x1 do m = math.max(m, px(x, y)) end end
+    return m
+  end
+  ok(floor_max(2, 85) == U.VAL and px(2, 48) == U.LAB, "the floor says the hand's two knobs: the name at LAB, the value at VAL")
+  enc(2, 1); _h.run_ticks(1); show()
+  ok(floor_max(2, 40) == U.HAND and floor_max(50, 85) == U.VAL, "a value whose knob turns is a chip")
+  ok(px(126, 47) == 0, "...and no value pop covers it")
+  CTX.flash_until = 0
+
   -- a type change crossfades on THE FADE: the frame of the change is
   -- dimmer than the settled picture four frames later
   U.still = false
   params:set("effect", 2); _h.run_ticks(6)
-  params:set("effect", 6); _h.run_ticks(1); redraw()
-  local _, m1 = body(2, 59)
-  _h.run_ticks(4); redraw()
-  local _, m4 = body(2, 59)
-  U.still = true
+  params:set("effect", 6); _h.run_ticks(1); show()
+  local _, m1 = body(1)
+  _h.run_ticks(4); show()
+  local _, m4 = body(1)
   ok(m1 < m4 and m4 > U.VAL, "a type change fades the new picture in (level " .. m1 .. " then " .. m4 .. ")")
-  for i = 40, 130 do strip[i] = kept[i] end
-  -- the title row: slot 1 in the hand is the white chip, slot 2 a tag
-  params:set("effect", 2); params:set("effect2", 7); _h.run_ticks(1); redraw()
+
+  -- THE SLOT IN THE HAND OPENS: K1 moves the hand to slot 2, its chip is
+  -- white at once, and the stages trade their widths in three frames
+  params:set("effect", 2); params:set("effect2", 7); params:set("effect2_amt", 0.6)
+  _h.run_ticks(6); show()
   ok(px(2, 11) == 15, "slot 1, in the hand, is the white chip")
-  key(1, 1); _h.run_ticks(1); redraw()
-  ok(px(2, 11) ~= 15, "K1 moves the hand to slot 2: slot 1 is a tag")
-  local x2 = 0
-  for x = 30, 90 do if px(x, 11) == 15 and px(x, 19) == 15 then x2 = x; break end end
-  ok(x2 > 30, "...and slot 2's chip is white")
-  ok(px(Mp.FX.X0[2] + 3, 51) == U.VAL, "...its bars on the floor are at VAL")
-  key(1, 0); _h.run_ticks(1)
+  local _, ms = body(2)
+  ok(ms > U.RAIL and ms <= U.VAL, "slot 2, on, plays on the small stage, a step dimmer (level " .. ms .. ")")
+  ok(floor_max(F.X0[2], 125) == U.LAB, "...and its two knobs are two bars at LAB")
+  key(1, 1); _h.run_ticks(1); show()
+  local w1 = F.W[1]
+  ok(px(2, 11) ~= 15 and px(F.X0[2], 11) == 15, "K1 moves the hand to slot 2: its chip is white at once")
+  ok(w1 < F.BIG and w1 > F.SMALL, "...and the stages are on their way (slot 1 at " .. w1 .. " px)")
+  _h.run_ticks(3); show()
+  ok(F.W[1] == F.SMALL and F.W[2] == F.BIG and F.X0[2] + F.W[2] == 126, "...and land in three frames: slot 2 has the open stage")
+  ok(floor_max(F.X0[2], 125) == U.VAL, "...with its values under it")
+  key(1, 0); _h.run_ticks(5)
+  U.still = true
+
+  -- a silent track: every type lies dim and stands still
   params:set("mode", 1)
-  _h.run_ticks(3); redraw()
-  lit, maxl, rows = body()
-  ok(maxl <= U.LAB and lit > 0, "a silent track's wire is drawn dim (level " .. maxl .. ")")
-  local q = snap(2, 125)
-  _h.run_ticks(5); redraw()
-  ok(snap(2, 125) == q, "...and stands still")
-  params:set("mode", 5); params:set("effect", 1); params:set("effect2", 1)
+  for fx = 2, 10 do
+    params:set("effect", fx); params:set("effect_amt", 0.7); _h.run_ticks(3); show()
+    lit, maxl = body(1)
+    local q = snap(1)
+    _h.run_ticks(5); show(0.097)
+    ok(lit > 0 and maxl <= U.RAIL and snap(1) == q,
+      params:string("effect") .. " on a silent track lies dim and still (level " .. maxl .. ")")
+  end
+  ok(floor_max(2, 125) <= U.LAB, "...and its values are dim")
+  params:set("mode", 5)
+
+  -- no garbage: 200 frames of each type on both stages allocate nothing
+  local saved = {}
+  for k, f in pairs(screen) do
+    if type(f) == "function" then saved[k] = f; screen[k] = function() end end
+  end
+  U.still = false
+  local frame0 = CTX.frame
+  for fx = 1, 10 do
+    params:set("effect", fx); params:set("effect2", fx); _h.run_ticks(12)
+    redraw()
+    collectgarbage("collect"); collectgarbage("stop")
+    -- (a full collect shrinks the Lua stack: sixteen frames before the
+    -- first count grow it back on every path, the header's too, which reads
+    -- the live dots every eighth frame). The frames run on: a chip that
+    -- took a new fade slot each frame was found here.
+    for _ = 1, 16 do CTX.frame = CTX.frame + 1; redraw() end
+    local k0 = collectgarbage("count")
+    for _ = 1, 200 do CTX.frame = CTX.frame + 1; redraw() end
+    local k1 = collectgarbage("count")
+    collectgarbage("restart")
+    ok(k1 - k0 == 0, params:string("effect") .. " on both stages: 200 frames allocate nothing ("
+      .. string.format("%.3f", k1 - k0) .. " KB)")
+  end
+  U.still = true
+  CTX.frame = frame0
+  U.fade_reset()
+  for k, f in pairs(saved) do screen[k] = f end
+  for i = 1, #strip do strip[i] = kept[i] end
+  params:set("effect", 1); params:set("effect2", 1); params:set("effect_amt", 0.5)
+  params:set("effect_rate", 0.5); params:set("effect2_amt", 0.5)
+  _h.run_ticks(2)
 end
 
 -- ============================================================================
@@ -1713,11 +1820,21 @@ do
   T.goto_page("SCENE"); CTX.page_flash = nil
   params:set("orbit_on", 0); params:set("scene_morph_amt", 0)
   _h.run_ticks(12)
+  -- (the 128th change, a proposal) the dots are uniform: one white dot
+  -- for this page, the others at 2, whatever works. Mp.DOT_GLOW brings THE
+  -- LIVE DOTS back.
+  local lv = {}
+  for _, name in ipairs(CTX.PAGES) do if name ~= "SCENE" then lv[dot(name)] = true end end
+  ok(lv[2] and next(lv, next(lv)) == nil and dot("SCENE") == 15,
+    "the page dots are uniform: this page white, every other at 2, while VOICE and DELAY work")
+  Mp.DOT_GLOW = true; Mp.dot_read = -99
+  _h.run_ticks(12)
   ok(dot("VOICE") == U.LAB and dot("DELAY") == U.LAB,
     "THE LIVE DOTS: VOICE and DELAY work, their dots at LAB (" .. dot("VOICE") .. " " .. dot("DELAY") .. ")")
   ok(dot("TAKE") == 2 and dot("PADS") == 2, "...TAKE (no pass) and PADS (no sequence) rest at 2")
   params:set("stop_all", 1); _h.run_ticks(12)
   ok(dot("VOICE") == 2 and dot("DELAY") == 2, "...and STOP rests them all")
+  Mp.DOT_GLOW = false; Mp.dot_read = -99
   params:set("stop_all", 0); params:set("fx_dly", 0); params:set("delay_mix", 0)
   T.goto_page("TAKE")
 end
@@ -1792,41 +1909,6 @@ do
   params:set("effect", 1); params:set("effect2", 1)
   params:set("effect_rate", 0.5); params:set("effect2_rate", 0.5)
 
-  -- 2. ECHO in slot 2 repeats what slot 1 lets through: its echoes (right
-  -- of its first three bars) change with slot 1's type
-  params:set("effect2", 7); params:set("effect2_amt", 0.7)
-  params:set("effect", 1); _h.run_ticks(2); show()
-  local x2 = F.X0[2]
-  local e0 = snap(x2 + 6, x2 + 57)
-  for _, fx in ipairs({ 10, 6 }) do
-    params:set("effect", fx); params:set("effect_amt", 1); _h.run_ticks(2); show()
-    ok(snap(x2 + 6, x2 + 57) ~= e0, "ECHO in slot 2 echoes slot 1's " .. params:string("effect"))
-  end
-  params:set("effect2", 1)
-
-  -- 5. at amount 0 every type draws the plain bars: the nine that are on
-  -- draw one half, the lit pixels of OFF's
-  local m1, on1
-  for fx = 1, 10 do
-    params:set("effect", fx); params:set("effect_amt", 0); _h.run_ticks(2); show()
-    if fx == 1 then m1 = mask(2, 59)
-    else
-      ok(mask(2, 59) == m1, params:string("effect") .. " at amount 0 draws the plain bars of OFF")
-      if fx == 2 then on1 = snap(2, 59)
-      else ok(snap(2, 59) == on1, "...at CHORUS's light") end
-    end
-  end
-
-  -- 4. a silent track: every type lies flat and dim, as OFF does
-  params:set("mode", 1)
-  local off
-  for fx = 1, 10 do
-    params:set("effect", fx); params:set("effect_amt", 0.7); _h.run_ticks(2); show()
-    if fx == 1 then off = snap(2, 59)
-    else ok(snap(2, 59) == off, params:string("effect") .. " on a silent track draws OFF's half") end
-  end
-  params:set("mode", 5)
-
   -- 3. each track keeps its own slots' type and phase. A focus change to a
   -- track with another type draws that track's picture at once (the frame
   -- after the change is the settled one), and track 1's motion leaves
@@ -1838,16 +1920,16 @@ do
   params:set("track_sel", 2); _h.run_ticks(10); show()
   params:set("track_sel", 1); _h.run_ticks(10); show()
   params:set("track_sel", 2); _h.run_ticks(1); show()
-  local a = snap(2, 59)
+  local a = snap(2, 85)
   U.still = true; show()
-  ok(snap(2, 59) == a, "a focus change to another type draws its picture at once, no fade")
+  ok(snap(2, 85) == a, "a focus change to another type draws its picture at once, no fade")
   params:set("t2_effect", 2); _h.run_ticks(1); show()
-  local c = snap(2, 59)
+  local c = snap(2, 85)
   U.still = false
   params:set("track_sel", 1); _h.run_ticks(10); show()
   U.still = true
   params:set("track_sel", 2); show()
-  ok(snap(2, 59) == c, "track 1's motion leaves track 2's phase where it was")
+  ok(snap(2, 85) == c, "track 1's motion leaves track 2's phase where it was")
 
   for i = 1, #s1 do s1[i], s2[i] = k1[i], k2[i] end
   params:set("track_sel", 1); params:set("t2_mode", 1); params:set("t2_effect", 1)
