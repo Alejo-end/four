@@ -200,7 +200,7 @@ Each row is one track: its number (white for the focus), its voice, its window o
 take with the head, a small wave when a modulator moves it, its pan as a pip on a short
 rail, and its level. E3 moves the level in steps of 0.5 dB, from silence to +3.5 dB. The
 bar is in dB too, and the two dots on it are 0 dB. The pan is set with the mix pop's E2 on
-any other page (hold K1, turn E1), or in PARAMS. The bright bar is how loud the track is now, after its level,
+any other page but DELAY and REVERB, where that E2 is the send (hold K1, turn E1), or in PARAMS. The bright bar is how loud the track is now, after its level,
 and the tick is where the knob stands. Compare the four bright bars to set a balance.
 
 K2 is MUTE on a tap. The loop runs on under the mute, and the level stays as it was. Hold

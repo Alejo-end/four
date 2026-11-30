@@ -214,7 +214,7 @@ elseif GRAINX then
   run_ticks(60)
   redraw()
   export(pfx("VOICE", "_LIVE_OPEN"))
-  -- the shift layer on LIVE: FEEDBACK and PITCH in full words (the 129th change)
+  -- the shift layer on LIVE: FEED and PITCH in full words (the 129th change)
   key(1, 1)
   run_ticks(3)
   redraw()
