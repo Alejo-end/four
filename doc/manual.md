@@ -183,6 +183,11 @@ On GRAIN with the take, hold K1 for JITTER (how far each grain's start strays) a
 (the spread of the grains' pitch). At rest the footer spells the K1 knobs out in full
 (`DETUNE`, `FEED`); while one turns it reads the short word.
 
+| | |
+|---|---|
+| ![GRAIN, K1 held](ui/voice-grain-k1.png) | ![LIVE, K1 held](ui/voice-live-k1.png) |
+| GRAIN with K1 held: JITTER and DETUNE. | GRAIN on LIVE with K1 held: FEED and PITCH. |
+
 In PLAY on track 1, hold K1 for erode and wear. Each pass of the loop then rewrites the
 take a little darker and quieter, and GEN counts the passes. K2 becomes HEAL: it parks the
 decay. Recording is never affected.

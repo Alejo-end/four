@@ -7,7 +7,7 @@ Run it from the repository root. `lua` is the interpreter that renders, and
 the default is the LUA53 variable or `lua`. Render with one interpreter every
 time: math.random differs between Lua 5.3 and 5.5, so the orbit's shot does too.
 
-The script renders the base, empty and track2 variants to a temporary folder.
+The script renders the base, empty, track2 and grain variants to a temporary folder.
 It writes each shot of SHOTS to doc/ui/ at 4x, and doc/ui/four.png, one picture
 of the twelve pages. It removes every other png in doc/ui/.
 """
@@ -34,6 +34,8 @@ SHOTS = {
     "voice-grain": "base_02_VOICE_GRAIN",
     "voice-warp": "base_02_VOICE_WARP",
     "voice-pv": "base_02_VOICE_PV",
+    "voice-grain-k1": "grain_02_VOICE_GRAIN_SHIFT",
+    "voice-live-k1": "grain_02_VOICE_LIVE_SHIFT",
     "tracks": "t2_03_TRACKS",
     "tracks-sends": "t2_03_TRACKS_SENDS",
     "tape": "base_04_TAPE",
@@ -76,7 +78,7 @@ COLS, GAP, GAP_LEVEL = 4, 2, 5      # the gap is in screen pixels, before the sc
 
 
 def render(lua, out):
-    for prefix, variant in (("base", None), ("empty", "empty"), ("t2", "track2")):
+    for prefix, variant in (("base", None), ("empty", "empty"), ("t2", "track2"), ("grain", "grain")):
         cmd = [lua, "test/uisim/render_pages.lua", "four.lua", str(out), prefix]
         if variant:
             cmd.append(variant)

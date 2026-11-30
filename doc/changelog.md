@@ -6975,3 +6975,11 @@ A review of the website's clips. Lua, and test tools.
   - The summary prints each loop's wrap (the pixels that change from its last frame to
     its first) beside the median and the largest step inside the loop. Every wrap is now
     within the steps around it.
+
+## The 132nd change: VOICE with K1 held in the manual (2026-11-30)
+
+- test/uisim/gallery.py renders the grain variant too, and doc/ui gains `voice-grain-k1.png`
+  (JITTER and DETUNE) and `voice-live-k1.png` (FEED and PITCH). The other 43 pictures are
+  the same bytes.
+- doc/manual.md shows them under GRAIN's K1 knobs.
+- Documents and a test tool only. Nothing on the norns changes.
