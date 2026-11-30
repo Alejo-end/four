@@ -291,6 +291,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 126th: the review of THE TEN PICTURES: the idle dim's old levels back, ECHO in slot 2 echoes slot 1, each track keeps its own types and phases (no fade on a focus change), a silent track and amount 0 draw like OFF (Lua, test tools). EFFECT's frame 182 to 230 us | yes, 2026-11-30, loaded, not walked | nothing to hear |
 | 127th: even margins in every box with a word: the chips and tags, the header's track cell, the footer pills, the STOP title, THE SEND's cell, THE VALUE POP (Lua, test tools) | yes, 2026-11-30, loaded, not walked | nothing to hear |
 | 128th: THE TEN MACHINES on EFFECT (an 84 px stage for the hand's slot, a machine for each type, names and numbers), THE LIVE DOTS off, the title chip's fade slot fixed (Lua, test tools) | yes, 2026-11-30, loaded, not walked | nothing to hear |
+| 129th: THE TEN MACHINES polished: PITCH the interval as a scope draws it (a line at amount 0, the step's ratio as the copy comes in), SHIFT its stripes alone, VOWEL a mouth whose jaw alone moves, ECHO's outer frame inside the stage, FLANGE two or three notches a side; `WOW 60C`, `STEP +7ST`, SHIFT's `1.0K`; the small slot's bars dim with the track (Lua, test tools, documents). EFFECT's frame no dearer than the 128th's | no | nothing to hear |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody

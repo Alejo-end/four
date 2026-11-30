@@ -8940,9 +8940,9 @@ end
 --                face bright and the back face dim
 --        ECHO    a hall: one frame for each echo, further in and dimmer,
 --                and a hit steps into it at the echo's own time
---        PITCH   pendulums: the copy's is shorter and swings faster for a
---                step up, longer and slower for a step down
---        SHIFT   a barber pole: stripes that run one way for ever
+--        PITCH   the interval as a scope draws it: the sound in X, the
+--                slot's output in Y, the figure of the step's ratio
+--        SHIFT   a barber pole: stripes alone that run one way for ever
 --        VOWEL   a mouth: as open as the first formant, as wide as the
 --                second, and it moves with the sound
 --      ONE LANGUAGE: 1 px strokes, the object in the greys and the sound
@@ -8960,21 +8960,17 @@ M.FX = { CY = 33, NX = 43, BIG = 84, SMALL = 35, GAP = 5,
   X0 = { 2, 91 }, W = { 84, 35 },
   IN = {}, LUT = {}, PROF = {}, M1 = {}, M2 = {}, M3 = {}, OFFS = {}, SHADE = {},
   OFF = "OFF", SEP = ">", nb = 0, q = 0, lo = 0, span = 1, step = 1,
-  lv = 0, e = 0, ls = 0, spd = 0, a2 = 0, a3 = 0, xs = 0, yr = -99,
+  lv = 0, e = 0, ls = 0, spd = 0, xs = 0, yr = -99,
   hand = 1, hand_at = -99, pos = 0, pos_from = 0,
-  -- each track's slots' own motion: their phase, the copies' pendulums,
-  -- RESON's ring, the mouth's level, the type each shows, the type it
-  -- showed before, the frame of the change, and the last frame the track
-  -- was drawn. [track][slot], made here, so a frame makes nothing.
-  PH = {}, P2 = {}, P3 = {}, EN = {}, LS = {}, CUR = {}, OLD = {}, AT = {}, SEEN = {}, PIC = {},
-  -- the new effects' words: PITCH's steps (as the floor says them and as
-  -- ratios too), VOWEL's vowels
+  -- each track's slots' own motion: their phase, RESON's ring, the
+  -- mouth's level, the type each shows, the type it showed before, the
+  -- frame of the change, and the last frame the track was drawn. [track][slot], made here, so a frame makes nothing.
+  PH = {}, EN = {}, LS = {}, CUR = {}, OLD = {}, AT = {}, SEEN = {}, PIC = {},
+  -- the new effects' words: PITCH's steps, VOWEL's vowels
   -- and each one's mouth (half its width and half its height on the open
   -- stage: the jaw opens with the first formant, the lips spread with the
   -- second), the picker's name for RATE where it is not RATE
   STEP_W = { "-24ST", "-12ST", "-7ST", "-5ST", "+7ST", "+12ST", "+19ST", "+24ST" },
-  STEP_V = { "-24", "-12", "-7", "-5", "+7", "+12", "+19", "+24" },
-  STEP_R = { 0.25, 0.5, 0.667, 0.749, 1.498, 2, 2.997, 4 },
   VOWEL_W = { "U", "O", "A", "E", "I" },
   VW = { 8, 12, 21, 27, 32 }, VH = { 6, 9, 10, 6, 3 },
   RATE_W = { [7] = "TIME", [8] = "STEP", [9] = "HZ", [10] = "VOWEL" },
@@ -9006,13 +9002,17 @@ for i = 0, 128 do
   M.FX.M1[i], M.FX.M2[i], M.FX.M3[i] = sin(PI * i / 128), sin(2 * PI * i / 128), sin(3 * PI * i / 128)
 end
 for c = 0, 127 do M.FX.CS[c], M.FX.CC[c] = sin(2 * PI * c / 26), cos(2 * PI * c / 26) end
+-- PITCH's figure: a turn of a sine in 256 steps, and each step's ratio as
+-- small whole numbers, the lower tone's turns (LP) to the higher's (LQ)
+M.FX.SN, M.FX.LP, M.FX.LQ = {}, { 1, 1, 2, 3, 2, 1, 1, 1 }, { 4, 2, 3, 4, 3, 2, 3, 4 }
+for c = 0, 255 do M.FX.SN[c] = sin(2 * PI * c / 256) end
 for dy = -8, 8 do
   M.FX.OFFS[dy] = floor(5.5 * math.asin(dy / 8.6) + 0.5)
   M.FX.SHADE[dy] = abs(dy) <= 2 and 15 or (abs(dy) <= 5 and 10 or (abs(dy) <= 7 and 5 or 3))
 end
 for m = 36, 84 do M.FX.NOTE[m] = NOTE_NAMES[m % 12 + 1] .. (floor(m / 12) - 1) end
 for t = 1, 4 do
-  M.FX.PH[t], M.FX.P2[t], M.FX.P3[t], M.FX.EN[t], M.FX.LS[t] = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }
+  M.FX.PH[t], M.FX.EN[t], M.FX.LS[t] = { 0, 0 }, { 0, 0 }, { 0, 0 }
   M.FX.CUR[t], M.FX.OLD[t], M.FX.AT[t] = { 0, 0 }, { 0, 0 }, { -99, -99 }
   M.FX.SEEN[t] = -99
   for _, id in ipairs({ "effect_amt", "effect_rate", "effect2_amt", "effect2_rate" }) do
@@ -9027,7 +9027,7 @@ for fx = 2, 10 do
     local hz
     if fx == 2 then AV[i] = tostring(floor(8 + 42 * v + 0.5)); RV[i] = string.format("%.1fHZ", 0.1 * 60 ^ v)
     elseif fx == 3 then AV[i] = floor(90 * sqrt(v) + 0.5) .. "%"; RV[i] = string.format("%.2fHZ", 0.05 * 100 ^ v)
-    elseif fx == 4 then AV[i] = tostring(i); RV[i] = string.format("%.1fHZ", 0.3 * 6 ^ v)
+    elseif fx == 4 then AV[i] = i .. "C"; RV[i] = string.format("%.1fHZ", 0.3 * 6 ^ v)
     elseif fx == 5 then AV[i] = string.format("%.2fS", 0.05 + 3 * v * v)
     elseif fx == 6 then
       hz = 20 * 200 ^ v
@@ -9040,7 +9040,8 @@ for fx = 2, 10 do
     elseif fx == 9 then
       hz = 2 * 500 ^ v
       AV[i] = i .. "%"
-      RV[i] = hz >= 100 and string.format("%dHZ", floor(hz + 0.5)) or string.format("%.1fHZ", hz)
+      RV[i] = hz >= 999.5 and string.format("%.1fK", hz / 1000)
+        or (hz >= 100 and string.format("%dHZ", floor(hz + 0.5)) or string.format("%.1fHZ", hz))
     else AV[i] = i .. "%" end
   end
 end
@@ -9049,7 +9050,7 @@ function M.FX.amt_word(fx, a) return M.FX.AV[fx][floor(a * 100 + 0.5)] end
 function M.FX.rate_word(fx, r)
   local F = M.FX
   if fx == 5 then return F.NOTE[floor(36 + r * 48 + 0.5)] end
-  if fx == 8 then return F.STEP_V[floor(r * 7 + 0.5) + 1] end
+  if fx == 8 then return F.STEP_W[floor(r * 7 + 0.5) + 1] end
   if fx == 10 then return F.VOWEL_W[floor(r * 4 + 0.5) + 1] end
   return F.RV[fx][floor(r * 100 + 0.5)]
 end
@@ -9105,7 +9106,7 @@ function M.FX.speed(fx, r)
   if fx == 4 then return 0.1257 * 6 ^ r end        -- WOBBLE 0.3 to 1.8 Hz, the wow's own
   if fx == 5 then return 2.3 end                   -- RESON: the string's blur
   if fx == 6 then return 0.1047 * 8 ^ r end        -- RING 0.25 to 2 lobes a second
-  if fx == 8 then return 0.21 end                  -- PITCH: the dry pendulum, a swing in two seconds
+  if fx == 8 then return 0.1 end                   -- PITCH: the copy's phase, a turn in four seconds
   if fx == 9 then return 0.3 * 7 ^ r end           -- SHIFT 0.3 to 2.1 px a frame
   return 0
 end
@@ -9114,7 +9115,7 @@ end
 -- x, w: the stage's left column and its width (rows 22 to 44, the middle
 -- row CY). a, r: AMOUNT and RATE. ph: the slot's phase. T: the levels
 -- (LUT[gain]). M.FX.lv is the sound now, .ls the same with a slow fall, .e
--- RESON's ring, .a2 and .a3 the phases of PITCH's other pendulums.
+-- RESON's ring, .spd the slot's speed.
 
 -- OFF: a wire, and the sound on it
 M.FX.PIC[1] = function(x, w, a, r, ph, T)
@@ -9191,7 +9192,9 @@ M.FX.PIC[3] = function(x, w, a, r, ph, T)
   local sn, cs, sk, ck = sin(ph), cos(ph), sin(F.spd), cos(F.spd)
   for j = 0, nb - 1 do
     local h = (IN[j] * 11 + 0.5) // 1
-    local s = 4.6 * 1.8 ^ (-sn)     -- 2.6 to 8.3 rows between notches
+    -- 4.6 to 10.7 rows between notches: two or three a side (the 128th
+    -- change drew up to four, and the stage was the busiest and the dearest)
+    local s = 7 * 1.53 ^ (-sn)
     sn, cs = sn * ck - cs * sk, cs * ck + sn * sk
     local xx = x + 2 * j
     local nk = (s * 0.5 + 0.5) // 1
@@ -9352,7 +9355,9 @@ M.FX.PIC[7] = function(x, w, a, r, ph, T)
   local tf = 0.03 * 40 ^ r * 15            -- the echo's time in frames
   local q = 0.84 - 0.3 * r
   local vx = x + floor(w * 0.7)
-  local g, s, n = 1, 1, 0
+  -- (the first frame stands a step inside the stage and a step dimmer: at
+  -- the stage's edges it read as a box round the page)
+  local g, s, n = 0.7, 0.88, 0
   while g > 0.04 and 11 * s >= 1.5 do
     local x0, x1 = vx - floor((vx - x) * s + 0.5), vx + floor((x + w - 1 - vx) * s + 0.5)
     local hh = floor(11 * s + 0.5)
@@ -9369,76 +9374,67 @@ M.FX.PIC[7] = function(x, w, a, r, ph, T)
     s = s * q
   end
 end
--- PITCH: pendulums. The first is the sound: it swings once in two
--- seconds. The copy's pendulum swings as much faster as its step is high
--- (twice for an octave up, half for an octave down), and is shorter for
--- it. Above the amount's middle the dry one dims and the feedback stacks
--- the step again: a third pendulum, a step further. Each bob leaves a
--- ghost where it was a frame ago.
-function M.FX.pend(px, len, th, dth, sw, lr, lb, rb)
-  if lb <= 0 then return end
-  local top = M.FX.CY - 11
-  for pass = 1, 3 do
-    local an = sw * sin(th - (3 - pass) * dth)
-    local bx, by = px + floor(len * sin(an) + 0.5), top + floor(len * cos(an) + 0.5)
-    if pass == 3 and lr > 0 then
-      screen.level(lr)
-      local n = by - top - rb
-      for i = 1, n do screen.rect(px + floor((bx - px) * i / (n + rb) + 0.5), top + i, 1, 1) end
-      screen.fill()
-    end
-    screen.level(pass == 3 and lb or max(1, lb * pass // 5))
-    if rb > 1 then screen.rect(bx - rb + 1, by - rb, 2 * rb - 1, 2 * rb + 1) end
-    screen.rect(bx - rb, by - rb + 1, 2 * rb + 1, 2 * rb - 1)
-    screen.fill()
+-- PITCH: the interval itself, as an oscilloscope draws two tones in X and
+-- Y: the lower tone in X, the higher in Y, so the figure of the ratio has
+-- as many lobes across as the higher tone has turns (2:3 for a fifth, 1:2
+-- for an octave, 1:4 for two). At amount 0 the slot is the dry sound
+-- alone, one tone against itself: a line. As the amount rises the copy
+-- takes its place and the line opens into the figure. The copy's phase
+-- turns slowly against the dry tone (PitchShift's grains keep no phase), so
+-- the figure turns as if seen in depth: one way for a step up, the other
+-- for a step down. It is as large as the sound and as bright as the copy,
+-- with a dim trace a little behind it as its afterglow. (Pendulums on a beam in the 128th change left the stage
+-- empty and did not say an interval: the 129th.)
+function M.FX.liss(x, w, a, k, o, sc, l, st)
+  local F, SN = M.FX, M.FX.SN
+  local P, Q = F.LP[k], F.LQ[k]
+  local c = sqrt(a)
+  local d = min(1, 2 - 2 * a) * (1 - c)
+  local ax, ay = (w // 2 - 2) * sc, 10 * sc / (d + c)
+  local cx, cy = x + w // 2, F.CY
+  screen.level(l)
+  for i = 0, 255, st do
+    local pi_ = P * i % 256
+    screen.rect(cx + (ax * SN[pi_] + 0.5) // 1,
+      cy - (ay * (d * SN[pi_] + c * SN[(Q * i + o) % 256]) + 0.5) // 1, 1, 1)
   end
+  screen.fill()
 end
 M.FX.PIC[8] = function(x, w, a, r, ph, T)
   local F = M.FX
-  local k = F.STEP_R[floor(r * 7 + 0.5) + 1]
-  local big = w > 58
-  local gap = w * 0.29
-  local px = x + floor(w * 0.5 - gap + 0.5)
-  local sw = big and 0.62 or 0.3
-  local lit = 0.5 + 0.5 * F.ls
-  local g0, g1, g2 = min(1, 2 - 2 * a), sqrt(a), max(a - 0.5, 0) * 1.8
-  -- the beam they hang from
-  screen.level(T[3])
-  screen.rect(x + 2, F.CY - 11, w - 4, 1)
+  local k = floor(r * 7 + 0.5) + 1
+  local sc = 0.6 + 0.4 * F.ls
+  local o = floor(ph * 256 / (2 * PI)) * (k > 4 and 1 or -1)
+  -- the graticule: the two axes, at HAIR
+  screen.level(T[2])
+  screen.rect(x + 2, F.CY, w - 4, 1)
+  screen.rect(x + w // 2, F.CY - 10, 1, 21)
   screen.fill()
-  F.pend(px, 13, ph, F.spd, sw, T[F.tw(2, 8, g0)], T[F.tw(3, 11, g0 * lit)], big and 3 or 2)
-  F.pend(px + floor(gap + 0.5), floor(clamp(13 * k ^ -0.5, 6, 18) + 0.5), F.a2, min(F.spd * k, 1.1), sw,
-    T[F.tw(1, 10, g1)], T[F.tw(0, 15, g1 * (0.6 + 0.4 * lit))], (k > 1.9 and 2 or (k < 0.6 and 4 or 3)) - (big and 0 or 1))
-  if g2 > 0 then
-    F.pend(px + floor(2 * gap + 0.5), floor(clamp(13 / k, 5, 18) + 0.5), F.a3, min(F.spd * k * k, 1.3), sw,
-      T[F.tw(0, 6, g2)], T[F.tw(0, 12, g2 * lit)], (k > 1.4 and 2 or (k < 0.7 and 4 or 3)) - (big and 0 or 1))
-  end
+  F.liss(x, w, a, k, o, sc, T[F.tw(6, 15, sqrt(a) * (0.6 + 0.4 * F.ls))], w > 58 and 2 or 6)
 end
 -- SHIFT: a barber pole. Every frequency moves up by the same hertz, and
 -- with the feedback it climbs again and again: stripes that run one way
--- for ever, faster for more hertz. The pole is the sound (its light is
--- the level). Above the amount's middle the dry sound leaves and a second
--- set of stripes runs between the first.
+-- for ever, as fast as the hertz. The pole is drawn by its stripes alone
+-- (they lean more near its edges, and are brighter where it is nearest),
+-- and its two edges are the dry sound, which leaves above the amount's
+-- middle as a second set of stripes runs between the first. (A shaded
+-- slab under the stripes read heavy against the line drawings: the 129th
+-- change.)
 M.FX.PIC[9] = function(x, w, a, r, ph, T)
   local F, OFFS, SHADE = M.FX, M.FX.OFFS, M.FX.SHADE
   local cy = F.CY
   local lit = 0.3 + 0.7 * F.ls
   local dry = min(1, 2 - 2 * a) * lit
   local o = floor(ph)
-  -- the pole: three bands, the middle one the nearest
-  screen.level(T[F.tw(1, 3, dry)])
-  screen.rect(x, cy - 8, w, 17)
-  screen.fill()
   screen.level(T[F.tw(1, 5, dry)])
-  screen.rect(x, cy - 5, w, 11)
-  screen.fill()
-  screen.level(T[F.tw(1, 8, dry)])
-  screen.rect(x, cy - 2, w, 5)
+  screen.rect(x, cy - 10, w, 1)
+  screen.rect(x, cy + 10, w, 1)
   screen.fill()
   local p = sqrt(a) * lit
   if p <= 0 then return end
   for pass = 1, (a > 0.5) and 2 or 1 do
     local f = pass == 1 and p or (a - 0.5) * 1.4 * lit
+    local sw = pass == 1 and 3 or 1
     for band = 1, pass == 1 and 4 or 2 do
       local sh = band == 1 and 15 or (band == 2 and 10 or (band == 3 and 5 or 3))
       local l = T[F.tw(band == 1 and 4 or (band == 2 and 3 or 1), sh, f)]
@@ -9447,7 +9443,7 @@ M.FX.PIC[9] = function(x, w, a, r, ph, T)
         if SHADE[dy] == sh then
           local xs = (o + OFFS[dy] + (pass - 1) * 8) % 16 - 16
           while xs < w do
-            local x0, x1 = max(xs, 0), min(xs + (pass == 1 and 5 or 2), w)
+            local x0, x1 = max(xs, 0), min(xs + sw, w)
             if x1 > x0 then screen.rect(x + x0, cy + dy, x1 - x0, 1) end
             xs = xs + 16
           end
@@ -9459,44 +9455,49 @@ M.FX.PIC[9] = function(x, w, a, r, ph, T)
 end
 -- VOWEL: a mouth. The jaw is as open as the first formant is high and the
 -- lips as wide as the second: U small and round, O taller, A wide open, E
--- wide and half shut, I a wide slit. It moves with the sound, and the
--- sound that passes it is the bars between the lips. The lips are as
--- bright as the amount.
+-- wide and half shut, I a wide slit. Only the jaw moves with the sound: the
+-- upper lip keeps its place and its bow (two rises and a dip between
+-- them), the lower lip is fuller and drops. The sound that passes is the
+-- dim bars between the lips, a pixel clear of them; the lips are as bright
+-- as the amount. Their corners meet in a point. (The 128th change drew the
+-- bars as bright as the lips round an opening with the same curve above
+-- and below: it read as an eye. The 129th.)
 M.FX.PIC[10] = function(x, w, a, r, ph, T)
   local F, IN, PROF = M.FX, M.FX.IN, M.FX.PROF
   local cy = F.CY
   local cx = x + w // 2
-  local sc = w / 82
+  local big = w > 58
   local q = r * 4
   local i = min(floor(q), 3)
-  local W = floor((F.VW[i + 1] + (F.VW[i + 2] - F.VW[i + 1]) * (q - i)) * sc + 0.5)
-  local H = (F.VH[i + 1] + (F.VH[i + 2] - F.VH[i + 1]) * (q - i)) * (w > 58 and 1 or 0.6)
-  H = max(1, H * (0.3 + 0.7 * F.ls))
+  local W = floor((F.VW[i + 1] + (F.VW[i + 2] - F.VW[i + 1]) * (q - i)) * w / 82 + 0.5)
+  local H = (F.VH[i + 1] + (F.VH[i + 2] - F.VH[i + 1]) * (q - i)) * (big and 1 or 0.6)
+  local Hu, Hl = 0.45 * H, 0.7 * H * (0.3 + 0.7 * F.ls)
   -- the sound between the lips
-  screen.level(T[10])
+  screen.level(T[F.tw(2, 6, F.ls)])
   for j = (cx - W - x + 1) // 2, (cx + W - x) // 2 do
     local dx = abs(x + 2 * j - cx)
     if dx < W then
-      local e = floor(H * PROF[dx * 128 // W] + 0.5) - 1
-      local h = min(floor(IN[j] * 11 + 0.5), e)
-      if h >= 0 then screen.rect(x + 2 * j, cy - h, 1, 2 * h + 1) end
+      local pr = PROF[dx * 128 // W]
+      local h = floor(IN[j] * 11 + 0.5)
+      local y0, y1 = max(cy - floor(Hu * pr + 0.5) + 2, cy - h), min(cy + floor(Hl * pr + 0.5) - 2, cy + h)
+      if y1 >= y0 then screen.rect(x + 2 * j, y0, 1, y1 - y0 + 1) end
     end
   end
   screen.fill()
-  -- the lips: the upper one with its bow (two rises and a dip between
-  -- them), the lower one full
-  screen.level(T[F.tw(3, 15, sqrt(a))])
-  local tu, tl = w > 58 and 3 or 1.5, w > 58 and 3 or 1.6
+  screen.level(T[F.tw(6, 15, sqrt(a))])
+  local tu, tl = big and 3 or 1.5, big and 4 or 2
   for dx = -W - 2, W + 2 do
     local ad = abs(dx)
-    local e = ad < W and floor(H * PROF[ad * 128 // W] + 0.5) or 0
-    local u = PROF[ad * 128 // (W + 3)]
-    local bow = 3 * ad < W and 0.55 + 0.45 * 3 * ad / W or 1
-    local a1 = floor(tu * u * bow + 0.5)
-    local a2 = floor(tl * u + 0.5)
-    if ad > W then a1, a2 = 0, 0 end
-    screen.rect(cx + dx, cy - e - a1, 1, a1 + 1)
-    if e > 0 or a2 > 0 then screen.rect(cx + dx, cy + e + (e > 0 and 0 or 1), 1, a2 + (e > 0 and 1 or 0)) end
+    if ad >= W then
+      screen.rect(cx + dx, cy, 1, 1)
+    else
+      local pr, u = PROF[ad * 128 // W], PROF[ad * 128 // (W + 3)]
+      local eu, el = floor(Hu * pr + 0.5), floor(Hl * pr + 0.5)
+      local a1 = floor(tu * u * (10 * ad < 3 * W and 0.45 + 0.55 * 10 * ad / (3 * W) or 1) + 0.5)
+      local a2 = floor(tl * u + 0.5)
+      screen.rect(cx + dx, cy - eu - a1, 1, a1 + 1)
+      screen.rect(cx + dx, cy + el, 1, a2 + 1)
+    end
   end
   screen.fill()
 end
@@ -9555,21 +9556,16 @@ local function body_EFFECT(frame)
     -- the slot's own motion runs only while the track is heard. RESON's
     -- ring rises with the sound and falls in its own decay; the mouth and
     -- the wheels' light fall in a third of a second
-    local EN, LS, P2, P3 = F.EN[t], F.LS[t], F.P2[t], F.P3[t]
+    local EN, LS = F.EN[t], F.LS[t]
     if runs and seen > 0 and not U.still then
       local n = min(seen, 2)
       local sp = F.speed(fx, r)
       PH[s] = (PH[s] + n * sp) % (fx == 9 and 48 or 2 * PI)
-      if fx == 8 then
-        local k = F.STEP_R[floor(r * 7 + 0.5) + 1]
-        P2[s] = (P2[s] + n * min(sp * k, 1.1)) % (2 * PI)
-        P3[s] = (P3[s] + n * min(sp * k * k, 1.3)) % (2 * PI)
-      end
       EN[s] = max(F.lv, EN[s] * 0.001 ^ (1 / (15 * (0.05 + 3 * a * a))))
       LS[s] = max(F.lv, LS[s] * 0.7)
     elseif not runs then EN[s], LS[s] = 0, 0
     elseif U.still then EN[s], LS[s] = F.lv, F.lv end
-    F.e, F.ls, F.a2, F.a3, F.spd = EN[s], LS[s], P2[s], P3[s], F.speed(fx, r)
+    F.e, F.ls, F.spd = EN[s], LS[s], F.speed(fx, r)
     -- the light: the hand's slot whole, the other one a step down, a silent
     -- track's dim
     local g = U.tween(3, hd and 16 or 11, kl)
@@ -9603,7 +9599,10 @@ local function body_EFFECT(frame)
           -- on the stage's last column: it ran 3 px past it, off the
           -- screen on slot 2)
           local bx = k2 == 1 and x0 or x0 + w - 3 - text_w(name, 1) - 4 - text_w(str, 1)
-          ptext(name, bx, 48, 1, runs and U.LAB or U.RAIL)
+          -- (while the amount is a chip the rate's name steps aside: the
+          -- chip's box reaches 3 px past its value, and `WOW 100C` with
+          -- `STEP -24ST` left no room for it, the 129th change)
+          if k2 == 1 or not is_turning(aid) then ptext(name, bx, 48, 1, runs and U.LAB or U.RAIL) end
           bx = bx + text_w(name, 1) + 4
           if is_turning(k2 == 1 and aid or rid) then
             U.chip(str, bx - 3, 46, U.HAND)     -- (a pixel clear of its name)
@@ -9612,8 +9611,8 @@ local function body_EFFECT(frame)
       else
         for k2 = 1, 2 do
           local bx = x0 + (k2 - 1) * 18
-          U.R(bx, 50, 16, 1, U.RAIL)
-          U.R(bx, 49, floor((k2 == 1 and a or r) * 16 + 0.5), 3, U.LAB)
+          U.R(bx, 50, 16, 1, runs and U.RAIL or U.HAIR)
+          U.R(bx, 49, floor((k2 == 1 and a or r) * 16 + 0.5), 3, runs and U.LAB or U.RAIL)
         end
       end
     end

@@ -494,7 +494,7 @@ do
   local function after(fx, a, r)
     params:set("effect_amt", a); params:set("effect_rate", r)
     _h.push("play_phase", 0.09); _h.run_ticks(2)
-    F.PH[1][1], F.P2[1][1], F.P3[1][1], F.EN[1][1], F.LS[1][1] = 0, 0, 0, 0.5, 0.5
+    F.PH[1][1], F.EN[1][1], F.LS[1][1] = 0, 0.5, 0.5
     _h.run_ticks(5); show(0.09)
     return snap(1)
   end
@@ -509,9 +509,9 @@ do
   -- the values are true: each knob in its type's own unit, read off the def
   local want = {
     [2] = { 0.6, "33", 0.5, "0.8HZ" }, [3] = { 0.49, "63%", 0.5, "0.50HZ" },
-    [4] = { 0.6, "60", 0, "0.3HZ" }, [5] = { 0.5, "0.80S", 0.5, "C4" },
+    [4] = { 0.6, "60C", 0, "0.3HZ" }, [5] = { 0.5, "0.80S", 0.5, "C4" },
     [6] = { 0.6, "60%", 1, "4.0K" }, [7] = { 1, "80%", 0.5, "190MS" },
-    [8] = { 0.6, "60%", 0.5, "+7" }, [9] = { 0.6, "60%", 0.5, "44.7HZ" },
+    [8] = { 0.6, "60%", 0.5, "+7ST" }, [9] = { 0.6, "60%", 0.5, "44.7HZ" },
     [10] = { 0.6, "60%", 0.5, "A" },
   }
   for fx = 2, 10 do
@@ -520,6 +520,104 @@ do
       F.AN[fx] .. " " .. tostring(F.amt_word(fx, w[1])) .. " and " .. F.RN[fx] .. " "
       .. tostring(F.rate_word(fx, w[3])) .. " (type " .. fx .. ")")
   end
+  ok(F.rate_word(9, 1) == "1.0K" and F.rate_word(9, 0.99) == "940HZ",
+    "SHIFT says 1 kHz as RING does: " .. F.rate_word(9, 1) .. " (and " .. F.rate_word(9, 0.99) .. " under it)")
+
+  -- THE 129th CHANGE's promises, each machine drawn alone on a clear
+  -- screen at the open stage, the hand's light, from a sound held still
+  do
+    local X, W = 2, F.BIG
+    local function solo(fx, a, r, ph, sound, ls)
+      for j = 0, F.NX - 1 do F.IN[j] = sound end
+      F.ls, F.e, F.spd = ls or sound, ls or sound, F.speed(fx, r)
+      screen.clear()
+      F.draw(fx, X, W, a, r, ph, 16)
+    end
+    local function rows_cols()
+      local rs, cs, n = {}, {}, 0
+      for y = 20, 46 do for x = X, X + W - 1 do
+        if px(x, y) > 0 then rs[y], cs[x], n = true, true, n + 1 end
+      end end
+      local nr, nc = 0, 0
+      for _ in pairs(rs) do nr = nr + 1 end
+      for _ in pairs(cs) do nc = nc + 1 end
+      return nr, nc, n
+    end
+    -- PITCH: the interval's figure uses the whole stage, and at amount 0
+    -- it is one tone against itself, a line (one pixel to a column)
+    solo(8, 1, 0.5, 0.7, 0.8)
+    local nr, nc = rows_cols()
+    ok(nr >= 17 and nc >= 70, "PITCH's figure fills the open stage (" .. nr .. " rows, " .. nc .. " columns)")
+    local fig = snap(1)
+    solo(8, 1, 6 / 7, 0.7, 0.8)
+    ok(snap(1) ~= fig, "...and another step draws another figure")
+    solo(8, 0, 0.5, 0.7, 0.8)
+    local most = 0
+    for x = X + 2, X + W - 3 do
+      if x ~= X + W // 2 then
+        local n = 0
+        for y = 20, 46 do if y ~= F.CY and px(x, y) > 0 then n = n + 1 end end
+        most = math.max(most, n)
+      end
+    end
+    ok(most <= 1, "...and at amount 0 it is a line (" .. most .. " lit rows at the most in a column, off the axes)")
+    -- SHIFT: no slab, the stripes alone, and they run one way: a frame
+    -- later each stripe is one column further right
+    solo(9, 0.7, 0.5, 4, 0.8)
+    local _, _, lit9 = rows_cols()
+    ok(lit9 < W * 23 // 3, "SHIFT is light: its stripes alone (" .. lit9 .. " lit pixels of " .. W * 23 .. ")")
+    local row = {}
+    for x = X, X + W - 1 do row[x] = px(x, F.CY) end
+    solo(9, 0.7, 0.5, 5, 0.8)
+    local moved = true
+    for x = X + 1, X + W - 1 do if px(x, F.CY) ~= row[x - 1] then moved = false end end
+    ok(moved, "...and they run one way, a column for each pixel of phase")
+    -- VOWEL: the lips stand out from the sound between them, and only the
+    -- jaw moves with the sound: the upper lip keeps its rows
+    local function lips(sound)
+      solo(10, 0.7, 0.5, 0, 1, sound)
+      local cx, top, bot, bar = X + W // 2, 99, -1, 0
+      for y = 20, 46 do
+        local l = px(cx + 1, y)
+        if l >= 12 then top, bot = math.min(top, y), math.max(bot, y) end
+        if y == F.CY then bar = l end
+      end
+      return top, bot, bar, px(cx + 1, top)
+    end
+    local t1, b1, bar, lip = lips(0.2)
+    local t2, b2 = lips(1)
+    ok(lip - bar >= 6, "VOWEL's lips (level " .. lip .. ") stand out from the sound between them (" .. bar .. ")")
+    ok(t1 == t2 and b2 > b1, "...and the jaw alone opens with the sound (top " .. t1 .. " " .. t2 .. ", bottom " .. b1 .. " " .. b2 .. ")")
+    ok(b2 <= 44, "...and the lower lip stays on the stage (row " .. b2 .. ")")
+    -- ECHO: the first frame stands inside the stage, a step under white
+    solo(7, 1, 0.5, 0, 1)
+    local edge, top7 = 0, 0
+    for y = 20, 46 do edge = math.max(edge, px(X, y), px(X + W - 1, y)) end
+    for x = X, X + W - 1 do top7 = math.max(top7, px(x, 22), px(x, 44)) end
+    local m7, x7 = 0, X
+    while x7 < X + W and px(x7, F.CY) == 0 do x7 = x7 + 1 end
+    for y = 20, 46 do m7 = math.max(m7, px(x7, y)) end
+    ok(edge == 0 and top7 == 0 and m7 > 0 and m7 < 15,
+      "ECHO's outer frame stands inside the stage, a step under white (x " .. x7 .. ", level " .. m7 .. ")")
+    -- FLANGE: calmer, two or three notches a side at the most: a bar at
+    -- full sound has five bright runs at the most, over a whole sweep
+    local runs_most = 0
+    for i = 0, 15 do
+      solo(3, 1, 0.5, i * 0.4, 1)
+      for x = X, X + W - 1, 2 do
+        local n, on = 0, false
+        for y = 20, 46 do
+          local b = px(x, y) >= 12
+          if b and not on then n = n + 1 end
+          on = b
+        end
+        runs_most = math.max(runs_most, n)
+      end
+    end
+    ok(runs_most >= 3 and runs_most <= 5, "FLANGE keeps its wrinkles, calmer: " .. runs_most .. " bright runs a bar at the most")
+    for j = 0, F.NX - 1 do F.IN[j] = 0 end
+  end
+
   -- ...and no two fields meet, whatever the knobs say
   local tight = 99
   for fx = 2, 10 do
@@ -532,7 +630,9 @@ do
       end
     end
   end
-  ok(tight >= 4, "the two fields never meet under the open stage (" .. tight .. " px at the least)")
+  -- (3 px at the one tightest pair, WOBBLE's `WOW 100C` with `RATE 0.3HZ`:
+  -- the name at LAB and the value at VAL keep the fields apart there)
+  ok(tight >= 3, "the two fields never meet under the open stage (" .. tight .. " px at the least)")
   -- the floor: the hand's values at VAL, the name at LAB; a value whose
   -- knob turns is a chip, and EFFECT has no value pop
   params:set("effect", 7); params:set("effect_amt", 0.6); params:set("effect_rate", 0.5)
@@ -597,12 +697,21 @@ do
       for j = 0, 100 do
         local an, rn = F.AN[fx], F.RN[fx]
         local ae = 2 + tw(an, 1) + 4 + tw(F.amt_word(fx, i / 100), 1) - 1 + 3   -- the amount's chip's last column
-        local rs = 2 + F.BIG - 3 - tw(F.rate_word(fx, j / 100), 1) - 4 - tw(rn, 1)
+        local rs = 2 + F.BIG - 3 - tw(F.rate_word(fx, j / 100), 1)
         close = math.min(close, rs - ae - 1)
       end
     end
   end
-  ok(close >= 1, "...a turned amount's chip stays clear of the rate's name (" .. close .. " px at the least)")
+  ok(close >= 1, "...a turned amount's chip stays clear of the rate's value (" .. close .. " px at the least)")
+  -- ...because the rate's name steps aside while the amount is a chip
+  params:set("effect", 4); params:set("effect_amt", 1); params:set("effect_rate", 0)
+  _h.run_ticks(4); CTX.flash_until = 0; show()
+  local rn_x = 2 + F.BIG - 3 - tw(F.rate_word(4, 0), 1) - 4 - tw(F.RN[4], 1)
+  local named = floor_max(rn_x + 1, rn_x + 3)
+  enc(2, -1); enc(2, 1); _h.run_ticks(1); show()
+  ok(named == U.LAB and floor_max(rn_x + 4, rn_x + tw(F.RN[4], 1) - 1) == 0,
+    "...the rate's name steps aside while the amount is a chip (" .. named .. ")")
+  CTX.flash_until = 0
   -- THE TITLE ROW keeps one fade slot for its chip: frames that run on take
   -- none more (on `live` body_EFFECT never called U.title, so the chip took
   -- a new slot every frame, and the chip popped where it should fade)
@@ -622,10 +731,10 @@ do
   _h.run_ticks(3); show(0.097)
   ok(mstop <= U.RAIL and snap(1) == q0, "under STOP the machine lies dim and still (level " .. mstop .. ")")
   params:set("stop_all", 0); _h.run_ticks(6)
-  -- (the checks above ran 64 frames. THE SIGNAL's test in section F reads
-  -- 16 frames from a beat set by the frame count: 4 more keep its beat in
-  -- that window, where 2 to 7 all pass)
-  _h.run_ticks(4)
+  -- (THE SIGNAL's test in section F reads 16 frames from a beat set by the
+  -- frame count: these frames keep its beat in that window. With the 129th
+  -- change's checks above, 25 to 30 all pass)
+  _h.run_ticks(27)
   U.still = true
 
   -- a silent track: every type lies dim and stands still
@@ -639,6 +748,9 @@ do
       params:string("effect") .. " on a silent track lies dim and still (level " .. maxl .. ")")
   end
   ok(floor_max(2, 125) <= U.LAB, "...and its values are dim")
+  params:set("effect2", 7); params:set("effect2_amt", 0.8); _h.run_ticks(3); show()
+  ok(floor_max(F.X0[2], 125) <= U.RAIL, "...and the small slot's two bars too (level " .. floor_max(F.X0[2], 125) .. ")")
+  params:set("effect2", 1)
   params:set("mode", 5)
 
   -- no garbage: 200 frames of each type on both stages allocate nothing

@@ -421,33 +421,33 @@ at all. The pages sit in the chain's order under E1.
 
 **EFFECT** (`effect`, `effect_slot2`, `effect_one`, `effect_reson`, `effect_flange`,
 `effect_off`, `effect_pick`, animation `effect`).
-- **One wire runs through two slots.** Slot 1 bends it at x 2 to 59 and slot 2 at x 68
-  to 125. A slot that is off lets the wire through flat. Each type keeps today's drawing,
-  at half the width.
-- **THE TEN PICTURES (the 125th change).** Each half is the track's sound, a bar every
-  2 px, newest at the left, about 1.9 s across, and each type draws its own figure on it
-  (`M.FX.PIC[type]`): CHORUS two copies between the bars a quarter turn apart, FLANGE a
-  comb of notches whose spacing sweeps, WOBBLE the sound weaving with no dry sound, RESON a
-  string as long as the note that each hit lifts, RING lobes above and below the middle,
-  ECHO the sound and its repeats stepping right and dimming, PITCH the outline lifted or
-  dropped by its step, SHIFT stripes that climb, VOWEL a mouth as open as F1 and as wide
-  as F2. One language: 1 px strokes on the 2 px grid, mirrored about y 33; the dry sound
-  at VAL dimming as it ages, what the slot adds at HAND, what it takes away a RAIL ghost.
-  AMOUNT is the figure's depth and its light (at 0 every picture is the plain bars), RATE
-  its speed or spacing, on the slot's own phase (`M.FX.PH[track][slot]`), which stands
-  still while the track is silent. A type change crossfades the two pictures on THE FADE;
-  each track keeps its own types and phases, so a focus change shows the new track at once.
-  Every type reads what comes into its slot (ECHO in slot 2 repeats slot 1's result), over
-  `M.FX.NX` bars, more than the half draws, for the oldest echo.
+- **THE TEN MACHINES (the 128th change, polished in the 129th).** The slot in the hand
+  has the open stage (84 px), the other the small one (35 px), a step dimmer; K1 trades
+  their widths in three frames. Each type is a machine true to its def, which the track's
+  sound drives (`M.FX.PIC[type]`): OFF a wire, CHORUS a rope of two copies, FLANGE the
+  bars with the comb's notches as contour lines (two or three a side since the 129th),
+  WOBBLE a plate that turns untrue, RESON a string between a nut and a bridge, RING a
+  twisting ribbon, ECHO a hall of frames (the outer one a step inside the stage and under
+  white since the 129th), PITCH the interval as a scope draws it (the lower tone in X, the
+  higher in Y, a dotted beam: a line at amount 0, the figure of the step's ratio as the
+  copy comes in, turning one way for a step up and the other for down), SHIFT a barber
+  pole of stripes alone between two dim edges (the dry sound), VOWEL a mouth whose jaw
+  alone moves with the sound, bright lips round dim bars. One language: 1 px strokes, the
+  object in the greys and the sound as its light, every level through one table
+  (`M.FX.LUT[gain]`), which carries the hand's light, the small slot's step down, a silent
+  track's dim and THE FADE of a type change. Each track keeps its own types and phases
+  (`M.FX.PH[track][slot]`), which stand still while the track is silent.
 - The title row is the same series in words. The slot in the hand is the white chip, the
   other one is a tag, and an off slot is a dim tag.
-- The floor: under each slot two bars, amount and rate, in the footer's order. The bars of
-  the slot in the hand are at VAL with HAND ticks.
+- The floor: under the open stage the two knobs by their names for the type and in its
+  units (`WOW 60C`, `STEP +7ST`, `UP 1.0K`). A turned value is a chip in place, and the
+  rate's name steps aside while the amount is one. Under the small stage two bars, amount
+  and rate, at LAB, and at RAIL on a silent track.
 - K1 held moves the hand to slot 2: its chip turns white and the footer reads AMT 2 and
   RATE 2, as today.
 - **K3 held is the picker, and E2 in it picks the slot.** The second slot's type has a
   key at last. A slot is turned off by picking OFF.
-- A silent track draws every slot as OFF: the sound flat at RAIL (the 126th change).
+- A silent track lays every machine dim and still, nothing above RAIL (the 128th change).
 
 **DELAY** (`delay`, `delay_sync`, `delay_inf`, `delay_nosend`, `delay_off`, animation `delay`).
 - The echoes stay: the onset and the taps, spaced by the time and falling by the real

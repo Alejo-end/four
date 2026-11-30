@@ -6908,3 +6908,38 @@ agent reviewed it.
   garbage per frame. test_screen's section 7 is rewritten for the machines.
 - Lua only. Not on the norns yet. Open: PITCH is the weakest picture, SHIFT reads heavy,
   VOWEL reads as an eye, and three value words want units.
+
+## The 129th change: THE TEN MACHINES polished (2026-11-30)
+
+The 128th change left PITCH the weakest picture, SHIFT heavy, VOWEL an eye, and three
+value words without units. A Fable agent polished them (scratchpad brief POLISH129.md).
+
+- PITCH is the interval as an oscilloscope draws it: the lower tone in X, the higher in Y,
+  a dotted beam across the whole stage. At amount 0 the slot is the dry sound, one tone
+  against itself: a line. As the copy comes in the line opens into the figure of the
+  step's ratio as small whole numbers (1:2 an octave, 2:3 a fifth, 1:4 two octaves). The
+  copy's phase turns slowly against the dry tone (PitchShift's grains keep no phase): one
+  way for a step up, the other for a step down. The pendulums are gone.
+- SHIFT is its stripes alone, between two dim edges that are the dry sound. No slab. The
+  stripes still run one way, as fast as the hertz.
+- VOWEL reads as a mouth: bright lips round dim bars, a pixel clear of them, the upper lip
+  with its bow and fixed in place, the lower lip fuller, and only the jaw moves with the
+  sound. The corners meet in a point.
+- ECHO's outer frame stands a step inside the stage and a step under white.
+- FLANGE is calmer and cheaper: two or three notches a side (4.6 to 10.7 rows apart, was
+  2.6 to 8.3). The wrinkles stay. 579 calls a frame to 505, both slots 716 to 614.
+- Values: `WOW 60C`, `STEP +7ST`, and SHIFT says `1.0K` at the top as RING does. While
+  the amount is a chip the rate's name steps aside (WOBBLE's `WOW 100C` left no room for
+  the chip). The tightest pair at rest is 3 px, the name at LAB and the value at VAL.
+- The small slot's two bars lie at RAIL on a silent track, as the rest of the page does.
+- PITCH's second and third pendulum phases (`P2`, `P3`) and `STEP_R`, `STEP_V` are gone.
+- Cost, the bench in one run, before and after interleaved (the Mac was loaded, so the
+  absolute numbers are high): one slot 191 to 214 us (190 to 218 before), both slots 195
+  to 228 us (195 to 231 before); on a quiet Mac one slot is at most 178 us. PITCH 200 us
+  (200), both 208 (206 to 211). No garbage per frame.
+- test_screen: PITCH fills the stage and is a line at amount 0, another step another
+  figure; SHIFT is light and runs one way; VOWEL's lips stand out and only the jaw moves;
+  ECHO's outer frame is inside and under white; FLANGE has five bright runs a bar at the
+  most; SHIFT's `1.0K`; the rate's name steps aside; the small bars dim. doc/manual.md and
+  doc/ui-design.md describe the machines; doc/ui is rendered again.
+- Lua only. Not on the norns yet.

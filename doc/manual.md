@@ -259,31 +259,32 @@ effect is added to it, above the middle the sound leaves and the effect is what 
 PITCH and SHIFT the top half of the amount also feeds the effect back into itself: a step
 on a step, and the rising spiral of a barber pole. On VOWEL the amount narrows the formants.
 
-EFFECT has two halves, slot 1 on the left and slot 2 on the right, each named above it:
-the slot your knobs turn is the white box. Each half is the track's sound of the last two
-seconds, as bars that enter at the left and age to the right, and each type draws its own
-picture over them, so you can tell them apart without reading:
+EFFECT shows the two slots side by side, slot 1 on the left and slot 2 on the right, each
+named above its stage. The slot your knobs turn is the white box and has the large stage;
+the other one plays the same picture small and a step dimmer. Hold K1 and the two stages
+trade their widths. Each type is a small machine that the track's sound drives, so you can
+tell them apart without reading:
 
 | Type | The picture |
 |---|---|
-| OFF | the sound goes through, dim |
-| CHORUS | two copies between the bars that drift up and down, a quarter turn apart |
-| FLANGE | a comb of black notches through the sound that crowd together and spread |
-| WOBBLE | the sound alone, weaving like tape that runs untrue |
-| RESON | a string over the sound: a wave as long as the note, which each hit lifts and time lets fall |
-| RING | lobes above and below the middle in turn, as long as the carrier is slow |
-| ECHO | the sound now, then the sound of one, two, three echo times ago, each smaller and dimmer |
-| PITCH | the sound's outline lifted (a step up) or dropped (a step down) |
-| SHIFT | stripes that climb through the sound, always the same way |
-| VOWEL | a mouth that opens and spreads through U O A E I, and the sound that passes it |
+| OFF | a wire with the sound on it, dim |
+| CHORUS | a rope: the sound as a wave, and two copies that slide along it a quarter turn apart |
+| FLANGE | the sound as bars, and the comb's notches through them as lines that crowd and spread |
+| WOBBLE | a record plate that tilts one way and the other, as far as the wow's depth |
+| RESON | a string between a nut and a bridge: as long as the note is low, and each hit sets it ringing |
+| RING | a ribbon that twists, its bright front and its dim back, in long lobes for a slow carrier |
+| ECHO | a hall of frames, one for each echo: a hit steps into it at the echo's own time |
+| PITCH | the interval as an oscilloscope draws it: a line at amount 0, then the figure of the step's ratio (two lobes for an octave, three for a fifth), turning one way for a step up and the other for a step down |
+| SHIFT | a barber pole drawn by its stripes alone, running one way, as fast as the shift |
+| VOWEL | a mouth as open as U O A E I: the upper lip keeps its place, the jaw drops with the sound, and the sound passes between the lips |
 
-AMOUNT is how deep and how bright the picture is (at 0 it is the plain bars), RATE how fast
-it moves or how far apart its parts are. The bright part is what the slot adds, the dim
-ghost what it takes away. A new type fades in over the old one, and a change of track shows
-that track's pictures at once (each track keeps its own). A slot that is off lets the sound
-through dim, and on a silent track every type lies flat and dim, the same as OFF. ECHO
-repeats what reaches it: in the second slot, what the first slot lets through. The bars
-under each half are its amount and rate.
+Under the large stage the two knobs read by their names for this type and in their own
+units: `CENT 33  RATE 0.8HZ`, `FB 62%  TIME 190MS`, `WOW 60C  RATE 0.7HZ`,
+`MIX 60%  STEP +7ST`, `MIX 60%  UP 44.7HZ` (`1.0K` at the top). A value whose knob turns
+becomes a white chip in its place. The small stage keeps two bars, amount and rate. A new
+type fades in over the old one, and a change of track shows that track's pictures at once
+(each track keeps its own). A slot that is off is a dim wire, and on a silent track every
+machine lies dim and still, its bars and values too.
 
 After two minutes with no key, knob or pad, the whole screen fades to a dim copy of itself
 to spare the OLED. The first touch brings it back at once.
