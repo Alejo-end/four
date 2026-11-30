@@ -4024,11 +4024,12 @@ end
 -- rise one after the other (the four tracks) and the name lands on them. Any
 -- key or knob ends it at once.
 -- Frames 16 to 19 are THE FLIGHT: the bars fly up and become the four track
--- cells of the header, where the four tracks live. The page is under them
--- from frame 22.
+-- cells of the header, where the four tracks live. The focused track's bar
+-- lands lit on its cell. The page is under them from frame 22.
 local SPLASH_FRAMES = 22
 local function draw_splash(t)
   local fly = t >= 16 and U.ease(4, t - 15) or 0
+  local hand = cur_track() - 1
   -- the four bars, each rising for five frames, two frames apart
   for k = 0, 3 do
     local g = clamp((t - k * 2) / 5, 0, 1)
@@ -4041,7 +4042,7 @@ local function draw_splash(t)
         w = floor(w + (CELL_W - w) * fly + 0.5)
         h = floor(h + (8 - h) * fly + 0.5)
       end
-      U.R(x, y, w, h, t < 11 and U.VAL or (fly > 0 and (k == 0 and U.HAND or U.LAB) or U.RAIL + 1))
+      U.R(x, y, w, h, t < 11 and U.VAL or (fly > 0 and (k == hand and U.HAND or U.LAB) or U.RAIL + 1))
     end
   end
   if t >= 10 and t < 19 then

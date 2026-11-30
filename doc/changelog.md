@@ -6947,3 +6947,31 @@ the norns changes.
 - The captions follow the screen: EFFECT's nine types, REVERB's rooms and sends row, MASTER,
   SCENE's K1+E3, MOTION's rows, TAKE's input as two 1 px lines.
 - 19 clips (18 before).
+
+## The 131st change: the opening lands on the focus, and the clips loop with no seam (2026-11-30)
+
+A review of the website's clips. Lua, and test tools.
+
+- The opening's flight lit track 1's bar whatever the focus was, so with track 2 in focus it
+  landed lit on cell 1 and the header then lit cell 2. The flight now lights the focused
+  track's bar (`draw_splash` in lib/mpages.lua). With track 1 in focus nothing changes: all
+  render_pages shots (the five variants) are byte for byte the same. Lua only. Not on the
+  norns yet.
+- test/uisim/export_clips.lua:
+  - Every page clip started its loop on the frame where the page pop leaves dim, so each
+    loop showed a ghost of the pop. The loop now starts one frame later, and the clip runs
+    one more frame, driven as frame 0, so the last frame runs on into the first.
+  - The take clip's first looping frame was the same as its last: one held frame at the
+    wrap. The loop starts one frame later.
+  - The take is 6 s for real: the close reads the write head's poll of the frame before,
+    so the screen read 5.9S. It now reads 6.0S.
+  - EFFECT's wrap from VOWEL to CHORUS had no crossfade, where every step inside had one.
+    The slot waits on VOWEL under the pop and frame 0 steps it to CHORUS, so the wrap
+    crosses as the other steps do.
+  - `voice_live` landed while the say still read LIVE OPEN (the ring's open in its setup).
+    It runs 45 frames on the page first, so it lands on the settled page.
+  - SCENE's morph touched 0 once a loop, where the say and slot 1's cell change for one
+    frame. It now stays above 0.02.
+  - The summary prints each loop's wrap (the pixels that change from its last frame to
+    its first) beside the median and the largest step inside the loop. Every wrap is now
+    within the steps around it.

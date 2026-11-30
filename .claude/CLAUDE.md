@@ -293,6 +293,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 128th: THE TEN MACHINES on EFFECT (an 84 px stage for the hand's slot, a machine for each type, names and numbers), THE LIVE DOTS off, the title chip's fade slot fixed (Lua, test tools) | yes, 2026-11-30, loaded, not walked | nothing to hear |
 | 129th: full words at rest on VOICE (DETUNE, FEED), doc/plan.md brought up to date (Lua, test tools, documents) | yes, 2026-11-30, loaded (branch `words`), not walked | nothing to hear |
 | 130th: the website's clips: the opening hands off to TAKE, EFFECT's nine types, `voice_live`, the captions (test tools) | nothing on the device changes | nothing to hear |
+| 131st: the opening's flight lights the focused track's cell, not always track 1 (Lua); the clips loop with no seam: no ghost of the page pop, no held frame, a real 6 s take, EFFECT's wrap crossfades, `voice_live` lands settled (test tools) | no | nothing to hear |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody

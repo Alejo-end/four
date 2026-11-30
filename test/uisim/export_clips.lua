@@ -15,9 +15,11 @@
 -- looping frame of every clip at 4x, four to a row.
 --
 -- Every page clip starts as the device does when E1 lands on the page: the
--- page name pops big for nine frames. The loop starts after the pop. The
--- polls and the knobs are driven as functions of the place in the loop, so
--- the last frame of a loop runs on into its first.
+-- page name pops big for nine frames and leaves dim on the tenth. The loop
+-- starts on the frame after that. The polls and the knobs are driven as
+-- functions of the place in the loop, so the last frame of a loop runs on
+-- into its first. The summary prints each loop's wrap (the pixels that
+-- change from its last frame to its first) beside the largest step inside it.
 --
 -- PIXEL TRUTH. A frame is the screen after one tick of the script's own
 -- frame loop (frame_tick, which ends in redraw), read through env's pixel():
@@ -284,7 +286,8 @@ local function take_drive(f)
 end
 do
   local REC_AT, TAKE_S = 15, 6        -- the arm after a second, a take of 6 s
-  local CLOSE_AT = REC_AT + TAKE_S * 15
+  -- the close reads the write head's last poll, the frame before it
+  local CLOSE_AT = REC_AT + TAKE_S * 15 + 1
   local ERASE_AT = CLOSE_AT + 30      -- two seconds of the take playing
   local ERASE_UP = ERASE_AT + ctx.ERASE_FRAMES + 2
   TAKE_L = ERASE_UP + 20              -- the fades settle, then a rest
@@ -316,7 +319,7 @@ do
     if f == ERASE_AT then engine.clear = engine.clear or function() end; key(1, 1); key(3, 1) end
     if f == ERASE_UP then key(3, 0); key(1, 0) end
     take_drive(f)
-    local w = math.max(0, math.min(f, CLOSE_AT) - REC_AT)
+    local w = math.max(0, math.min(f, CLOSE_AT - 1) - REC_AT)
     push("rec_phase", f >= REC_AT and f < ERASE_AT and w / 900 or 0)
     -- the arm turned track 2's voice on (an OFF track you record into
     -- plays): its PLAY head starts at the window's start with the write
@@ -327,9 +330,11 @@ do
     if PROOF and f == REC_AT + 30 then h.export(string.format("clips_take_%02d", f)) end
   end
   -- EMPTY fades in over the first frames after the opening (THE FADE): the
-  -- loop starts once it stands, where the erase leaves it
+  -- loop starts on the frame after the one that equals the last, so the
+  -- standing page is not shown twice
   local loop_start = 0
   while frames[loop_start + 1] ~= frames[TAKE_L] do loop_start = loop_start + 1 end
+  loop_start = loop_start + 1
   assert(loop_start < REC_AT, "the take clip's loop does not close")
   add_clip("take", "TAKE", frames, loop_start,
     "TAKE records track 2 in real time: K2 arms, the write head lays the take down, "
@@ -373,7 +378,9 @@ end
 -- c.drive(u, i) before each tick (u is the place in the loop, 0 to 1; i the
 -- frame, negative during the pop), c.landed() right after E1 lands,
 -- c.done() after the last frame. c.warm frames run on the page before it is
--- landed on again for the clip, for a page that keeps state between frames
+-- landed on again for the clip, for a page that keeps state between frames.
+-- Frame 0 still holds the pop's dim leave, so the loop is frames 1 to L:
+-- frame L is driven as frame 0 is, and runs on into frame 1
 local function page_clip(c)
   if c.setup then c.setup() end
   local L = c.loop
@@ -390,14 +397,14 @@ local function page_clip(c)
   if c.landed then c.landed() end
   local pop = ctx.page_flash - ctx.frame - 1
   local frames = {}
-  for i = -pop, L - 1 do
+  for i = -pop, L do
     local u = (i % L) / L
     drive_base(u)
     if c.drive then c.drive(u, i) end
     tick_grab(frames)
   end
   if c.done then c.done() end
-  add_clip(c.id, c.page, frames, pop, c.caption)
+  add_clip(c.id, c.page, frames, pop + 1, c.caption)
 end
 
 -- VOICE in each mode. The PLAY wave drifts 0.8 px a frame on an 18 px
@@ -417,12 +424,14 @@ local VOICE_CLIPS = {
     .. "round the window, the grains read behind the write head, and the feedback "
     .. "sends the grains back into the ring.",
     function() params:set("pv_freeze", 0); params:set("clouds_fb", 0.5) end,
-    function() params:set("clouds_fb", 0) end },
+    function() params:set("clouds_fb", 0) end,
+    -- the ring's open says LIVE OPEN: it is gone before the clip lands
+    45 },
   { "voice_cloud", 6, "VOICE in CLOUD: the Clouds granulator, each grain scattered "
     .. "around the pan." },
 }
 for _, v in ipairs(VOICE_CLIPS) do
-  page_clip{ id = v[1], page = "VOICE", loop = 45, caption = v[3],
+  page_clip{ id = v[1], page = "VOICE", loop = 45, caption = v[3], warm = v[6],
     setup = function()
       params:set("mode", v[2])
       if v[4] then v[4]() end
@@ -503,7 +512,9 @@ page_clip{ id = "filter", page = "FILTER", loop = 45,
   done = function() params:set("cutoff", 1400); params:set("resonance", 0.35) end }
 
 -- EFFECT: K3 steps the slot's type, one second each. K3 skips OFF (K2 is the
--- off switch), so after VOWEL it comes back to CHORUS, as the loop does
+-- off switch), so after VOWEL it comes back to CHORUS. The slot waits on
+-- VOWEL under the pop and frame 0 steps it to CHORUS, so every step, the
+-- wrap's too, crosses from the type before
 do
   local NAMES = { "CHORUS", "FLANGE", "WOBBLE", "RESON", "RING", "ECHO", "PITCH",
     "SHIFT", "VOWEL" }
@@ -511,10 +522,10 @@ do
     caption = "EFFECT: K3 steps the slot through its nine types, CHORUS, FLANGE, WOBBLE, "
       .. "RESON, RING, ECHO, PITCH, SHIFT and VOWEL; each is a machine drawn the way "
       .. "it moves the sound.",
-    setup = function() params:set("effect", 2) end,
+    setup = function() params:set("effect", #NAMES + 1) end,
     drive = function(u, i)
       if i >= 0 and i % 15 == 0 then
-        local want = i // 15 + 2
+        local want = i % (15 * #NAMES) // 15 + 2
         if math.floor(params:get("effect") + 0.5) ~= want then
           key(3, 1); key(3, 0)
           assert(math.floor(params:get("effect") + 0.5) == want,
@@ -641,7 +652,7 @@ page_clip{ id = "scene", page = "SCENE", loop = 45,
     run_ticks(25)                      -- the SAVED word has gone
   end,
   drive = function(u)
-    params:set("scene_morph_amt", 0.48 * (1 - math.cos(TWO_PI * u)))
+    params:set("scene_morph_amt", 0.02 + 0.46 * (1 - math.cos(TWO_PI * u)))
   end,
   done = function() params:set("scene_morph_amt", 0) end }
 
@@ -724,11 +735,26 @@ if CONTACT then
   write_png(CONTACT, sw, sheet, 4)
 end
 
+-- the pixels that differ between two frames
+local function diff(a, b)
+  local n = 0
+  for k = 1, W * H do if a:byte(k) ~= b:byte(k) then n = n + 1 end end
+  return n
+end
+
 local total = 0
 for _, c in ipairs(CLIPS) do
   total = total + c.bytes
-  real_print(string.format("%-13s %4d frames  loop from %3d  %7d bytes", c.id, #c.frames,
-    c.loop_start, c.bytes))
+  local fr, wrap, step = c.frames, "", ""
+  if c.loop_start < #fr then
+    local steps = {}
+    for k = c.loop_start + 2, #fr do steps[#steps + 1] = diff(fr[k - 1], fr[k]) end
+    table.sort(steps)
+    wrap = string.format("  wrap %4d  steps: median %4d, largest %4d",
+      diff(fr[#fr], fr[c.loop_start + 1]), steps[(#steps + 1) // 2], steps[#steps])
+  end
+  real_print(string.format("%-13s %4d frames  loop from %3d  %7d bytes%s", c.id, #c.frames,
+    c.loop_start, c.bytes, wrap))
 end
 real_print(string.format("%d clips, %d bytes, %d ticks (%d script lines kept quiet)",
   #CLIPS, total, h.ticks(), script_lines))
