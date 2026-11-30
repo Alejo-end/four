@@ -621,7 +621,7 @@ local function fkey_draw(n, x)
   if k > 0 then
     local l = U.tween(0, 15, k)
     screen.level(l)
-    screen.rect(x - 2, 56, w + 5, 8)
+    screen.rect(x - 2, 57, w + 4, 7)   -- 2 px each side of the word, 1 above and below
     screen.fill()
     ptext(lab, x, FY, 1, l >= 8 and 0 or 6)
   else
@@ -684,7 +684,7 @@ end
 -- framed black box just above the footer, right-anchored. the footer never
 -- changes shape; this box carries the number and vanishes with the swell.
 local function draw_big_value()
-  -- THE VALUE POP: there on the first detent, y 40 to 54. It stays while the
+  -- THE VALUE POP: there on the first detent, y 40 to 55. It stays while the
   -- knob turns and leaves in 2 frames: dim, gone.
   local fid = C.flash_id
   if not fid or C.mix_pop or M.NO_POP[fid] then return end
@@ -692,12 +692,12 @@ local function draw_big_value()
   local left = C.flash_until - C.frame
   if left < 0 then return end
   local v = fmt_value(fid)
-  local w = text_w(v, 2) + 9
+  local w = text_w(v, 2) + 8   -- 4 px inside the frame each side, 2 above and below
   local bx = 125 - w       -- the frame's right edge is x 126
   -- it leaves over three frames, down the greys (THE FADE, the 121st change)
   local k = left >= 3 and 4 or left + 1
-  U.R(bx, 40, w + 2, 15, 0)
-  U.frame(bx, 40, w + 2, 15, U.tween(U.HAIR, U.VAL, k))
+  U.R(bx, 40, w + 2, 16, 0)
+  U.frame(bx, 40, w + 2, 16, U.tween(U.HAIR, U.VAL, k))
   ptext(v, bx + 5, 43, 2, U.tween(U.RAIL, 15, k))
 end
 
@@ -2888,7 +2888,7 @@ local function body_PADS(frame)
   for i = 1, nv do U.R(127 - (nv - i + 1) * 2, 13, 1, 5, i <= used and U.HAND or U.RAIL) end
   local kx = 127 - nv * 2 - 4 - text_w("KEYS", 1)
   if pget("pad_input", 0) == 1 then
-    U.R(kx - 3, 11, text_w("KEYS", 1) + 5, 9, U.VAL)
+    U.R(kx - 3, 11, text_w("KEYS", 1) + 6, 9, U.VAL)
     ptext("KEYS", kx, 13, 1, 0)
   else
     ptext("KEYS", kx, 13, 1, U.RAIL)
@@ -3628,7 +3628,7 @@ local function draw_tracks(blink, own)
       M.CELL[n] = "rec"
     elseif n == focus and own then
       screen.level(15)
-      screen.rect(x, 0, CELL_W, 8)
+      screen.rect(x, 0, text_w(BADGE[n], 1) + 2, 7)   -- 1 px round the digit
       screen.fill()
       ptext(BADGE[n], x + 1, 1, 1, 0)
       M.CELL[n] = "box"
@@ -3700,7 +3700,7 @@ local function draw_header()
   M.TITLE_X, M.TITLE_W = x0, text_w(title, 1)
   if pget("stop_all", 0) == 1 then
     screen.level(15)
-    screen.rect(x0 - 2, 0, text_w(title, 1) + 5, 8)
+    screen.rect(x0 - 2, 1, text_w(title, 1) + 4, 7)   -- 2 px each side, 1 above and below
     screen.fill()
     ptext(title, x0, 2, 1, 0)
     x = x0 - 2 + text_w(title, 1) + 9

@@ -873,7 +873,7 @@ do
   -- the tag: the second box of the title row; its frame's level
   local function tag_level()
     local word = (params:get("tape_rec") == 1) and "REC" or (CTX.twave_any and "PLAY" or "STOP")
-    local x = 2 + CTX.font.text_w(word, 1) + 5 + 2       -- the tag's left edge
+    local x = 2 + CTX.font.text_w(word, 1) + 6 + 2       -- the tag's left edge
     return px(x, 15), x
   end
   local function band() return px(0, 10) == U.RAIL and px(127, 20) == U.RAIL end
@@ -1025,7 +1025,7 @@ do
   -- a chip is a white box with black text, a tag a frame with text in it
   screen.clear()
   local w = U.chip("PLAY", 2, 11)
-  ok(w == Mf.text_w("PLAY", 1) + 5, "a chip is as wide as its word and 5")
+  ok(w == Mf.text_w("PLAY", 1) + 6, "a chip is as wide as its word and 6: 3 px each side")
   ok(px(2, 11) == 15 and px(2 + w - 1, 19) == 15 and px(2 + w, 15) == 0,
     "a chip is a white box, 9 px high")
   ok(px(5, 13) == 0, "...with its text cut out in black")
@@ -1369,7 +1369,7 @@ do
   for k = 1, 7 do
     params:set("delay_sync", k)
     local str = k > 1 and params:string("delay_sync") or U.ms(2)
-    ok(Mf.text_w(str, 1) + 5 < 90, "the delay's chip " .. str .. " fits before the chain")
+    ok(Mf.text_w(str, 1) + 6 < 90, "the delay's chip " .. str .. " fits before the chain")
   end
   params:set("delay_sync", 1)
   -- REVERB: four rooms, the decay as the chip, the sends row
@@ -1679,7 +1679,7 @@ do
   key(3, 1); CTX.frame = CTX.frame + CTX.TAP_FRAMES + 1; CTX.tick_keys()
   enc(2, 50); redraw()
   local x0 = U.SEND_X[1]
-  ok(px(1, 47) == 15 and px(6, 54) == 15, "K3 held: track 1's number is a white cell on the floor")
+  ok(px(1, 47) == 15 and px(5, 54) == 15 and px(6, 54) == 0, "K3 held: track 1's number is a white cell on the floor")
   ok(px(x0, 50) == 15 and px(x0 + 9, 50) == 15 and px(x0 + 10, 50) == U.HAIR,
     "...its bar at HAND, as long as its send (half: 10 px)")
   ok(px(0, 10) == U.RAIL and px(64, 15) > 0, "...and the title row says what is sent")

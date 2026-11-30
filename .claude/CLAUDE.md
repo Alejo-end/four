@@ -8,7 +8,7 @@ block current, and add a change-log entry for every change.
 
 ---
 
-## STATUS (2026-11-30, after the 126th change; the 124th deployed)
+## STATUS (2026-11-30, after the 127th change; the 124th deployed)
 
 This block is the one record of the device, the fingerprint and what nobody has heard.
 doc/plan.md points here. Keep it current. When you change it, date it.
@@ -289,6 +289,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 124th: lighter text and less dead code: each glyph drawn from its rectangles, one fill for each run of one level (TAKE, a voice's ground, the page dots), fifteen unused exports and `ctx.play_phase2` gone, `live_sync_tick` idle while no track is synced, test_screen's garbage bound at 0 (Lua, test tools). The same pixels; the bench's frame 217 to 151 us | yes, 2026-11-30, loaded, not walked | nothing to hear |
 | 125th: THE TEN PICTURES: each effect type draws its own figure on EFFECT (CHORUS twin copies, FLANGE a sweeping comb, WOBBLE a weave, RESON a ringing string, RING lobes, ECHO repeats stepping away, PITCH the outline lifted or dropped, SHIFT climbing stripes, VOWEL a mouth), a type change crossfades, a silent track stands still; the idle dim fades in on THE FADE (Lua, test tools). EFFECT's frame 180 to 227 us (191 to 211 before) | no | nothing to hear |
 | 126th: the review of THE TEN PICTURES: the idle dim's old levels back, ECHO in slot 2 echoes slot 1, each track keeps its own types and phases (no fade on a focus change), a silent track and amount 0 draw like OFF (Lua, test tools). EFFECT's frame 182 to 230 us | no | nothing to hear |
+| 127th: even margins in every box with a word: the chips and tags, the header's track cell, the footer pills, the STOP title, THE SEND's cell, THE VALUE POP (Lua, test tools) | no | nothing to hear |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody

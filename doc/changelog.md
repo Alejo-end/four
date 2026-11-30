@@ -6855,3 +6855,25 @@ finding has a promise in test_screen's new last section, and each promise failed
   before (the frame of `body_EFFECT` holds the track's tables), which test_screen's
   garbage check already sets aside.
 - Not on the norns. Nothing to hear.
+
+## The 127th change: even margins in every box with a word (2026-11-30)
+
+The user saw on the norns that a chip (`ECHO`, `FLANGE`) had more room left of its word than
+right of it. The kit drew a chip `text_w + 5` wide with the word 3 px in, so 3 px of box on the
+left and 2 on the right. A tag had 2 and 1 inside its frame.
+
+- `U.chip`, `U.tag` and the title row's fading chip are `text_w + 6` wide: 3 px each side of
+  the word in a chip, 2 above and below, and 2 px each side inside a tag's frame.
+- PADS's `KEYS` box and the picker's row of options follow the same width.
+- The other boxes with a word in them, found by a scan of every render for uneven margins:
+  the focused track's white cell in the header (now 1 px round its digit, 7 rows tall), a
+  footer word's pill (2 px each side, 1 above and below, from y 57), the title's STOP box on
+  MASTER (the same), THE SEND's track cell on DELAY and REVERB (1 px each side of the digit,
+  2 above and below) and THE VALUE POP (4 px inside the frame each side, 2 above and below,
+  y 40 to 55).
+- One stays: SCENE's slot `1`. Its digit is 3 px wide in a frame made for the 4 px digits, so
+  it sits 1 px off centre. Every slot keeps the same frame.
+- test_screen pins the new width (a chip is its word and 6) and TAPE's tag at its new place.
+- Every chip in a title row is 1 px wider, so what follows it moves 1 px right. All pages were
+  rendered and looked at: nothing reaches the edge.
+- Lua only. Not on the norns yet.

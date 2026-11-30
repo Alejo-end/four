@@ -42,15 +42,16 @@ end
 M.R, M.vl, M.hl, M.frame = R, vl, hl, frame
 
 -- A CHIP: a box with black text, the one state of a page while it sounds
+-- (3 px of box each side of the text, 2 above and below: even on both sides)
 function M.chip(str, x, y, l)
-  local w = text_w(str, 1) + 5
+  local w = text_w(str, 1) + 6
   R(x, y, w, 9, l or HAND)
   ptext(str, x + 3, y + 2, 1, 0)
   return w
 end
 -- A TAG: a 1 px frame with text in it, a second fact beside the chip
 function M.tag(str, x, y, l)
-  local w = text_w(str, 1) + 5
+  local w = text_w(str, 1) + 6
   frame(x, y, w, 9, l)
   ptext(str, x + 3, y + 2, 1, l)
   return w
@@ -198,7 +199,7 @@ function M.t_chip(str, sounds)
   if k >= 4 then M.tx = M.tx + M.chip(str, M.tx, 11, HAND) + 2
   elseif k <= 0 then M.tx = M.tx + M.tag(str, M.tx, 11, LAB) + 2
   else
-    local w = text_w(str, 1) + 5
+    local w = text_w(str, 1) + 6
     local l = M.tween(0, HAND, k)
     R(M.tx, 11, w, 9, l)
     frame(M.tx, 11, w, 9, max(l, LAB))
@@ -426,7 +427,7 @@ function M.sends_row(ids, focus, sounds, live, hand)
     local k = M.fade(M.SLOT.SEND + (C.page or 0) * 4 + n, on)
     local w = v > 0.001 and max(1, floor(min(v, 1) * 20)) or 0
     if n == hand then
-      R(x - 1, 46, 6, 9, HAND)
+      R(x - 1, 46, text_w(M.TRACK[n], 1) + 2, 9, HAND)   -- 1 px each side of the digit
       ptext(M.TRACK[n], x, 48, 1, 0)
     else
       ptext(M.TRACK[n], x, 48, 1, M.tween(v > 0.001 and LAB or RAIL + 1, HAND, k))
@@ -473,7 +474,7 @@ function M.picker(list, sel, d1, d2, b1, b2, side, opts, at)
     -- the options' width; the label goes when they would not fit by x 126
     -- (the footer's E2 word names it too)
     local ow = 0
-    for i = 1, #opts do ow = ow + text_w(opts[i], 1) + (i == at and 7 or 7) end
+    for i = 1, #opts do ow = ow + text_w(opts[i], 1) + (i == at and 8 or 7) end
     local x = 69
     if 69 + text_w(side, 1) + 4 + ow <= 127 then
       ptext(side, 69, 47, 1, LAB)
