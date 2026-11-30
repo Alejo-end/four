@@ -8,7 +8,7 @@ block current, and add a change-log entry for every change.
 
 ---
 
-## STATUS (2026-11-30, after the 129th change; the 128th is deployed)
+## STATUS (2026-11-30, after the 129th change, deployed)
 
 This block is the one record of the device, the fingerprint and what nobody has heard.
 doc/plan.md points here. Keep it current. When you change it, date it.
@@ -154,7 +154,7 @@ offline DSP check with one verdict (see the workflow). Invariant 3 below is out 
 stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 
 **On the device.** A norns shield on a Pi 4: `norns.local`, user `we`.
-- Since 2026-11-30 (morning) it runs the 128th change (Lua only, loaded with no error). Before that, from 2026-11-30, it ran the 124th change with the new effects (branch `live`, cbbbf29) at
+- Since 2026-11-30 (evening) it runs the 129th change from branch `words` (Lua only, loaded with no error). Before that, from the morning, the 128th change. Before that, from 2026-11-30, it ran the 124th change with the new effects (branch `live`, cbbbf29) at
   `count: 211`, after a RESTART: `four: FourStretch on`, `four: CLOUD is FourCloud`. The plugin
   is the one built on 2026-11-29. Before that, from 2026-11-29, it ran the 110th change at `count: 211`, with the plugin built
   there that day (`four: FourStretch on`, `four: CLOUD is FourCloud`, no warning of an older
@@ -291,7 +291,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 126th: the review of THE TEN PICTURES: the idle dim's old levels back, ECHO in slot 2 echoes slot 1, each track keeps its own types and phases (no fade on a focus change), a silent track and amount 0 draw like OFF (Lua, test tools). EFFECT's frame 182 to 230 us | yes, 2026-11-30, loaded, not walked | nothing to hear |
 | 127th: even margins in every box with a word: the chips and tags, the header's track cell, the footer pills, the STOP title, THE SEND's cell, THE VALUE POP (Lua, test tools) | yes, 2026-11-30, loaded, not walked | nothing to hear |
 | 128th: THE TEN MACHINES on EFFECT (an 84 px stage for the hand's slot, a machine for each type, names and numbers), THE LIVE DOTS off, the title chip's fade slot fixed (Lua, test tools) | yes, 2026-11-30, loaded, not walked | nothing to hear |
-| 129th: full words at rest on VOICE (DETUNE, FEED), doc/plan.md brought up to date (Lua, test tools, documents) | no | nothing to hear |
+| 129th: full words at rest on VOICE (DETUNE, FEED), doc/plan.md brought up to date (Lua, test tools, documents) | yes, 2026-11-30, loaded (branch `words`), not walked | nothing to hear |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody
