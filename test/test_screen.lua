@@ -1745,4 +1745,115 @@ do
   T.goto_page("TAKE")
 end
 
+-- ============================================================================
+-- (the 126th change) the 125th change's review, one promise each
+-- ============================================================================
+do
+  local U, F = CTX.ui, Mp.FX
+  U.still = true
+  -- 1. the idle dim, settled, gives every level what it gave before the
+  -- 125th change: floor(l * 0.4), and 1 at least for a lit level
+  T.goto_page("EFFECT"); CTX.page_flash = nil
+  local got, bad = {}, 0
+  local real_update = screen.update
+  screen.update = function()
+    for l = 0, 15 do screen.level(l); screen.rect(l * 2, 62, 1, 1); screen.fill() end
+  end
+  CTX.last_input = CTX.frame - 15 * 121
+  _h.run_ticks(1); redraw()
+  screen.update = real_update
+  for l = 0, 15 do
+    got[#got + 1] = px(l * 2, 62)
+    if px(l * 2, 62) ~= (l > 0 and math.max(1, math.floor(l * 0.4)) or 0) then bad = bad + 1 end
+  end
+  ok(bad == 0, "the idle dim, settled, keeps the old levels (" .. table.concat(got, " ") .. ")")
+  CTX.last_input = CTX.frame; _h.run_ticks(1)
+
+  -- the same sound on tracks 1 and 2
+  local s1, s2, k1, k2 = Mp.track_wave(1), Mp.track_wave(2), {}, {}
+  for i = 1, #s1 do
+    k1[i], k2[i] = s1[i], s2[i]
+    s1[i] = 0.1 + 0.4 * ((i * 7) % 11) / 11; s2[i] = s1[i]
+  end
+  local function snap(x0, x1)
+    local t = {}
+    for y = 22, 44 do for x = x0, x1 do t[#t + 1] = px(x, y) end end
+    return table.concat(t, ",")
+  end
+  local function mask(x0, x1)
+    local t = {}
+    for y = 22, 44 do for x = x0, x1 do t[#t + 1] = px(x, y) > 0 and 1 or 0 end end
+    return table.concat(t)
+  end
+  local function show()
+    _h.push("play_phase", 0.09); _h.push("play_phase2", 0.09); redraw()
+  end
+  params:set("track_sel", 1); params:set("mode", 5)
+  params:set("effect", 1); params:set("effect2", 1)
+  params:set("effect_rate", 0.5); params:set("effect2_rate", 0.5)
+
+  -- 2. ECHO in slot 2 repeats what slot 1 lets through: its echoes (right
+  -- of its first three bars) change with slot 1's type
+  params:set("effect2", 7); params:set("effect2_amt", 0.7)
+  params:set("effect", 1); _h.run_ticks(2); show()
+  local x2 = F.X0[2]
+  local e0 = snap(x2 + 6, x2 + 57)
+  for _, fx in ipairs({ 10, 6 }) do
+    params:set("effect", fx); params:set("effect_amt", 1); _h.run_ticks(2); show()
+    ok(snap(x2 + 6, x2 + 57) ~= e0, "ECHO in slot 2 echoes slot 1's " .. params:string("effect"))
+  end
+  params:set("effect2", 1)
+
+  -- 5. at amount 0 every type draws the plain bars: the nine that are on
+  -- draw one half, the lit pixels of OFF's
+  local m1, on1
+  for fx = 1, 10 do
+    params:set("effect", fx); params:set("effect_amt", 0); _h.run_ticks(2); show()
+    if fx == 1 then m1 = mask(2, 59)
+    else
+      ok(mask(2, 59) == m1, params:string("effect") .. " at amount 0 draws the plain bars of OFF")
+      if fx == 2 then on1 = snap(2, 59)
+      else ok(snap(2, 59) == on1, "...at CHORUS's light") end
+    end
+  end
+
+  -- 4. a silent track: every type lies flat and dim, as OFF does
+  params:set("mode", 1)
+  local off
+  for fx = 1, 10 do
+    params:set("effect", fx); params:set("effect_amt", 0.7); _h.run_ticks(2); show()
+    if fx == 1 then off = snap(2, 59)
+    else ok(snap(2, 59) == off, params:string("effect") .. " on a silent track draws OFF's half") end
+  end
+  params:set("mode", 5)
+
+  -- 3. each track keeps its own slots' type and phase. A focus change to a
+  -- track with another type draws that track's picture at once (the frame
+  -- after the change is the settled one), and track 1's motion leaves
+  -- track 2's phase where it was
+  U.still = false
+  params:set("effect", 2); params:set("effect_amt", 0.7)
+  params:set("t2_mode", 5); params:set("t2_effect", 6); params:set("t2_effect_amt", 0.7)
+  params:set("t2_effect_rate", 0.5)
+  params:set("track_sel", 2); _h.run_ticks(10); show()
+  params:set("track_sel", 1); _h.run_ticks(10); show()
+  params:set("track_sel", 2); _h.run_ticks(1); show()
+  local a = snap(2, 59)
+  U.still = true; show()
+  ok(snap(2, 59) == a, "a focus change to another type draws its picture at once, no fade")
+  params:set("t2_effect", 2); _h.run_ticks(1); show()
+  local c = snap(2, 59)
+  U.still = false
+  params:set("track_sel", 1); _h.run_ticks(10); show()
+  U.still = true
+  params:set("track_sel", 2); show()
+  ok(snap(2, 59) == c, "track 1's motion leaves track 2's phase where it was")
+
+  for i = 1, #s1 do s1[i], s2[i] = k1[i], k2[i] end
+  params:set("track_sel", 1); params:set("t2_mode", 1); params:set("t2_effect", 1)
+  params:set("effect", 1); params:set("effect2", 1); params:set("effect_amt", 0.5)
+  params:set("effect2_amt", 0.5)
+  T.goto_page("TAKE")
+end
+
 T.report("screen harness OK")

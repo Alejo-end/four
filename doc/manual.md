@@ -279,9 +279,11 @@ picture over them, so you can tell them apart without reading:
 
 AMOUNT is how deep and how bright the picture is (at 0 it is the plain bars), RATE how fast
 it moves or how far apart its parts are. The bright part is what the slot adds, the dim
-ghost what it takes away. A new type fades in over the old one. A slot that is off lets the
-sound through dim, and a silent track's pictures stand still and dim. The bars under each
-half are its amount and rate.
+ghost what it takes away. A new type fades in over the old one, and a change of track shows
+that track's pictures at once (each track keeps its own). A slot that is off lets the sound
+through dim, and on a silent track every type lies flat and dim, the same as OFF. ECHO
+repeats what reaches it: in the second slot, what the first slot lets through. The bars
+under each half are its amount and rate.
 
 After two minutes with no key, knob or pad, the whole screen fades to a dim copy of itself
 to spare the OLED. The first touch brings it back at once.

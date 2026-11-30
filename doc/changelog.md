@@ -6805,8 +6805,9 @@ tools only.
   silent. A type change crossfades the old picture and the new one on THE FADE, the
   dimmer first. A slot that is off and a silent track are dim.
 - The idle dim (two minutes with no touch, every level at 0.4) comes on THE FADE over four
-  frames, and a touch wakes it at once (`M.DIM_F`, `U.SLOT.DIM`). The settled levels are
-  the same as before. doc/ui-design.md's table had RAIL at 2: it is 3 since the 111th change.
+  frames, and a touch wakes it at once (`M.DIM_F`, `U.SLOT.DIM`). The settled levels were
+  NOT the same as before: the rounding moved from `floor(l * 0.4)` to `floor(l * 0.4 +
+  0.5)`, one step brighter at levels 4, 7, 9, 12 and 14. The 126th change restores them. doc/ui-design.md's table had RAIL at 2: it is 3 since the 111th change.
 - The cost (fxlook bench: the audit bench's method, NOOP, Lua 5.3, the least of three runs
   of 600 frames), EFFECT's whole frame with one slot on, before and after: OFF 191 to 180
   us, CHORUS 196 to 190, FLANGE 203 to 202, WOBBLE 203 to 187, RESON 199 to 209, RING 200
@@ -6816,4 +6817,41 @@ tools only.
 - test_screen: the ten types draw ten different halves on the same sound, a type change
   fades the new picture in, a silent track's half stands still, the idle dim fades in and
   a touch wakes it. test_control's EFFECT cases pass unchanged.
+- Not on the norns. Nothing to hear.
+
+## The 126th change: the review of THE TEN PICTURES (2026-11-30)
+
+The 125th change's review, eight findings in lib/mpages.lua. Lua and test tools only. Each
+finding has a promise in test_screen's new last section, and each promise failed on the
+125th change (23 checks) before its fix.
+- The idle dim, settled, gives every level `floor(l * 0.4)` (1 at least) again, as before
+  the 125th change: `M.DIM_F` is 0.4 exactly at the end of the fade, and the rounding is
+  `floor`. The fade in is unchanged. Test: the sixteen levels under the settled dim.
+- ECHO repeats what comes into its slot (`src`), not the take: in slot 2 it echoes slot
+  1's result. The oldest echo reaches 38 bars back and the half draws 29, so every slot now
+  passes `M.FX.NX` (41) bars on to the next one, and ECHO's own output reads the take past
+  that in slot 1 (`M.FX.tap`). RESON's ring now also counts hits up to 41 bars back. Test:
+  slot 2's echoes differ under slot 1 VOWEL and RING from slot 1 OFF.
+- The motion state is each track's own: `M.FX.PH`, `CUR`, `OLD`, `AT` and `SEEN` are
+  `[track][slot]` tables made at load. A focus change shows the new track's picture at once
+  and on its own phase. Tests: the frame after a focus change to another type is the
+  settled picture, and track 1's motion leaves track 2's phase alone.
+- A silent track draws every type as OFF (the sound flat at RAIL). VOWEL drew its mouth
+  there, and CHORUS its copies off the middle. Test: the ten types on a silent track draw
+  OFF's half.
+- At amount 0 every type is the plain bars (`M.FX.draw` draws them itself). ECHO and PITCH
+  did not, and FLANGE, RING, SHIFT and VOWEL laid their figure over the dry sound's ages.
+  Test: at amount 0 the nine types draw one half, with OFF's lit pixels (OFF is dimmer: a
+  slot that is off is dim).
+- The fade's levels are `U.tween(0, L, k)`. CHORUS draws through `M.FX.rib`, which takes a
+  stride; the stage's rows 22 and 44 are `M.FX.TOP` and `M.FX.BOT`, used by rib and PITCH.
+  PITCH's header comment is rewrapped.
+- The cost (fxlook bench, NOOP, Lua 5.3, the least of two runs of three, the 125th change
+  then this one): OFF 178 to 182 us, CHORUS 189 to 194, FLANGE 201 to 206, WOBBLE 187 to
+  191, RESON 211 to 213, RING 191 to 196, ECHO 202 to 198, PITCH 204 to 207, SHIFT 206 to
+  214, VOWEL 198 to 200. Both slots of one type: the most is SHIFT 224 to 229 and RESON 223
+  to 230. The bench moves 5 us between runs. Primitive calls are unchanged. No garbage in a
+  frame: the first redraw after a full collect grows the Lua stack by about 2 KB more than
+  before (the frame of `body_EFFECT` holds the track's tables), which test_screen's
+  garbage check already sets aside.
 - Not on the norns. Nothing to hear.

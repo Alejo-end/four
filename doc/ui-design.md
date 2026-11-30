@@ -434,8 +434,11 @@ at all. The pages sit in the chain's order under E1.
   as F2. One language: 1 px strokes on the 2 px grid, mirrored about y 33; the dry sound
   at VAL dimming as it ages, what the slot adds at HAND, what it takes away a RAIL ghost.
   AMOUNT is the figure's depth and its light (at 0 every picture is the plain bars), RATE
-  its speed or spacing, on the slot's own phase (`M.FX.PH`), which stands still while the
-  track is silent. A type change crossfades the two pictures on THE FADE.
+  its speed or spacing, on the slot's own phase (`M.FX.PH[track][slot]`), which stands
+  still while the track is silent. A type change crossfades the two pictures on THE FADE;
+  each track keeps its own types and phases, so a focus change shows the new track at once.
+  Every type reads what comes into its slot (ECHO in slot 2 repeats slot 1's result), over
+  `M.FX.NX` bars, more than the half draws, for the oldest echo.
 - The title row is the same series in words. The slot in the hand is the white chip, the
   other one is a tag, and an off slot is a dim tag.
 - The floor: under each slot two bars, amount and rate, in the footer's order. The bars of
@@ -444,7 +447,7 @@ at all. The pages sit in the chain's order under E1.
   RATE 2, as today.
 - **K3 held is the picker, and E2 in it picks the slot.** The second slot's type has a
   key at last. A slot is turned off by picking OFF.
-- A silent track draws the whole wire at LAB.
+- A silent track draws every slot as OFF: the sound flat at RAIL (the 126th change).
 
 **DELAY** (`delay`, `delay_sync`, `delay_inf`, `delay_nosend`, `delay_off`, animation `delay`).
 - The echoes stay: the onset and the taps, spaced by the time and falling by the real
