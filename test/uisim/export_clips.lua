@@ -186,16 +186,10 @@ SCENARIO = function(t)
   end
 end
 
--- the opening: init drew its first frame; the first resume of the frame loop
--- only reaches its first sleep, and every tick after it draws one frame
-do
-  local frames = { grab() }
-  run_ticks(1)
-  while ctx.splash_from and ctx.frame - ctx.splash_from < 23 do tick_grab(frames) end
-  add_clip("intro", "SPLASH", frames, #frames,
-    "The opening: four bars rise, one for each track, and the name lands on them.")
-end
-
+-- the opening at the start only runs the scenario: the scenario arms a take
+-- and a tape pass during it, which no player does in a second and a half.
+-- The intro clip is the opening played again over the take clip's first
+-- state (see TAKE below), so the one runs on into the other
 -- the rest of render_pages' 200 ticks, then its first shot (TAKE after E1)
 run_ticks(200 - h.ticks())
 enc(1, -20)
@@ -248,9 +242,9 @@ local function drive_base(u)
   end
 end
 
--- a take at the real speed: f counts frames from the arm, and the write head
--- moves 1/60 of the buffer a second, so the seconds TAKE counts are seconds.
--- The input is a beat twice a second under a phrase that rises and falls
+-- a take's polls: f counts frames from the arm, and the write head moves
+-- 1/60 of the buffer a second (15 frames). The input is a beat twice a
+-- second under a phrase that rises and falls
 local REC_S = 24                     -- the take's length in seconds
 local REC_FRAMES = REC_S * 15
 local function rec_drive(f)
@@ -266,46 +260,85 @@ local function rec_drive(f)
 end
 
 -- ============================================================================
--- TAKE: track 2 records a take in real time
+-- the opening and TAKE: track 2 records a take in real time
 -- ============================================================================
 -- Track 1 keeps render_pages' take (the material of every page below). The
--- take clip records track 2 at the real speed of the write head, so its
--- seconds count true; it is also the second take TRACKS shows.
+-- opening is played again here, with the focus on the empty track 2 (the
+-- script's own opening: `splash_from` set as init sets it), and it lands on
+-- TAKE 2 as the device lands on TAKE after a load. The take clip is the next
+-- tick: EMPTY - K2 REC, the arm, a take at the real speed of the write head
+-- (its seconds count true), the close, then K1+K3 held erases it and TAKE is
+-- empty again, so the loop closes on the page it started from. The input is a
+-- function of the frame with the loop's period, so it runs on too.
+local TAKE_L                         -- the take clip's length in frames
+local function take_drive(f)
+  local u = (f % TAKE_L) / TAKE_L
+  local s = f / 15
+  local phrase = 0.55 + 0.3 * math.sin(TWO_PI * u) + 0.12 * math.sin(TWO_PI * u * 3)
+  local bl, br = beat(s, 2), beat(s, 2, 0.06)
+  push("rec_amp", 0.04 + 0.55 * bl * phrase)
+  push("amp_in_l", 0.04 + 0.6 * bl * phrase)
+  push("amp_in_r", 0.04 + 0.52 * br * phrase)
+  push("amp_out_l", 0.2 + 0.2 * bl * phrase)
+  push("amp_out_r", 0.2 + 0.18 * br * phrase)
+end
 do
+  local REC_AT, TAKE_S = 15, 6        -- the arm after a second, a take of 6 s
+  local CLOSE_AT = REC_AT + TAKE_S * 15
+  local ERASE_AT = CLOSE_AT + 30      -- two seconds of the take playing
+  local ERASE_UP = ERASE_AT + ctx.ERASE_FRAMES + 2
+  TAKE_L = ERASE_UP + 20              -- the fades settle, then a rest
   params:set("track_sel", 2)         -- the focus: REC writes track 2's buffer
   push("rec_phase", 0)
-  rec_drive(0)
+  land("TAKE")
   run_ticks(1)
-  params:set("rec", 1)
-  local POP_AT = REC_FRAMES - 36 - 9  -- 2.4 s of recording after the pop
-  local frames, loop_start = {}, nil
-  for f = 0, REC_FRAMES + 14 do
-    if f == REC_FRAMES then params:set("rec", 0) end
-    if f == POP_AT then land("TAKE") end
-    rec_drive(f)
+  -- the opening, from its first frame (nothing drawn yet) to the page
+  ctx.splash_from = ctx.frame
+  redraw()
+  local intro = { grab() }
+  local f = -1
+  while ctx.splash_from and ctx.frame - ctx.splash_from < 23 do
+    take_drive(f - 21)
+    tick_grab(intro)
+    f = f + 1
+  end
+  assert(not ctx.splash_from, "the opening did not end on the page")
+  table.insert(CLIPS, 1, { id = "intro", page = "SPLASH", frames = intro,
+    loop_start = #intro,
+    caption = "The opening: four bars rise, one for each track, the name lands on "
+      .. "them, and the bars fly up into the header's four track cells." })
+  local frames = {}
+  for f = 0, TAKE_L - 1 do
+    if f == REC_AT then params:set("rec", 1) end
+    if f == CLOSE_AT then params:set("rec", 0) end
+    -- the offscreen norns has no engine: `clear` is stood in for, as
+    -- test_control does, so the script's own clear runs (the screen is Lua's)
+    if f == ERASE_AT then engine.clear = engine.clear or function() end; key(1, 1); key(3, 1) end
+    if f == ERASE_UP then key(3, 0); key(1, 0) end
+    take_drive(f)
+    local w = math.max(0, math.min(f, CLOSE_AT) - REC_AT)
+    push("rec_phase", f >= REC_AT and f < ERASE_AT and w / 900 or 0)
     -- the arm turned track 2's voice on (an OFF track you record into
-    -- plays): its PLAY head started at the window's start with the write
+    -- plays): its PLAY head starts at the window's start with the write
     -- head and runs at the same speed; after the close it loops the take
     local lo, hi = window(2)
-    push("play_phase2", lo + (f / 900 - lo) % math.max(hi - lo, 0.001))
-    if f >= POP_AT then
-      tick_grab(frames)
-      if not loop_start and not (ctx.page_flash and ctx.frame < ctx.page_flash) then
-        loop_start = #frames - 1
-      end
-      if PROOF and loop_start and #frames - 1 == loop_start + 10 then
-        h.export(string.format("clips_take_%02d", #frames - 1))
-      end
-    else
-      run_ticks(1)
-    end
+    push("play_phase2", f >= REC_AT and lo + ((f - REC_AT) / 900 - lo) % math.max(hi - lo, 0.001) or 0)
+    tick_grab(frames)
+    if PROOF and f == REC_AT + 30 then h.export(string.format("clips_take_%02d", f)) end
   end
+  -- EMPTY fades in over the first frames after the opening (THE FADE): the
+  -- loop starts once it stands, where the erase leaves it
+  local loop_start = 0
+  while frames[loop_start + 1] ~= frames[TAKE_L] do loop_start = loop_start + 1 end
+  assert(loop_start < REC_AT, "the take clip's loop does not close")
   add_clip("take", "TAKE", frames, loop_start,
-    "TAKE records track 2 in real time: the write head lays the take down, the "
-    .. "seconds count, the IN meter moves. Then the take closes and its window snaps to it.")
+    "TAKE records track 2 in real time: K2 arms, the write head lays the take down, "
+    .. "the seconds count and the input shows as two 1 px lines. K2 closes the take "
+    .. "and its window snaps to it. K1+K3 held erases it.")
 end
 
--- tracks 3 and 4 get short takes too, recorded fast where no clip looks;
+-- track 2 gets its take for the pages again (24 s, the take clip erased its
+-- own), and tracks 3 and 4 short takes, recorded fast where no clip looks;
 -- then each track gets a voice of its own and the focus goes home
 do
   local function quick_take(n, frames)
@@ -321,6 +354,7 @@ do
     params:set("rec", 0)
     run_ticks(1)
   end
+  quick_take(2, REC_FRAMES // 6)     -- 24 s
   quick_take(3, 40)                  -- 16 s
   quick_take(4, 50)                  -- 20 s
   -- narrower windows inside each take: the start moves in first, so the
@@ -379,6 +413,11 @@ local VOICE_CLIPS = {
     function() params:set("warp_rand", 0.6) end, function() params:set("warp_rand", 0) end },
   { "voice_pv", 4, "VOICE in PV: the phase vocoder, drawn as spectral columns that drift "
     .. "with the scan." },
+  { "voice_live", 7, "VOICE in GRAIN with the source LIVE: the ring writes the input "
+    .. "round the window, the grains read behind the write head, and the feedback "
+    .. "sends the grains back into the ring.",
+    function() params:set("pv_freeze", 0); params:set("clouds_fb", 0.5) end,
+    function() params:set("clouds_fb", 0) end },
   { "voice_cloud", 6, "VOICE in CLOUD: the Clouds granulator, each grain scattered "
     .. "around the pan." },
 }
@@ -464,12 +503,14 @@ page_clip{ id = "filter", page = "FILTER", loop = 45,
   done = function() params:set("cutoff", 1400); params:set("resonance", 0.35) end }
 
 -- EFFECT: K3 steps the slot's type, one second each. K3 skips OFF (K2 is the
--- off switch), so after ECHO it comes back to CHORUS, as the loop does
+-- off switch), so after VOWEL it comes back to CHORUS, as the loop does
 do
-  local NAMES = { "CHORUS", "FLANGE", "WOBBLE", "RESON", "RING", "ECHO" }
+  local NAMES = { "CHORUS", "FLANGE", "WOBBLE", "RESON", "RING", "ECHO", "PITCH",
+    "SHIFT", "VOWEL" }
   page_clip{ id = "effect", page = "EFFECT", loop = 15 * #NAMES,
-    caption = "EFFECT: K3 steps the slot through CHORUS, FLANGE, WOBBLE, RESON, RING "
-      .. "and ECHO; each draws the way it moves the sound.",
+    caption = "EFFECT: K3 steps the slot through its nine types, CHORUS, FLANGE, WOBBLE, "
+      .. "RESON, RING, ECHO, PITCH, SHIFT and VOWEL; each is a machine drawn the way "
+      .. "it moves the sound.",
     setup = function() params:set("effect", 2) end,
     drive = function(u, i)
       if i >= 0 and i % 15 == 0 then
@@ -497,26 +538,28 @@ page_clip{ id = "delay", page = "DELAY", loop = 45,
     params:set("delay_mix", 0.35); params:set("delay_time", 0.32); params:set("delay_fb", 0.45)
   end }
 
--- REVERB with shimmer, tracks 1 to 3 sending: a pulse every 14 frames, so
--- 42 frames are three
+-- REVERB with shimmer and a large size, tracks 1 to 3 sending: a pulse every
+-- 14 frames, so 42 frames are three
 page_clip{ id = "reverb", page = "REVERB", loop = 42,
-  caption = "REVERB: the tracks that send stand at the corners; each pulse spreads "
-    .. "through the room's four squares, and shimmer motes climb off the outer one.",
+  caption = "REVERB: four rooms as wide as the screen, one inside the other. Each "
+    .. "pulse spreads from the inner room out, shimmer motes climb through them, and "
+    .. "the sends row on the floor shows what tracks 1 to 3 send.",
   setup = function()
     params:set("rev_mix", 0.45); params:set("shimmer", 0.7); params:set("shimmer_pitch", 12)
+    params:set("rev_size", 4.5)
     params:set("t2_fx_rev", 0.6); params:set("t3_fx_rev", 0.35)
   end,
   done = function()
-    params:set("shimmer", 0); params:set("rev_mix", 0.28)
+    params:set("shimmer", 0); params:set("rev_mix", 0.28); params:set("rev_size", 0.62)
     params:set("t2_fx_rev", 0); params:set("t3_fx_rev", 0)
   end }
 
--- MIX: the crossfade swings between the decks while the meters move. The
+-- MASTER (the page MIX): the crossfade swings between the decks while the meters move. The
 -- meters' peak pips fall slowly, so two loops run first and the pips are on
 -- their loop when the clip starts
 page_clip{ id = "mix", page = "MIX", loop = 45, warm = 90,
-  caption = "MIX, the console: the input meter, the engine deck and the tape deck at "
-    .. "their real gains across the crossfade, and the master meter.",
+  caption = "MASTER: four rows, IN, ENG, TAPE and OUT, at their real levels, and the "
+    .. "crossfade between the engine and the tape as one upright fader that swings.",
   drive = function(u) params:set("mix", 0.5 + 0.22 * math.sin(TWO_PI * u)) end,
   done = function() params:set("mix", 0.5) end }
 
@@ -554,8 +597,9 @@ do
     for k, t in ipairs(ctx.lfo.TARGETS) do if t == id then return k + 1 end end
   end
   page_clip{ id = "motion", page = "MOTION", loop = 45,
-    caption = "MOTION: a recorded gesture plays back on its lanes, and the modulators "
-      .. "below swing their knobs; a dot shows where each one is now.",
+    caption = "MOTION: a recorded gesture plays back on its lanes under one needle, and "
+      .. "below them each modulator is a row of words with its shape: LFO1 swings the "
+      .. "resonance once a loop.",
     setup = function()
       params:set("motion_len", 3)
       params:set("motion_rec", 1)
@@ -583,7 +627,7 @@ end
 
 -- SCENE: two slots stored, the morph sweeps toward slot 4 and back
 page_clip{ id = "scene", page = "SCENE", loop = 45,
-  caption = "SCENE: eight slots of stored states. E3 fades from A, slot 1, "
+  caption = "SCENE: eight slots of stored states. K1+E3 fades from A, slot 1, "
     .. "toward B, slot 4, and back.",
   setup = function()
     params:set("scene_slot", 1)

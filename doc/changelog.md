@@ -6923,3 +6923,27 @@ Phase 4, step 2 of doc/plan.md: fewer words that need a legend.
 - doc/plan.md: "What comes next" covers the 89th to the 128th change (the new effects, the
   S-4 list, the screen walk), the count is 211, Phase 5 item 7 and mix-plan step 4 are done.
 - Lua only. Not on the norns yet.
+
+## The 130th change: the website's clips follow four (2026-11-30)
+
+test/uisim/export_clips.lua, the clips the website plays. Lua test tools only: nothing on
+the norns changes.
+
+- The opening hands off to TAKE. The intro clip ended on TAKE 1 recording at 2.6 s with a
+  TAPE flag, and the take clip opened on TAKE 2 at 21.0 s: a jump on the site. The flag was
+  real state, not an artifact: the first 200 ticks replay render_pages' scenario, which arms
+  a take at tick 10 and a tape pass at tick 20, inside the opening. The intro is now the
+  script's own opening played again (`splash_from`, as init sets it) over the empty TAKE 2,
+  and the take clip is the next tick of the same state: EMPTY - K2 REC, the arm, a 6 s take
+  at the real speed of the write head, the close, then K1+K3 held erases it. The loop starts
+  where EMPTY has faded in and closes on it. The intro's last frame and the take's first
+  differ by one step of THE FADE. The first 200 ticks still replay the scenario, so the
+  proof frame is unchanged. Track 2 records its 24 s take for the other clips again after.
+- The offscreen norns has no engine, so the erase stands in `engine.clear`, as test_control does.
+- EFFECT steps all nine types (PITCH, SHIFT and VOWEL after ECHO), 135 frames of loop.
+- A new clip, `voice_live`: GRAIN with the source LIVE, the ring open, feedback at 0.5,
+  so the title row reads WRITING FB.
+- REVERB runs at size 4.5, so the four rooms are as wide as the screen.
+- The captions follow the screen: EFFECT's nine types, REVERB's rooms and sends row, MASTER,
+  SCENE's K1+E3, MOTION's rows, TAKE's input as two 1 px lines.
+- 19 clips (18 before).
