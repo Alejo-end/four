@@ -6877,3 +6877,34 @@ left and 2 on the right. A tag had 2 and 1 inside its frame.
 - Every chip in a title row is 1 px wider, so what follows it moves 1 px right. All pages were
   rendered and looked at: nothing reaches the edge.
 - Lua only. Not on the norns yet.
+
+## The 128th change: THE TEN MACHINES on EFFECT (2026-11-30)
+
+The user found the effect pictures of the 125th change dull, liked the numbers of an
+Elektron-style prototype (not adopted), and asked for a full redesign in the spirit of
+teenage engineering. A Fable agent designed it (scratchpad brief REDESIGN.md) and an Opus
+agent reviewed it.
+
+- The slot in the hand gets an open stage of 84 px. The other slot plays the same picture
+  small, at 35 px and a step dimmer. K1 moves the hand: the two stages trade widths in three
+  frames.
+- Each type is a machine true to its def: OFF a wire, CHORUS a rope of two copies, FLANGE the
+  bars with the comb's notches as contour lines (the wrinkles the user liked), WOBBLE a plate
+  that turns untrue, RESON a string between a nut and a bridge, RING a twisting ribbon, ECHO
+  a hall of frames, PITCH pendulums, SHIFT a barber pole, VOWEL a mouth.
+- Under the large stage, the hand's slot shows two names with their numbers
+  (`FB 62%  TIME 190MS`). A turned value becomes the kit's chip in place, so EFFECT has no
+  value pop. The footer still says AMOUNT and RATE.
+- Both slots draw the track's own sound: slot 2 no longer draws slot 1's result.
+- A stopped or silent track lays the machine dim and still.
+- THE LIVE DOTS are off (`M.DOT_GLOW = false`): the page dots are uniform again, as the
+  screen rules ask. The user asked whether the uneven dots were right. The afterglow stays.
+- A fix that `live` needed: `body_EFFECT` never called `U.title()`, so the type chip took a new
+  fade slot every frame. It never faded in, and the kit's fade table grew by one entry a frame.
+- The review's fixes: STOP left the machines bright, the turned rate's chip ran past its
+  stage, the dots' reads ran with the glow off. CHORUS reads a sine table, FLANGE and RING
+  step their sine along the columns.
+- Cost (EFFECT's frame, one slot): 178 to 219 us; both slots up to 239 us (SHIFT). No
+  garbage per frame. test_screen's section 7 is rewritten for the machines.
+- Lua only. Not on the norns yet. Open: PITCH is the weakest picture, SHIFT reads heavy,
+  VOWEL reads as an eye, and three value words want units.

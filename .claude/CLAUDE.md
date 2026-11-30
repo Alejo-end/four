@@ -8,7 +8,7 @@ block current, and add a change-log entry for every change.
 
 ---
 
-## STATUS (2026-11-30, after the 127th change; the 124th deployed)
+## STATUS (2026-11-30, after the 128th change; the 124th deployed)
 
 This block is the one record of the device, the fingerprint and what nobody has heard.
 doc/plan.md points here. Keep it current. When you change it, date it.
@@ -80,7 +80,7 @@ its day. The device runs 199 since 2026-11-21; 211 is not on it yet.
   law in the kit for every page (a thing that starts, stops, appears or leaves climbs or
   falls over the greys in four frames), and THE SIGNAL (a light runs the focused track's
   chain on the beat, D and R a step lower, light flows along a send's bar, SCENE's bar
-  under the tempo, the header's page dots glow while their part works). THE SEND (the
+  under the tempo, the header's page dots glowed while their part worked, off since the 128th change). THE SEND (the
   122nd): K3 held on DELAY and REVERB sets the sends.
 - THE S-4 WORK (the 104th to the 109th change, doc/s4-build-plan.md): every throw is a
   param (`throw_*`), FOLLOW, scenes that chain and Program Change (`scene_rule`,
@@ -290,6 +290,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 125th: THE TEN PICTURES: each effect type draws its own figure on EFFECT (CHORUS twin copies, FLANGE a sweeping comb, WOBBLE a weave, RESON a ringing string, RING lobes, ECHO repeats stepping away, PITCH the outline lifted or dropped, SHIFT climbing stripes, VOWEL a mouth), a type change crossfades, a silent track stands still; the idle dim fades in on THE FADE (Lua, test tools). EFFECT's frame 180 to 227 us (191 to 211 before) | no | nothing to hear |
 | 126th: the review of THE TEN PICTURES: the idle dim's old levels back, ECHO in slot 2 echoes slot 1, each track keeps its own types and phases (no fade on a focus change), a silent track and amount 0 draw like OFF (Lua, test tools). EFFECT's frame 182 to 230 us | no | nothing to hear |
 | 127th: even margins in every box with a word: the chips and tags, the header's track cell, the footer pills, the STOP title, THE SEND's cell, THE VALUE POP (Lua, test tools) | no | nothing to hear |
+| 128th: THE TEN MACHINES on EFFECT (an 84 px stage for the hand's slot, a machine for each type, names and numbers), THE LIVE DOTS off, the title chip's fade slot fixed (Lua, test tools) | no | nothing to hear |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody
