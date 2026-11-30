@@ -214,6 +214,12 @@ elseif GRAINX then
   run_ticks(60)
   redraw()
   export(pfx("VOICE", "_LIVE_OPEN"))
+  -- the shift layer on LIVE: FEEDBACK and PITCH in full words (the 129th change)
+  key(1, 1)
+  run_ticks(3)
+  redraw()
+  export(pfx("VOICE", "_LIVE_SHIFT"))
+  key(1, 0)
   -- the grain randoms (the 108th change): their words in the title row,
   -- on LIVE (the widest row: GRAIN, LIVE, WRITING) and on GRAIN
   params:set("grain_rev", 0.5); params:set("grain_scale", 4); params:set("grain_amp", 0.5)
@@ -229,6 +235,12 @@ elseif GRAINX then
   params:set("mode", 2)
   redraw()
   export(pfx("VOICE", "_RAND"))
+  -- the shift layer on GRAIN: JITTER and DETUNE in full words (the 129th change)
+  key(1, 1)
+  run_ticks(3)
+  redraw()
+  export(pfx("VOICE", "_GRAIN_SHIFT"))
+  key(1, 0)
   params:set("grain_rev", 0); params:set("grain_scale", 1); params:set("grain_amp", 0)
 elseif TRACK2 then
   -- four: the pages on track 2. Track 1 stays in PLAY, so any grain or

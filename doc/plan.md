@@ -1,4 +1,4 @@
-# four: the plan (written 2026-11-12, corrected 2026-11-28)
+# four: the plan (written 2026-11-12, corrected 2026-11-30)
 
 This plan says what to do next, in order, and why. Read CLAUDE.md first: it has
 the hard rules, the deploy ritual and the lessons. The per-change history is in
@@ -20,58 +20,68 @@ deployed at `count: 199`, and stage 21 of doc/device-gate.md was measured on
 2026-11-24. Rows 21.1, 21.4 and 21.7 still need ears.
 
 Since 2026-11-24 doc/mix-plan.md holds the mix of the tracks (the seventy-third and
-seventy-fourth changes, on `main`). Its step 4 is open.
+seventy-fourth changes, on `main`). Its step 4 is built: THE MIX POP (the ninety-fourth
+change) sets any track's level from any page.
 
-**What comes next (2026-11-28).** This list is written so that you can follow it without
+Since 2026-11-29 doc/s4-build-plan.md holds the S-4 work (the 104th to the 109th change),
+and its section 9 is the list to walk on the norns.
+
+**What comes next (2026-11-30).** This list is written so that you can follow it without
 an assistant. Each step says what to do and what to write down. The commands are in "How to
 work on this project" at the end of this file.
 
-The norns runs `main` at the eighty-seventh change, `count: 199`, with the plugin built there
-on 2026-11-28. `main` holds proposal A and branch `perf` (the eighty-first to the
-eighty-sixth change): the user asked for the merge on 2026-11-28, before a listen. So every
-step below listens to what is already on `main`.
+The norns runs the 128th change at `count: 211`, with the plugin built there on 2026-11-29
+(the STATUS block of CLAUDE.md). The 89th to the 128th change are loaded there, and nobody
+walked them on the OLED or heard them item by item.
 
 1. Listen on the norns (about one hour, nothing to build). First set PARAMS > REVERB to OFF:
    the system reverb adds reverb that four does not control. Then walk these rows of
    doc/device-gate.md, in this order: 22.7 (the mix), 21.1, 21.4 and 21.7 (set the tempo
    to 120 on SCENE with K1+E2 first). Each row says what to do and what you must hear.
-   Then two items from the merge:
+   Then two items from the merge of 2026-11-28:
    - proposal A: a take of bass or kick must keep its low end;
    - the open filter (the eighty-second change): a track at LP 20 kHz with no resonance
      no longer passes through DFM1, so its faint third harmonic is gone. Is anything
      missing?
    After each row, write one line in that row of doc/device-gate.md, for example
    "heard 2026-12-01: the hits stay on the beat".
-2. If proposal A or the open filter sounds wrong, revert that change on `main` (its commits
+2. The new effects (PITCH, SHIFT, VOWEL): one at a time on a track, at a low and a high
+   amount. Are they less boring than the six before?
+3. The S-4 work: section 9, step 7 of doc/s4-build-plan.md (the mix pop, a throw on the
+   nanoKONTROL2, FOLLOW, the chain, a copy, the grain randoms, LIVE's feedback). Still to
+   measure there (step 5): an open LIVE ring with feedback, on a track with no take.
+4. Walk the screen on the OLED: the flags' words and K1's list, the pickers' rows (VOICE on
+   GRAIN, MOTION's SHAPE, SCENE's CHAIN), LOAD from an empty TAKE, THE TEN MACHINES on
+   EFFECT, MASTER's fader, THE SEND (K3+E2 on DELAY and REVERB), the fades and the chain's
+   signal (does a step of grey read, is the signal calm at your tempo).
+5. If proposal A or the open filter sounds wrong, revert that change on `main` (its commits
    are named in doc/changelog.md), then the engine ritual (step 4 of "How to work"). Never
    merge or push `proposal-dsp-fixes`: its history holds the private set.
-3. If row 22.7 says the mix is still hard, step 4 of doc/mix-plan.md is next (the level from
-   any page). It needs a mock-up first. If it is easy, the MIDI faders are enough, and the
-   step closes.
-4. If a show is near, do Phase 1 (the show checks).
-5. Hold the Phase E session (doc/signature-workflow.md, section 6): a first-time player,
+6. If a show is near, do Phase 1 (the show checks).
+7. Hold the Phase E session (doc/signature-workflow.md, section 6): a first-time player,
    the user's five-minute set and the listening script. doc/walkthrough.md has the card,
    the observer's sheet and the script. test/device/session.py measures it.
-6. The rest of Phase 2, one item at a time. Then Phase 4 from what the sessions found. Then
-   Phase 5: items 4 and 6 are still open in the engine.
-7. Answer the decisions at the end of this file.
+8. The rest of Phase 2, one item at a time. Then Phase 4 from what the sessions found. Then
+   Phase 5: items 4, 5 and 6 are still open in the engine.
 
 What a tool cannot judge, and why the order is so: four has many changes that nobody heard
 (the table in CLAUDE.md, column "Heard"). Each new engine change adds to that pile. So build
-no new sound until steps 1 and 6 are heard. Screen and control work (Phase 4) is safe at any
+no new sound until steps 1 to 3 are heard. Screen and control work (Phase 4) is safe at any
 time: `lua test/check.lua` and the renders prove it, and a script reload brings it to the
-norns.
+norns. Phase 5 item 5 (one grain law for the drone and the pad) is safe too if the offline
+renders stay the same samples.
 
 ## Where the project stands
 
 The STATUS block of CLAUDE.md is the one record of the device: what is on it, the
-fingerprint (`count: 199`), and what nobody has heard. Read it first. This plan says only
+fingerprint (`count: 211`), and what nobody has heard. Read it first. This plan says only
 what to do.
 
 - **What four is.** Four tracks, each with its own 60 s of material. Each track has a
-  voice (OFF, GRAIN, WARP, PV, PLAY, CLOUD), a window and a filter. It also has COLOR
-  (drive, crush), two effect slots and its sends to the delay and the reverb. Tracks can
-  send into each other. Four modulators can sit on any track. Twelve pages.
+  voice (OFF, GRAIN, WARP, PV, PLAY, CLOUD; GRAIN reads the take or the LIVE input), a
+  window and a filter. It also has COLOR (drive, crush), two effect slots (ten types) and
+  its sends to the delay and the reverb. Tracks can send into each other. Eight
+  modulators can sit on any track. Twelve pages.
 - **Git.** Read `git status` first. On 2026-11-28 `perf` (which stood on `proposal-a`) was
   merged into `main` and pushed at the eighty-sixth change. `main` and `perf` are the same.
   The `../mangler2` worktree was removed on 2026-11-29 (its branch stays local).
@@ -143,7 +153,7 @@ whether the show works.
    - `node visuals/test_bridge.js` passes.
    - `lua test/check.lua` with `LUA53` set passes.
    - The norns answers on `norns.local`.
-   - Maiden reads `count: 199`.
+   - Maiden reads `count: 211`.
    - The system output level is not at -inf. On 2026-11-12 it read -inf, so
      crone's outputs were silent.
 
@@ -229,10 +239,12 @@ two things they named. Next:
 1. **Walk every page with the user.** For each page, ask what they think each
    word, number and mark means. Wrong guesses go on a list. doc/ux-feedback.md
    is the place for it.
-2. **Fewer words that need a legend.** Some words still need one: GJIT, DTUN,
-   SPRD, CRSH, 1>DLY, the route grid's D and R. Prefer full words at rest and
-   short ones only while a knob turns. The footer already does this for some
-   ids.
+2. **Fewer words that need a legend.** The footer shows full words at rest
+   (`FULL` in lib/mpages.lua) and drops to the short word only where the full
+   one would cross the key words. Since the 129th change the last two short
+   words at rest are gone: DTUN is DETUNE and FB is FEED. Still short: the
+   MOTION lanes' names (SPRD, GJIT, 1>DLY), which are narrow by design, and the
+   route grid's D and R on TRACKS.
 3. **Fewer pages.** There are twelve: the user agreed to an EFFECT page after
    FILTER on 2026-11-12, and LAYERS went in the thirteenth change. The user
    asked for fewer pages and one focus before. A candidate is PADS and MOTION as
@@ -312,8 +324,8 @@ One at a time, each with a RESTART and a listen.
    stereo-pair law. Make a build-time function, like `winRead` and `colour`.
 6. **Linked stereo limiting.** Derive one gain from `max(abs(L), abs(R))` and
    apply it to both sides.
-7. **Reversed grains.** Add a per-grain direction probability (`grain_rev`), as
-   one new command.
+7. DONE 2026-11-29 (the 108th change, on the norns; not heard): **Reversed grains.**
+   `grain_rev`, with `grain_scale` and `grain_amp`.
 8. **The rest of doc/space-plan.md.** Its section 8 is the order of work, and
    its sections 13 to 15 say what is built.
 
@@ -395,7 +407,7 @@ The details are in CLAUDE.md. In short:
       norns-matron` over one SSH master session that stays open.
    3. Wait for both `compile done` and the `engines: [...]` line in the
       sclang log. A load before the second line hangs.
-   4. Load the script, and make sure that maiden reads `count: 199`.
+   4. Load the script, and make sure that maiden reads `count: 211`.
 5. Capture audio from `SuperCollider:out_1/2` with `n.record(..., ports=...)`.
    crone's outputs follow the system output level.
 6. Add an entry to doc/changelog.md for every change, as "four, Nth change".

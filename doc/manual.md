@@ -151,7 +151,7 @@ E2 to LIVE and let go. The box `LIVE` beside GRAIN says so (this was the voice L
 round its window, and the grains read behind the write head, which is the small flag. E2
 is the grain size and E3 (POS) sets how far behind the flag the grains read: 0 is as near
 as the grains can read, the middle is 1 second, the top is 4 seconds. Hold K1 for the
-feedback (FB) and the pitch. The feedback sends the track's own grains back into its ring,
+feedback (FEED, FB while it turns) and the pitch. The feedback sends the track's own grains back into its ring,
 before its filter and effects, so they come round again and again; at the top the loop
 still falls about 5 dB a second. A locked ring has no feedback, and on track 1 the pad
 voices go into an open ring too. `PARAMS > voice - clouds > live delay sync` (and each

@@ -348,7 +348,7 @@ local FULL = {
   ["@win_move"] = "MOVE",
   ["@rec_src"] = "SOURCE", rec_source = "SOURCE",
   ["@tempo"] = "TEMPO", clock_tempo = "TEMPO",
-  density = "DENSITY",
+  density = "DENSITY", grain_pitch_spread = "DETUNE", clouds_fb = "FEED",
   warp_window = "WIN", warp_rand = "RANDOM",   -- (WIN: WINDOW met K3's VOICE)
   cut_source = "SOURCE",
   cutoff = "CUTOFF", resonance = "RESO", drive = "DRIVE",

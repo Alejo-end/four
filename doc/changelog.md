@@ -6908,3 +6908,18 @@ agent reviewed it.
   garbage per frame. test_screen's section 7 is rewritten for the machines.
 - Lua only. Not on the norns yet. Open: PITCH is the weakest picture, SHIFT reads heavy,
   VOWEL reads as an eye, and three value words want units.
+
+## The 129th change: full words at rest on VOICE, and the plan brought up to date (2026-11-30)
+
+Phase 4, step 2 of doc/plan.md: fewer words that need a legend.
+
+- The footer showed two short words at rest: DTUN (`grain_pitch_spread`, GRAIN's K1+E3) and
+  FB (`clouds_fb`, LIVE's K1+E2). They now read DETUNE and FEED (`FULL` in lib/mpages.lua).
+  FEEDBACK was tried first: it fits, but it sits 4 px from DRY and reads as one phrase
+  ("DRY FEEDBACK"). With a wider gap it falls back to FB. FEED fits with a word's gap.
+- While the knob turns, the footer and the MOTION lanes keep the short words.
+- test/uisim/render_pages.lua renders the shift layer on GRAIN and on LIVE
+  (`VOICE_GRAIN_SHIFT`, `VOICE_LIVE_SHIFT`). No other render changed.
+- doc/plan.md: "What comes next" covers the 89th to the 128th change (the new effects, the
+  S-4 list, the screen walk), the count is 211, Phase 5 item 7 and mix-plan step 4 are done.
+- Lua only. Not on the norns yet.

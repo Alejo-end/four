@@ -66,11 +66,11 @@ K3 is still UNDO). On an empty VOICE, and while a pass records, K2 is REC.
 |---|---|---|---|---|---|---|---|
 | TAKE | START `pos_start` | END `pos_end` | MOVE `@win_move` | SRC `@rec_src` | REC* | SNAP, hold UNDO | yes |
 | VOICE (PLAY) | SPEED `scan` | PITCH `pitch` | ERODE `erode` | WEAR `wear` | HEAL* | VOICE, hold VOICE | no |
-| VOICE (GRAIN) | SIZE `size` | DENSITY `density` | JITTER `pos_jitter` | DTUN `grain_pitch_spread` | FRZ* | VOICE, hold VOICE | no |
+| VOICE (GRAIN) | SIZE `size` | DENSITY `density` | JITTER `pos_jitter` | DETUNE `grain_pitch_spread` | FRZ* | VOICE, hold VOICE | no |
 | VOICE (WARP) | WIN `warp_window` | RANDOM `warp_rand` | SPEED `scan` | PITCH `pitch` | FRZ* | VOICE, hold VOICE | no |
 | VOICE (PV) | SPEED `scan` | PITCH `pitch` | SPEED `scan` | PITCH `pitch` | FRZ* | VOICE, hold VOICE | no |
 | VOICE (CLOUD) | SIZE `size` | DENSITY `density` | SPEED `scan` | PITCH `pitch` | FRZ* | VOICE, hold VOICE | no |
-| VOICE (LIVE) | SIZE `size` | POS `clouds_pos` | FB `clouds_fb` | PITCH `pitch` | LOCK* | VOICE, hold VOICE | no |
+| VOICE (LIVE) | SIZE `size` | POS `clouds_pos` | FEED `clouds_fb` | PITCH `pitch` | LOCK* | VOICE, hold VOICE | no |
 | VOICE (OFF) | SPEED `scan` | PITCH `pitch` | SPEED `scan` | PITCH `pitch` | FRZ* | VOICE, hold VOICE | no |
 | TRACKS | TRACK `track_sel` | LEVEL `@trk_level` | TO `@route_to` | AMT `@route_amt` | MUTE, hold SOLO | VOICE, hold VOICE | COPY |
 | TAPE | RATE `tape_rate` | LOOP `loop_end` | PRE `tape_pre` | SOURCE `cut_source` | REC* | REV* | yes |
