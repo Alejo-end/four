@@ -6076,6 +6076,19 @@ do
     "an empty TAKE: K3 is LOAD")
   key(3, 1); _h.run_ticks(1); key(3, 0)
   ok(seen.cb ~= nil and seen.dir == _path.audio, "a tap opens the file browser on dust/audio")
+  ok(CTX.browsing == true, "...and four stops drawing while it is open")
+  local drew = false
+  local Mp
+  for i = 1, 255 do
+    local n, v = debug.getupvalue(redraw, i)
+    if n == nil then break end
+    if n == "Mpages" then Mp = v end
+  end
+  local real_redraw = Mp.redraw
+  Mp.redraw = function() drew = true end
+  redraw(); _h.run_ticks(2)
+  Mp.redraw = real_redraw
+  ok(not drew, "...no frame draws over the browser")
   if not seen.cb then seen.cb = function() end end
   local set_id
   local real_set = params.set
@@ -6085,6 +6098,7 @@ do
   end
   seen.cb("cancel")
   ok(set_id == nil, "...a cancel loads nothing")
+  ok(not CTX.browsing, "...and four draws again")
   seen.cb("/home/we/dust/audio/x.wav")
   params.set = real_set
   ok(set_id == "/home/we/dust/audio/x.wav", "...a file goes to the focused track's file param (t3_file)")

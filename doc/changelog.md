@@ -7126,3 +7126,20 @@ machine of a silent track are as they were.
 - doc/ui's VOICE pictures, doc/gifs' six voice GIFs and the website's six voice clips are
   rendered again; the manual, the captions and the website's words follow.
 - Lua only. Not on the norns yet.
+
+## The 136th change: LOAD's file browser stays on the screen (2026-12-01)
+
+The user: "the sample browser only flashes". K3 on an empty TAKE opened norns's file
+browser, and four's screen came back at once.
+
+- norns's `fileselect.enter` sets `redraw` to nothing and then calls `norns.menu.init()`,
+  which in play mode hands `redraw` back to the script (lua/core/menu.lua, `set_mode`).
+  The browser draws only when it is touched, and four's frame clock redraws 15 times a
+  second, so the next frame drew TAKE over it.
+- `ctx.browsing` is set while the browser is open, and `redraw()` draws nothing then. The
+  browser's callback (a pick, or K2 back) clears it.
+- A file picked again (after a clear) loaded nothing: a file param that already holds
+  the path ignores the set. The pick now bangs the param in that case.
+- test_control: the browser stops four's drawing, no frame draws over it, a cancel
+  gives the screen back.
+- Lua only.

@@ -1035,8 +1035,22 @@ function ctx.take_browse()
     return
   end
   local id = ctx.FILE_ID[tsel()]
+  -- norns's browser draws only when it is touched, and the norns.menu.init()
+  -- it calls hands `redraw` back to the script: four's frame clock then drew
+  -- over it at once, and the browser only flashed. four stays dark until the
+  -- browser calls back (a pick or K2 back)
+  ctx.browsing = true
   fs.enter(_path.audio, function(path)
-    if path and path ~= "cancel" and path ~= "" then params:set(id, path) end
+    ctx.browsing = false
+    if not path or path == "cancel" or path == "" then return end
+    -- a file param that already holds this path ignores the set, so a file
+    -- loaded again (after a clear) is banged: the load runs every time
+    if params:get(id) == path then
+      local p = params:lookup_param(id)
+      if p and p.bang then p:bang() end
+    else
+      params:set(id, path)
+    end
   end)
 end
 ctx.TAKE_LOAD = { label = "LOAD", tap = function() ctx.take_browse() end,
@@ -4994,5 +5008,6 @@ function key(n, z)
 end
 
 function redraw()
+  if ctx.browsing then return end   -- the file browser owns the screen
   Mpages.redraw()
 end
