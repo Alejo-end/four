@@ -511,25 +511,26 @@ page_clip{ id = "filter", page = "FILTER", loop = 45,
   end,
   done = function() params:set("cutoff", 1400); params:set("resonance", 0.35) end }
 
--- EFFECT: K3 steps the slot's type, one second each. K3 skips OFF (K2 is the
--- off switch), so after VOWEL it comes back to CHORUS. The slot waits on
--- VOWEL under the pop and frame 0 steps it to CHORUS, so every step, the
--- wrap's too, crosses from the type before
+-- EFFECT: the ten machines, one second each. K2 turns the slot OFF (the
+-- wire), then K3 steps it through the nine types: K3 skips OFF, so from OFF
+-- it lands on CHORUS. The slot waits on VOWEL under the pop and frame 0
+-- turns it OFF, so every step, the wrap's too, crosses from the type before
 do
-  local NAMES = { "CHORUS", "FLANGE", "WOBBLE", "RESON", "RING", "ECHO", "PITCH",
-    "SHIFT", "VOWEL" }
+  local NAMES = { "OFF", "CHORUS", "FLANGE", "WOBBLE", "RESON", "RING", "ECHO",
+    "PITCH", "SHIFT", "VOWEL" }
   page_clip{ id = "effect", page = "EFFECT", loop = 15 * #NAMES,
-    caption = "EFFECT: K3 steps the slot through its nine types, CHORUS, FLANGE, WOBBLE, "
-      .. "RESON, RING, ECHO, PITCH, SHIFT and VOWEL; each is a machine drawn the way "
-      .. "it moves the sound.",
-    setup = function() params:set("effect", #NAMES + 1) end,
+    caption = "EFFECT: K2 turns the slot OFF, a wire with the sound on it, then K3 steps "
+      .. "it through its nine types, CHORUS, FLANGE, WOBBLE, RESON, RING, ECHO, PITCH, "
+      .. "SHIFT and VOWEL; each of the ten is a machine drawn the way it moves the sound.",
+    setup = function() params:set("effect", #NAMES) end,
     drive = function(u, i)
       if i >= 0 and i % 15 == 0 then
-        local want = i % (15 * #NAMES) // 15 + 2
+        local want = i % (15 * #NAMES) // 15 + 1
         if math.floor(params:get("effect") + 0.5) ~= want then
-          key(3, 1); key(3, 0)
+          local k = want == 1 and 2 or 3
+          key(k, 1); key(k, 0)
           assert(math.floor(params:get("effect") + 0.5) == want,
-            "K3 did not step to " .. NAMES[want - 1])
+            "K" .. k .. " did not step to " .. NAMES[want])
         end
       end
     end,

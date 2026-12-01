@@ -295,6 +295,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 130th: the website's clips: the opening hands off to TAKE, EFFECT's nine types, `voice_live`, the captions (test tools) | nothing on the device changes | nothing to hear |
 | 131st: the opening's flight lights the focused track's cell, not always track 1 (Lua); the clips loop with no seam: no ghost of the page pop, no held frame, a real 6 s take, EFFECT's wrap crossfades, `voice_live` lands settled (test tools) | yes, 2026-11-30, loaded, the opening not looked at | nothing to hear |
 | 132nd: VOICE with K1 held in the manual (`voice-grain-k1.png`, `voice-live-k1.png`), the gallery renders the grain variant | documents only | |
+| 133rd: the screen as GIFs (test/uisim/gifs.py, doc/gifs/), EFFECT's clip with all ten machines, the README's device picture on the shield XL in its black case (documents, test tools) | documents only | |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody
@@ -801,6 +802,10 @@ LUA53=/path/to/lua-5.3.6/src/lua lua test/check.lua
 # static check alone (local luac is 5.5; norns runs 5.3, so without LUA53 this is
 # necessary, not sufficient)
 luac -p four.lua lib/*.lua
+
+# the screen as GIFs: doc/gifs/<clip>.gif, one for each clip of export_clips.lua, at 4x
+# in the website's OLED colour, 15 fps, the loop only. Rerun after a screen change
+python3 test/uisim/gifs.py ~/lua53/lua-5.3.6/src/lua
 
 # render every page to PGM with NO hardware (test/uisim stubs norns and runs the REAL
 # redraw code). eyeball these before deploying a screen change: a redraw error on the

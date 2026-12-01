@@ -7,6 +7,12 @@
 > The mock-ups are pictures of a proposal. `doc/ui-design/mock.lua` draws them with the
 > offscreen norns's screen and the script's own font. They are not renders of four.lua.
 > Choices for the user are marked DECISION and listed in section 9.
+>
+> Since the 133rd change (2026-12-01) the mock-ups are design history. They stay as
+> they were drawn and are not drawn again. The build has moved on from them: EFFECT's
+> machines (the 128th change), the footer's words (the 129th) and the opening (the 131st)
+> differ. The screen as the code draws it is in `doc/ui/` (stills, test/uisim/gallery.py)
+> and `doc/gifs/` (animations, test/uisim/gifs.py).
 
 The bar is the OP-1 Field: tidy, every page organised the same way, and animation that
 means something. The rule for motion is one line: what moves shows what sounds.

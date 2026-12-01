@@ -6983,3 +6983,24 @@ A review of the website's clips. Lua, and test tools.
   the same bytes.
 - doc/manual.md shows them under GRAIN's K1 knobs.
 - Documents and a test tool only. Nothing on the norns changes.
+
+## The 133rd change: the screen as GIFs, the device picture (2026-12-01)
+
+- test/uisim/gifs.py (new, stdlib only) runs test/uisim/export_clips.lua and writes one
+  GIF for each clip into doc/gifs/: 19 GIFs, the opening, TAKE, the six voices, TRACKS
+  and its sends, TAPE, FILTER, EFFECT, DELAY, REVERB, MASTER, PADS, MOTION and SCENE.
+  Each is 128 x 64 at 4x with nearest scaling, in the website's OLED colour, at 15 frames
+  a second (delays of 7, 7 and 6 hundredths). A GIF holds the clip's loop only, so it
+  repeats with no jump; the opening plays once and holds. Every GIF decodes back to the
+  clip's frames exactly. The largest is EFFECT, 182 KB.
+- test/uisim/export_clips.lua: the EFFECT clip shows all ten machines. K2 turns the slot
+  OFF (the wire), then K3 steps the nine types. It is 160 frames (145). The clips after
+  it (DELAY, REVERB, MOTION, SCENE) start from a slightly different state and changed
+  too. Their wraps stay within their steps.
+- README.md: doc/four-on-device.png is the norns shield XL in the black shieldXL snug
+  case, rendered from the website's model with the VOICE page in GRAIN on its screen. The
+  old picture showed the pocket-sized design on a Compute Module 4, which is not the
+  device. A new section shows four of the GIFs and links doc/gifs/.
+- doc/ui-design.md: its mock-ups and their GIFs are marked as design history. The code's
+  screen is in doc/ui/ and doc/gifs/.
+- Documents and test tools only. Nothing on the norns changes.

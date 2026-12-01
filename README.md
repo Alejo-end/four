@@ -7,10 +7,11 @@ filter the takes while you play.
 The website shows every page on four's real screen:
 [alejo-end.github.io/four-site](https://alejo-end.github.io/four-site/).
 
-![A pocket-sized version of the norns shield with four on its screen](doc/four-on-device.png)
+![four on a norns shield XL in its black case, the VOICE page in GRAIN on the screen](doc/four-on-device.png)
 
-*A render of four on a pocket-sized version of the norns shield, built around a Raspberry
-Pi Compute Module 4. The device is still in design.*
+*A render of four on a norns shield XL (a shieldXL on a Raspberry Pi 4) in the
+[shieldXL snug case](https://github.com/Alejo-end/shieldxl-case), printed in black PETG.
+The screen is four's own: the VOICE page in GRAIN.*
 
 ## What it does
 
@@ -98,6 +99,17 @@ through, with no effect on it. The guide explains both
 TAKE, VOICE, TRACKS, TAPE, FILTER, EFFECT, DELAY, REVERB, MASTER, PADS, MOTION and SCENE.
 E1 moves between them. The bottom line of the screen names what K2, K3, E2 and E3 do on
 each page. MASTER was called MIX: its params keep the names `mix` and so on.
+
+## The screen in motion
+
+| ![TAKE records a take and lands it](doc/gifs/take.gif) | ![VOICE in GRAIN](doc/gifs/voice_grain.gif) |
+|---|---|
+| TAKE records 6 s and lands the take | VOICE in GRAIN, the cloud on the read head |
+| ![EFFECT steps its ten machines](doc/gifs/effect.gif) | ![SCENE fades from A to B](doc/gifs/scene.gif) |
+| EFFECT steps its ten machines | SCENE fades from A to B and back |
+
+Every page and voice has its own GIF in [doc/gifs](doc/gifs/). They are four's real frames
+at 15 frames a second, rendered without hardware by `python3 test/uisim/gifs.py`.
 
 ## Documentation
 
