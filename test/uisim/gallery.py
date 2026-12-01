@@ -34,6 +34,8 @@ SHOTS = {
     "voice-grain": "base_02_VOICE_GRAIN",
     "voice-warp": "base_02_VOICE_WARP",
     "voice-pv": "base_02_VOICE_PV",
+    "voice-cloud": "grain_02_VOICE_CLOUD",
+    "voice-live": "grain_02_VOICE_LIVE_OPEN",
     "voice-grain-k1": "grain_02_VOICE_GRAIN_SHIFT",
     "voice-live-k1": "grain_02_VOICE_LIVE_SHIFT",
     "tracks": "t2_03_TRACKS",

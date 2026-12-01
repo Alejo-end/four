@@ -104,7 +104,7 @@ each page. MASTER was called MIX: its params keep the names `mix` and so on.
 
 | ![TAKE records a take and lands it](doc/gifs/take.gif) | ![VOICE in GRAIN](doc/gifs/voice_grain.gif) |
 |---|---|
-| TAKE records 6 s and lands the take | VOICE in GRAIN, the cloud on the read head |
+| TAKE records 6 s and lands the take | VOICE in GRAIN, grains spraying from the read head |
 | ![EFFECT steps its ten machines](doc/gifs/effect.gif) | ![SCENE fades from A to B](doc/gifs/scene.gif) |
 | EFFECT steps its ten machines | SCENE fades from A to B and back |
 

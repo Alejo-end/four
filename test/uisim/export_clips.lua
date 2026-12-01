@@ -407,31 +407,46 @@ local function page_clip(c)
   add_clip(c.id, c.page, frames, pop + 1, c.caption)
 end
 
--- VOICE in each mode. The PLAY wave drifts 0.8 px a frame on an 18 px
--- period, so 45 frames are two whole periods
+-- VOICE in each mode: its machine (the 134th change). The heads run a whole
+-- number of passes in a loop (drive_base), so a machine that follows its
+-- head loops with it. CLOUD's blocks live 75 frames at SIZE 100MS and are
+-- born again in their places, so its loop is one life.
+local CLOUD_SIZE
 local VOICE_CLIPS = {
-  { "voice_play", 5, "VOICE in PLAY with erosion: the wave ages in flecks, GEN counts the "
-    .. "passes and the bar under it fills as the erosion head crosses the window.",
+  { "voice_play", 5, "VOICE in PLAY with erosion: the take runs through a tape head at "
+    .. "its own speed, the splice marks where the loop joins, flecks bite the tape and GEN "
+    .. "counts the passes. SPEED and PITCH read in numbers under the stage.",
     function() params:set("erode", 0.5) end, function() params:set("erode", 0) end },
-  { "voice_grain", 2, "VOICE in GRAIN: the cloud of grains sits on the read head, as many "
-    .. "and as long as DENSITY and SIZE say, scattered over the stereo field." },
-  { "voice_warp", 3, "VOICE in WARP: the time-stretch's overlapped window ghosts behind "
-    .. "the wave and wobbles with the warp's randomness.",
+  { "voice_grain", 2, "VOICE in GRAIN: grains spray out of the read head and land across "
+    .. "the stereo field, as many and as long as DENSITY and SIZE say." },
+  { "voice_warp", 3, "VOICE in WARP: the time stretch. The windows play an even step "
+    .. "apart below, and each one reads the take where its line leads, SPEED times that "
+    .. "step apart, thrown by RANDOM.",
     function() params:set("warp_rand", 0.6) end, function() params:set("warp_rand", 0) end },
-  { "voice_pv", 4, "VOICE in PV: the phase vocoder, drawn as spectral columns that drift "
-    .. "with the scan." },
-  { "voice_live", 7, "VOICE in GRAIN with the source LIVE: the ring writes the input "
-    .. "round the window, the grains read behind the write head, and the feedback "
-    .. "sends the grains back into the ring.",
+  { "voice_pv", 4, "VOICE in PV: the spectrum the head reads, changing as the head moves "
+    .. "through the take. PITCH slides it along, the unmoved spectrum a ghost under it." },
+  { "voice_live", 7, "VOICE in GRAIN with the source LIVE: the flag writes the input round "
+    .. "a ring, brightest where it is fresh, and the grains spray out behind it. The "
+    .. "feedback keeps the ring lit and runs back into the flag.",
     function() params:set("pv_freeze", 0); params:set("clouds_fb", 0.5) end,
     function() params:set("clouds_fb", 0) end,
     -- the ring's open says LIVE OPEN: it is gone before the clip lands
     45 },
-  { "voice_cloud", 6, "VOICE in CLOUD: the Clouds granulator, each grain scattered "
-    .. "around the pan." },
+  { "voice_cloud", 6, "VOICE in CLOUD: soft blocks swell, drift and fade, as many and as "
+    .. "big as DENSITY and SIZE say.",
+    function() CLOUD_SIZE = params:get("size"); params:set("size", 0.1) end,
+    function() params:set("size", CLOUD_SIZE) end, nil, 75 },
 }
+-- the machine's clock (lib/mpages.lua M.VO.FR) is the place in the loop:
+-- set before each tick, and the body does not step it then
+local Mp = assert(upvalue(redraw, "Mpages"), "could not reach the pages module")
 for _, v in ipairs(VOICE_CLIPS) do
-  page_clip{ id = v[1], page = "VOICE", loop = 45, caption = v[3], warm = v[6],
+  local L = v[7] or 45
+  page_clip{ id = v[1], page = "VOICE", loop = L, caption = v[3], warm = v[6],
+    drive = function(u, i)
+      local t = ctx.tsel and ctx.tsel() or 1
+      Mp.VO.FR[t], Mp.VO.SEEN[t] = i % L, math.huge
+    end,
     setup = function()
       params:set("mode", v[2])
       if v[4] then v[4]() end

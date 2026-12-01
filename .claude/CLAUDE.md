@@ -296,6 +296,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 131st: the opening's flight lights the focused track's cell, not always track 1 (Lua); the clips loop with no seam: no ghost of the page pop, no held frame, a real 6 s take, EFFECT's wrap crossfades, `voice_live` lands settled (test tools) | yes, 2026-11-30, loaded, the opening not looked at | nothing to hear |
 | 132nd: VOICE with K1 held in the manual (`voice-grain-k1.png`, `voice-live-k1.png`), the gallery renders the grain variant | documents only | |
 | 133rd: the screen as GIFs (test/uisim/gifs.py, doc/gifs/), EFFECT's clip with all ten machines, the README's device picture on the shield XL in its black case (documents, test tools) | documents only | |
+| 134th: VOICE as machines: a machine for each voice on the stage (PLAY a tape head, GRAIN a nozzle, WARP lenses and their reads, PV a spectrum, CLOUD soft blocks, LIVE a ring), the two knobs in numbers under it (a turned one a chip, no value pop), a thin map at y 55, EFFECT's light, each track its own clock (Lua, test tools, documents) | no: Lua only, not on the device | nothing to hear |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
 change's opening, in the same `four.lua`, drew there, so its Lua is on the device. Nobody
@@ -896,8 +897,9 @@ Lua 5.3 and 5.5, so the orbit's shot differs across them by design.
 - The footer: four quiet words, K2 K3 | E2 E3. A turning knob brightens its word and
   swells its value in a framed 2x box above the footer; selector pages (SLICE, LANE,
   SLOT) read their value at rest. E1 pops the page name big for a moment.
-- VOICE draws the active mode's own texture (one unbroken wave, grains, warp windows,
-  spectral columns).
+- VOICE draws a machine for the active voice (a tape head, a grain nozzle, warp lenses
+  and their reads, a spectrum, soft blocks, a ring) and its two knobs in numbers under it
+  (the 134th change).
 - Nothing pops: a thing that starts, stops, appears or leaves fades over the greys in four
   frames through the kit's one law (`U.fade`, `U.appear`), and a moving light is data (the
   chain's signal on the beat, the sends' flow, the bar). doc/ui-design.md 2.9.

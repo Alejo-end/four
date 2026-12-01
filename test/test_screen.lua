@@ -232,7 +232,7 @@ do
   local function set(t)
     for id, v in pairs(BASE) do params:set(id, v) end
     for id, v in pairs(t or {}) do params:set(id, v) end
-    redraw(); Mp.VO.from = nil      -- (no voice change crosses under the cloud)
+    redraw(); Mp.VO.AT[1] = -99     -- (no voice change crosses under the cloud)
   end
   set()
   _h.run_ticks(30)                    -- the page-name pop has gone
@@ -252,21 +252,22 @@ do
   local _, _, y0, y1 = (function() set({ spread = 0 }); return cloud() end)()
   ok(y1 - y0 >= 20, "GRAIN at SPREAD 0 keeps the take's stereo: grains at both edges (rows "
     .. y0 .. ".." .. y1 .. ")")
-  -- CLOUD scatters each grain around the pan: SPREAD 0 is one row
+  -- CLOUD's soft blocks (the 134th change) sit round the pan: at SPREAD 0
+  -- every block is centred on the middle row, so the cloud is too
   BASE.mode = 6
   _, _, y0, y1 = (function() set({ spread = 0 }); return cloud() end)()
-  -- (CLOUD's grains are soft blocks of 1 to 4 px round their row)
-  ok(y0 >= 31 and y1 <= 35, "CLOUD at SPREAD 0 puts every grain in the middle of the stereo field (rows "
+  ok(y0 + y1 == 66, "CLOUD at SPREAD 0 centres every block on the middle of the stereo field (rows "
     .. y0 .. ".." .. y1 .. ")")
   set({ spread = 1 })
-  _, _, y0, y1 = cloud()
-  ok(y1 - y0 >= 12, "SPREAD 1 scatters them over it (" .. (y1 - y0) .. " rows)")
+  local _, _, s0, s1 = cloud()
+  ok(s1 - s0 >= 12 and s1 - s0 > y1 - y0, "SPREAD 1 scatters them over it (" .. (s1 - s0) .. " rows)")
 
   set({ spread = 0, pan = -1 })
   local _, _, ly0, ly1 = cloud()
   set({ spread = 0, pan = 1 })
-  local _, _, ry0 = cloud()
-  ok(ly1 < ry0, "PAN moves the cloud: left above right (" .. ly1 .. " < " .. ry0 .. ")")
+  local _, _, ry0, ry1 = cloud()
+  ok(ly0 + ly1 + 8 <= ry0 + ry1, "PAN moves the cloud: left above right (middle rows "
+    .. (ly0 + ly1) / 2 .. " and " .. (ry0 + ry1) / 2 .. ")")
   BASE.mode = 2
 
   set({ pos_jitter = 0 }); local _, near_w = cloud()
@@ -1381,26 +1382,102 @@ do
   end
   params:set("track_sel", 1)
   T.goto_page("VOICE"); CTX.page_flash = nil
+  local kept = {}
+  for _, id in ipairs({ "scan", "pitch", "clouds_fb", "pv_freeze" }) do kept[id] = params:get(id) end
   params:set("mode", 5); params:set("pos_start", 0.02); params:set("pos_end", 0.1)
-  _h.run_ticks(8); Mp.VO.from = nil; redraw()
+  _h.run_ticks(8); Mp.VO.AT[1] = -99; redraw()
   ok(px(2, 11) == 15, "VOICE's chip is white while the voice sounds")
-  -- the stage is the window, drawn from the take, and the needle crosses it
+  -- PLAY (the 134th change): the tape head. The take runs across the stage
+  -- on the tape, the head reads it at x 64, white
   local ink = 0
-  for x = 2, 125 do if px(x, 33) >= U.VAL then ink = ink + 1 end end
-  ok(ink > 60, "PLAY draws the window's take across the stage (" .. ink .. " columns)")
-  ok(px(U.map_x(0.06), 49) == U.VAL, "...and the map shows the window in the 60 s")
+  for x = 2, 125 do if px(x, 33) >= U.LAB then ink = ink + 1 end end
+  ok(ink > 60, "PLAY draws the take on the tape across the stage (" .. ink .. " columns)")
+  ok(px(64, 33) == 15 and px(64, 21) > 0 and px(64, 23) == 0,
+    "...and the head reads it at x 64: white, its block above with the gap")
+  ok(px(2, 25) > 0 and px(2, 41) > 0, "...between the tape's two edges")
+  ok(px(Mp.VO.mx(0.06), 55) == U.VAL and px(Mp.VO.mx(0.02), 54) == U.LAB,
+    "...and the thin map shows the window in the 60 s, between its ticks")
+  -- THE VALUES: the two knobs under the stage, by name and in their units
+  local function row(y0, y1, x0, x1)
+    local t = {}
+    for y = y0, y1 do for x = x0, x1 do t[#t + 1] = px(x, y) end end
+    return table.concat(t, ",")
+  end
+  local function lit(x0, x1, y0, y1, l)
+    for y = y0, y1 do for x = x0, x1 do if px(x, y) == l then return true end end end
+    return false
+  end
+  ok(lit(2, 20, 47, 51, U.LAB) and lit(30, 60, 47, 51, U.VAL) and lit(100, 123, 47, 51, U.VAL),
+    "VOICE reads its two knobs under the stage: names at LAB, values at VAL")
+  local rest = row(45, 53, 0, 127)
+  enc(2, 1); redraw()
+  ok(lit(30, 60, 45, 45, 15) and not (px(110, 40) == U.VAL and px(124, 40) == U.VAL),
+    "a turned knob's value is a chip in place, and no value pop covers the stage")
+  _h.run_ticks(30); redraw()
+  key(1, 1); redraw()
+  ok(row(45, 53, 0, 127) ~= rest, "K1 held: the values are the K1 pair's")
+  key(1, 0); _h.run_ticks(1)
+  params:set("scan", 1)
   -- OFF: no white on the page's body or title
-  params:set("mode", 1); _h.run_ticks(1); Mp.VO.from = nil; redraw()
+  params:set("mode", 1); _h.run_ticks(1); Mp.VO.AT[1] = -99; redraw()
   ok(not white(10, 54), "VOICE OFF has nothing white: the chip is a dim tag, the take flat")
   params:set("mode", 5); redraw()
-  -- a voice change crosses: the old picture is under the new one for 5 frames
+  -- a voice change crossfades the two machines (EFFECT's type change)
   params:set("mode", 3); redraw()
-  ok(Mp.VO.from == 5, "a voice change keeps the old voice to draw under the new one")
+  ok(Mp.VO.OLD[1] == 5 and Mp.VO.CUR[1] == 3, "a voice change keeps the old voice to draw under the new one")
   _h.run_ticks(6); redraw()
-  -- WARP: the lens that reads is at HAND
+  -- WARP: the lens that sounds is at HAND, the reads on their rail
   local lens = false
-  for x = 2, 125 do if px(x, 24) == 15 or px(x, 42) == 15 then lens = true end end
-  ok(lens, "WARP draws the window that reads at HAND")
+  for x = 2, 125 do if px(x, 35) == 15 then lens = true end end
+  ok(lens, "WARP draws the window that sounds at HAND")
+  -- the reads crowd at a slow SPEED and part at a fast one
+  local function reads()
+    redraw()
+    local a, b = 999, -1
+    -- (a read is a tick across the rail, rows 23 to 25)
+    for x = 2, 125 do if px(x, 25) > 0 then a, b = math.min(a, x), math.max(b, x) end end
+    return b - a
+  end
+  params:set("scan", 0.25); local slow = reads()
+  params:set("scan", 2); local fast = reads()
+  ok(fast > slow * 3, "WARP's reads crowd at SPEED 0.25 and part at 2 (" .. slow .. " and " .. fast .. " px)")
+  params:set("scan", 1)
+  -- PV: PITCH slides the spectrum up, the unmoved one a ghost
+  params:set("mode", 4); _h.run_ticks(2)
+  local function centre()
+    redraw()
+    local sx, sw = 0, 0
+    for x = 2, 125 do for y = 23, 44 do if px(x, y) >= U.LAB then sx, sw = sx + x, sw + 1 end end end
+    return sw > 0 and sx / sw or 0
+  end
+  params:set("pitch", 1); local c1 = centre()
+  params:set("pitch", 2); local c2 = centre()
+  ok(c1 > 0 and c2 > c1 + 4, string.format("PV: PITCH 2 slides the spectrum up (middle x %.1f to %.1f)", c1, c2))
+  params:set("pitch", 1)
+  -- each voice is its own machine: no two stages are the same
+  local seen, same = {}, false
+  for m = 2, 7 do
+    params:set("mode", m); _h.run_ticks(2); Mp.VO.AT[1] = -99; redraw()
+    local st = row(21, 44, 2, 125)
+    for _, o in ipairs(seen) do if o == st then same = true end end
+    seen[#seen + 1] = st
+  end
+  ok(not same, "GRAIN, WARP, PV, PLAY, CLOUD and LIVE draw six different machines")
+  -- LIVE: the flag writes the ring; locked, it is hollow; FEED brightens the ring
+  params:set("mode", 7); params:set("pv_freeze", 0); params:set("clouds_fb", 0); redraw()
+  local function ring_sum()
+    local n = 0
+    for x = 20, 108 do for y = 22, 44 do n = n + px(x, y) end end
+    return n
+  end
+  local open = ring_sum()
+  local ring = row(21, 44, 2, 125)
+  params:set("clouds_fb", 1); redraw()
+  ok(ring_sum() > open, "LIVE: FEED keeps the ring brighter (" .. open .. " to " .. ring_sum() .. ")")
+  params:set("clouds_fb", 0); params:set("pv_freeze", 1); redraw()
+  ok(row(21, 44, 2, 125) ~= ring, "LIVE locked draws another ring: the flag hollow, the ring one level")
+  for id, v in pairs(kept) do params:set(id, v) end
+  CTX.say_text = nil                  -- (LIVE's lock said so: the say is not VOICE's)
   params:set("mode", 5); _h.run_ticks(6)
   -- THE PICKER: the footer's word is VOICE before and after TAP_FRAMES
   local TAP = CTX.TAP_FRAMES
@@ -1419,6 +1496,80 @@ do
   ok(not white(10, 54), "VOICE on an empty track has nothing white")
   params:set("track_sel", 1); _h.run_ticks(1)
   params:set("pos_start", 0); params:set("pos_end", 1)
+end
+
+-- ============================================================================
+-- M · VOICE's MACHINES move only while heard, and allocate nothing (the 134th
+-- change)
+-- ============================================================================
+do
+  local U = CTX.ui
+  params:set("track_sel", 1)
+  T.goto_page("VOICE"); CTX.page_flash = nil
+  local function stage()
+    local t = {}
+    for y = 21, 44 do for x = 2, 125 do t[#t + 1] = px(x, y) end end
+    return table.concat(t, ",")
+  end
+  local function most()
+    local m = 0
+    for y = 21, 44 do for x = 2, 125 do m = math.max(m, px(x, y)) end end
+    return m
+  end
+  local keep_mode = params:get("mode")
+  local start = CTX.frame
+  U.still = false
+  -- GRAIN, PV (restless only while HELD), CLOUD and LIVE move on the track's
+  -- clock while it sounds; under STOP every machine lies dim and still
+  for _, m in ipairs({ 2, 3, 4, 5, 6, 7 }) do
+    params:set("mode", m); params:set("pv_freeze", 0); _h.run_ticks(8)
+    local name = Mp.VO.NAME[m] .. (m == 7 and " LIVE" or "")
+    if m == 2 or m == 3 or m == 6 or m == 7 then
+      local a = stage(); _h.run_ticks(3); redraw()
+      ok(stage() ~= a, name .. " moves while it sounds")
+    end
+    params:set("stop_all", 1); _h.run_ticks(6)
+    local q = stage()
+    _h.run_ticks(5); redraw()
+    ok(most() <= U.RAIL and stage() == q, name .. " under STOP lies dim and still (level " .. most() .. ")")
+    params:set("stop_all", 0); _h.run_ticks(6)
+  end
+  -- each track keeps its own clock: a focus change and back finds track 1's
+  -- machine where it stood
+  params:set("mode", 2); _h.run_ticks(6)
+  local fr = Mp.VO.FR[1]
+  params:set("track_sel", 2); _h.run_ticks(5)
+  params:set("track_sel", 1); _h.run_ticks(1)
+  -- (a page or a track that comes back steps two frames at most, as EFFECT)
+  ok(Mp.VO.FR[1] - fr <= 2, "track 1's machine waits while the focus is away (" .. (Mp.VO.FR[1] - fr) .. " frames on)")
+  -- no garbage: 200 frames of each voice allocate nothing
+  local saved = {}
+  for k, f in pairs(screen) do
+    if type(f) == "function" then saved[k] = f; screen[k] = function() end end
+  end
+  local frame0 = CTX.frame
+  for m = 1, 7 do
+    params:set("mode", m); params:set("erode", m == 5 and 0.5 or 0); _h.run_ticks(12)
+    redraw()
+    collectgarbage("collect"); collectgarbage("stop")
+    for _ = 1, 16 do CTX.frame = CTX.frame + 1; redraw() end
+    local k0 = collectgarbage("count")
+    for _ = 1, 200 do CTX.frame = CTX.frame + 1; redraw() end
+    local k1 = collectgarbage("count")
+    collectgarbage("restart")
+    ok(k1 - k0 == 0, "VOICE " .. Mp.VO.NAME[m] .. ": 200 frames allocate nothing ("
+      .. string.format("%.3f", k1 - k0) .. " KB)")
+  end
+  CTX.frame = frame0
+  for k, f in pairs(saved) do screen[k] = f end
+  params:set("erode", 0); params:set("mode", keep_mode)
+  U.still = true
+  U.fade_reset()
+  -- THE SIGNAL's test in section F reads frames from a beat set by the frame
+  -- count: this section runs whole beats (7.5 frames at 120 BPM), so it
+  -- leaves the beat where it found it
+  _h.run_ticks(2)
+  _h.run_ticks((15 - (CTX.frame - start) % 15) % 15)
 end
 
 -- ============================================================================
@@ -1619,9 +1770,18 @@ do
   for i, name in ipairs(CTX.PAGES) do
     T.goto_page(name); CTX.page_flash = nil; _h.run_ticks(2)
     screen.rect, screen.line, screen.circle = count(real.rect), count(real.line), count(real.circle)
-    calls = 0
-    redraw()
-    cost[name] = calls
+    -- the most of eight frames: FILTER's own cost moves by 5 calls from
+    -- frame to frame, and one frame's count made the order luck (the 134th
+    -- change found it). The frames are drawn, not run: the clock goes back.
+    local f0 = CTX.frame
+    cost[name] = 0
+    for k = 0, 7 do
+      CTX.frame = f0 + k
+      calls = 0
+      redraw()
+      cost[name] = math.max(cost[name], calls)
+    end
+    CTX.frame = f0
     screen.rect, screen.line, screen.circle = real.rect, real.line, real.circle
   end
   for _, name in ipairs(CTX.PAGES) do

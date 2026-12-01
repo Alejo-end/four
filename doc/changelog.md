@@ -7004,3 +7004,74 @@ A review of the website's clips. Lua, and test tools.
 - doc/ui-design.md: its mock-ups and their GIFs are marked as design history. The code's
   screen is in doc/ui/ and doc/gifs/.
 - Documents and test tools only. Nothing on the norns changes.
+
+## The 134th change: VOICE as machines (2026-12-01)
+
+The user, next to EFFECT on the website: VOICE "looks old". VOICE now speaks EFFECT's
+language (the 128th change): a stage with one machine for each voice, the knobs in numbers
+under it, and the light through one table. Lua and test tools.
+
+- The machines, each drawn from the take, the read head and the knobs (`M.VO.MAC` in
+  lib/mpages.lua):
+  - PLAY: a tape head at x 64. The take runs through it at the head's own speed, 4 s of it
+    across the stage (the window, when it is shorter), between the tape's two edges and
+    their sprocket marks. A cut across the tape is the splice, where the loop joins. What
+    the head just played glows behind it, as long as the speed. Erosion bites flecks out of
+    the tape, keyed on the take, so they travel with it; GEN and HEAL stay on track 1.
+  - GRAIN: a nozzle on the read head. Grains fly out of it, land in their place in the first
+    third of their life and fade: DENSITY how many, SIZE how long, JITTER how far along the
+    window, SPREAD and PAN where in the stereo field. A reversed grain drifts back, and the
+    level random dims some.
+  - WARP: lenses below that play an even step apart (the window over WARP OVERLAPS) and pass
+    the head, the one that sounds holding its piece of take. On a rail above, where each one
+    reads: SPEED times the step apart, thrown by RANDOM. A dotted line joins each read to its
+    play, so slow reads crowd, fast ones part, and at speed 0 every line meets in one point.
+  - PV: 31 bars, the spectrum the head reads, a frame every 0.3 s of take melting into the
+    next. HELD keeps the frame, restless. PITCH slides the bars, 8 to an octave, over a
+    ghost of where they were.
+  - CLOUD: soft blocks, three nested blocks with cut corners, dimmest first. Each swells and
+    fades in its own place in the middle of the stage and drifts the way SPEED reads.
+    DENSITY how many (3 to 10), SIZE how big and how long they live.
+  - GRAIN on LIVE: the window as a ring. The flag writes round it, the ring is bright where
+    it is fresh and dims as it ages, and as thick as the take is loud. The grains spray out
+    of the ring POS behind the flag. FEED keeps the ring lit and runs a dotted line back into
+    the flag. LOCKED: the flag hollow, the ring at one level.
+  - OFF: the take's outline at RAIL, as before. An empty track still says `EMPTY - K2 REC`.
+- THE VALUES: under the stage, the two knobs the encoders turn, by name and in their units
+  (`SPEED +1.00X  PITCH +5ST`, `SIZE 100MS  DENSITY 20HZ`, `WIN 250MS  RANDOM 0%`,
+  `POS 1.00S`). With K1 held, the K1 pair (JITTER and DETUNE, ERODE and WEAR, FEED and
+  PITCH). A turned value is the kit's chip in place, so VOICE has no value pop (it stays over
+  the picker). A value's string is made when the value moves (`M.VO.val`).
+- THE THIN MAP: a HAIR line at y 55, the window on it at VAL between two ticks, the head a
+  HAND tick. It took the old map's place.
+- THE LIGHT: every machine draws through `M.FX.LUT`. A stopped or silent track lays its
+  machine dim and still: each track has its own clock (`M.VO.FR`), which runs only while it
+  is heard. A voice change crossfades the two machines, the dimmer first, as EFFECT's type
+  change (`M.VO.CUR`, `OLD`, `AT`, each track its own). Every key, encoder, the picker and
+  its rows, the header and the footer are as they were.
+- The window's picture is made again when the window or the strip changes, and every fourth
+  frame while it stands (a take that records paints its strip in place). It cost 40 us a
+  frame, now 8.
+- The cost (the fxlook bench's method on VOICE: NOOP, Lua 5.3, the least of three runs of
+  600 frames, the best of two runs), the whole frame before and after: OFF 210 to 190 us,
+  GRAIN 239 to 233, WARP 306 to 252, PV 208 to 217, PLAY 228 to 243, CLOUD 244 to 205,
+  LIVE 262 to 256, PLAY with erosion 274 to 273. No garbage in a frame.
+- test_screen: section 3's CLOUD checks follow the blocks (centred at SPREAD 0, wider at 1,
+  PAN by the middle row). Section V reads the tape head, the values (a turned one a chip,
+  no pop), K1's pair, the thin map, WARP's reads crowding at speed 0.25 and parting at 2,
+  PV's spectrum sliding up at pitch 2, six different machines, LIVE's feed and its lock. A
+  new section M: GRAIN, WARP, CLOUD and LIVE move while heard, every machine lies dim and
+  still under STOP, a track keeps its own clock, and 200 frames of each voice allocate
+  nothing. Section G's cost check takes the most of eight frames: FILTER's own count moves
+  by 5 calls from frame to frame, and one frame's count made REVERB's 509 against FILTER's
+  508 a matter of luck.
+- test/uisim/render_pages.lua renders CLOUD (`grain_02_VOICE_CLOUD`); doc/ui gains
+  `voice-cloud.png` and `voice-live.png`, and the VOICE pictures are rendered again.
+- test/uisim/export_clips.lua: the voice clips set the machine's clock to the place in the
+  loop, so each one loops on itself; CLOUD's clip is one life of its blocks (75 frames at
+  SIZE 100MS); the captions describe the machines. The website's clips and doc/gifs follow.
+  DELAY, REVERB and FILTER's clips start from a slightly different state and changed too;
+  their wraps stay within their steps.
+- doc/manual.md's VOICE section and README's caption describe the machines.
+- Lua only. Not on the norns yet. Open: doc/four-on-device.png still shows the old VOICE
+  page on the device's screen.
