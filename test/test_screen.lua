@@ -252,11 +252,11 @@ do
   local _, _, y0, y1 = (function() set({ spread = 0 }); return cloud() end)()
   ok(y1 - y0 >= 20, "GRAIN at SPREAD 0 keeps the take's stereo: grains at both edges (rows "
     .. y0 .. ".." .. y1 .. ")")
-  -- CLOUD's soft blocks (the 134th change) sit round the pan: at SPREAD 0
-  -- every block is centred on the middle row, so the cloud is too
+  -- CLOUD's puffs (the 135th change) sit round the pan: at SPREAD 0 every
+  -- puff is centred on the middle row of the matrix, so the cloud is too
   BASE.mode = 6
   _, _, y0, y1 = (function() set({ spread = 0 }); return cloud() end)()
-  ok(y0 + y1 == 66, "CLOUD at SPREAD 0 centres every block on the middle of the stereo field (rows "
+  ok(y0 + y1 == 66, "CLOUD at SPREAD 0 centres every puff on the middle of the stereo field (rows "
     .. y0 .. ".." .. y1 .. ")")
   set({ spread = 1 })
   local _, _, s0, s1 = cloud()
@@ -1387,14 +1387,21 @@ do
   params:set("mode", 5); params:set("pos_start", 0.02); params:set("pos_end", 0.1)
   _h.run_ticks(8); Mp.VO.AT[1] = -99; redraw()
   ok(px(2, 11) == 15, "VOICE's chip is white while the voice sounds")
-  -- PLAY (the 134th change): the tape head. The take runs across the stage
-  -- on the tape, the head reads it at x 64, white
-  local ink = 0
-  for x = 2, 125 do if px(x, 33) >= U.LAB then ink = ink + 1 end end
-  ok(ink > 60, "PLAY draws the take on the tape across the stage (" .. ink .. " columns)")
-  ok(px(64, 33) == 15 and px(64, 21) > 0 and px(64, 23) == 0,
-    "...and the head reads it at x 64: white, its block above with the gap")
-  ok(px(2, 25) > 0 and px(2, 41) > 0, "...between the tape's two edges")
+  -- PLAY (the 135th change): the playhead. The take is a comb across the
+  -- stage, a bar every second column and nothing between, the head a white
+  -- hairline at x 64 with a cap at each end, the comet behind it
+  local ink, gaps = 0, 0
+  for x = 2, 124, 2 do if px(x, 33) > 0 then ink = ink + 1 end end
+  for x = 3, 61, 2 do if px(x, 33) == 0 then gaps = gaps + 1 end end
+  ok(ink == 62 and gaps == 30, "PLAY draws the take as a comb across the stage (" .. ink
+    .. " bars, " .. gaps .. " gaps left of the head)")
+  local hair = true
+  for y = 21, 44 do if px(64, y) ~= 15 then hair = false end end
+  ok(hair and px(62, 21) == 15 and px(66, 44) == 15 and px(62, 23) ~= 15 and px(63, 33) == 0,
+    "...and the head reads it at x 64: a white hairline, a cap at each end, clear on both sides")
+  ok(px(62, 33) > px(54, 33) and px(54, 33) > px(20, 33) and px(20, 33) == px(100, 33),
+    "...what it just played a comet behind it: " .. px(62, 33) .. ", " .. px(54, 33)
+    .. ", then the take's own " .. px(20, 33))
   ok(px(Mp.VO.mx(0.06), 55) == U.VAL and px(Mp.VO.mx(0.02), 54) == U.LAB,
     "...and the thin map shows the window in the 60 s, between its ticks")
   -- THE VALUES: the two knobs under the stage, by name and in their units
@@ -1463,6 +1470,35 @@ do
     seen[#seen + 1] = st
   end
   ok(not same, "GRAIN, WARP, PV, PLAY, CLOUD and LIVE draw six different machines")
+  -- CLOUD (the 135th change): light on a matrix of dots five pixels apart.
+  -- Nothing is lit off the matrix: every lit pixel is a dot's, or touches one
+  params:set("mode", 6); _h.run_ticks(2); Mp.VO.AT[1] = -99; redraw()
+  local off, on = 0, 0
+  for y = 21, 44 do
+    for x = 2, 125 do
+      if px(x, y) > 0 then
+        local dx, dy = (x - 4 + 1) % 5 - 1, (y - 23 + 1) % 5 - 1
+        if dx > 1 or dy > 1 then off = off + 1 end
+        if px(x, y) > U.RAIL then on = on + 1 end
+      end
+    end
+  end
+  ok(off == 0 and on > 0, "CLOUD lights dots of one matrix and nothing between them (" .. on
+    .. " px lit, " .. off .. " off the matrix)")
+  ok(px(4, 23) > 0 and px(124, 43) > 0 and px(64, 33) > 0,
+    "...the matrix is centred on the stage, corner to corner")
+  -- LIVE: the loop is two straight runs, a point every second column, the
+  -- same on the left and the right
+  params:set("mode", 7); params:set("pv_freeze", 1); _h.run_ticks(2); Mp.VO.AT[1] = -99; redraw()
+  local comb, mirror = true, true
+  for x = 40, 60, 2 do
+    if px(x, 26) == 0 or px(x, 40) == 0 or px(x + 1, 26) ~= 0 or px(x + 1, 40) ~= 0 then comb = false end
+  end
+  for _, y in ipairs({ 29, 31, 33, 35, 37 }) do
+    for x = 12, 21 do if (px(x, y) > 0) ~= (px(128 - x, y) > 0) then mirror = false end end
+  end
+  ok(comb and mirror and px(15, 33) > 0 and px(113, 33) > 0,
+    "LIVE's loop: two even runs and two round ends that mirror each other")
   -- LIVE: the flag writes the ring; locked, it is hollow; FEED brightens the ring
   params:set("mode", 7); params:set("pv_freeze", 0); params:set("clouds_fb", 0); redraw()
   local function ring_sum()

@@ -124,22 +124,25 @@ What is drawn is right at once; only its light follows.
 The voice's name is the box at the top left (dim when the track is silent). The stage under
 it is a small machine for each voice, drawn from the take, the read head and the knobs:
 
-- PLAY: a tape head. The take runs through it at the head's own speed, 4 seconds of it
-  across the stage (the whole window when it is shorter). A cut across the tape is the
-  splice, where the loop joins. What the head just played glows behind it.
-- GRAIN: a nozzle on the read head. Grains spray out of it and land over the window and
-  the stereo field (left at the top): DENSITY sets how many, SIZE how long, JITTER how far
-  along the window, SPREAD and PAN where.
-- WARP: the time stretch. Below, the windows play an even step apart and slide past the
-  head; the one that sounds holds the piece of take it reads. Above, on a rail, each
-  window reads the take where its line leads: SPEED times that step apart. Slow, the reads
-  crowd together; fast, they part; at speed 0 every line meets in one point. WIN is the
-  lenses' width, RANDOM throws the reads.
-- PV: the spectrum the head reads, low on the left. It changes as the head moves through
-  the take, and HELD keeps it, restless. PITCH slides the bars along, with the unmoved
-  spectrum as a ghost under them.
-- CLOUD: soft blocks that swell, drift and fade. DENSITY sets how many, SIZE how big.
-- GRAIN on LIVE: the ring (below).
+- PLAY: a playhead. The take is a comb of fine bars that runs through a white hairline at
+  the head's own speed, 4 seconds of it across the stage (the whole window when it is
+  shorter). A line across the take is the splice, where the loop joins. What the head just
+  played is a comet behind it.
+- GRAIN: a spray. The head's hairline stands in the window, and the grains leave it and
+  settle over the window and the stereo field (left at the top), in lanes: DENSITY sets how
+  many, SIZE how long, JITTER how far along the window, SPREAD and PAN where.
+- WARP: the time stretch. Below, the windows are bells that play an even step apart and
+  slide past the head, lit as they come near it; the nearest holds the piece of take it
+  reads. Above, on a rail, a tick shows where each window reads: SPEED times that step
+  apart. Slow, the reads crowd together; fast, they part; at speed 0 they stand in one
+  place. A stem joins the read that sounds to its bell. WIN is the bells' width, RANDOM
+  throws the reads.
+- PV: the spectrum the head reads, low on the left, as bars with white caps on a row of
+  feet. It changes as the head moves through the take, and HELD keeps it, restless. PITCH
+  slides the bars along, with the unmoved spectrum as a ghost under them.
+- CLOUD: light on a matrix of dots. Each puff swells, drifts and fades, and the dots under
+  it brighten and grow. DENSITY sets how many puffs, SIZE how big.
+- GRAIN on LIVE: the loop (below).
 - OFF: the take's outline, flat and dim.
 
 Under the stage are the two knobs the encoders turn, by name and in their units
@@ -163,7 +166,7 @@ OFF is in the wheel.
 | ![WARP](ui/voice-warp.png) | ![PV](ui/voice-pv.png) |
 | WARP: slow or fast at the same pitch. | PV: a phase vocoder. A held head is a freeze. |
 | ![CLOUD](ui/voice-cloud.png) | ![GRAIN on LIVE](ui/voice-live.png) |
-| CLOUD: Mutable Instruments Clouds. | GRAIN on LIVE: the ring, the flag writing. |
+| CLOUD: Mutable Instruments Clouds. | GRAIN on LIVE: the loop, the flag writing. |
 
 CLOUD is Mutable Instruments Clouds, for texture: `FourCloud` from the plugin, or
 MiClouds. OFF silences the track and frees its CPU. A change of voice on a track that
@@ -173,9 +176,10 @@ GRAIN can read the line input live, with no take needed: hold K3, turn E3 to GRA
 E2 to LIVE and let go. The box `LIVE` beside GRAIN says so (this was the voice LIVE before;
 `PARAMS > voice - stretch > grain source` is the same switch). The track writes the input
 round its window, and the grains read behind the write head, which is the small flag. On
-the stage the window is a ring: it is brightest where the flag has just written and dims
-as it ages, and the grains spray out of it where they read. The feedback keeps the ring
-lit and runs a dotted line from the grains back into the flag. E2
+the stage the window is a loop with two straight runs: it is brightest where the flag has
+just written and dims as it ages, and the grains leave it at the diamond, where they read,
+and fly into its middle. The feedback keeps the loop lit and runs a light along a dotted
+lane inside it, from the diamond to the flag. E2
 is the grain size and E3 (POS) sets how far behind the flag the grains read: 0 is as near
 as the grains can read, the middle is 1 second, the top is 4 seconds. Hold K1 for the
 feedback (FEED, FB while it turns) and the pitch. The feedback sends the track's own grains back into its ring,

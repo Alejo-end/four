@@ -409,31 +409,31 @@ end
 
 -- VOICE in each mode: its machine (the 134th change). The heads run a whole
 -- number of passes in a loop (drive_base), so a machine that follows its
--- head loops with it. CLOUD's blocks live 75 frames at SIZE 100MS and are
+-- head loops with it. CLOUD's puffs live 75 frames at SIZE 100MS and are
 -- born again in their places, so its loop is one life.
 local CLOUD_SIZE
 local VOICE_CLIPS = {
-  { "voice_play", 5, "VOICE in PLAY with erosion: the take runs through a tape head at "
-    .. "its own speed, the splice marks where the loop joins, flecks bite the tape and GEN "
+  { "voice_play", 5, "VOICE in PLAY with erosion: the take runs through the playhead at "
+    .. "its own speed, a comet behind it, a line where the loop joins, flecks bite the bars and GEN "
     .. "counts the passes. SPEED and PITCH read in numbers under the stage.",
     function() params:set("erode", 0.5) end, function() params:set("erode", 0) end },
-  { "voice_grain", 2, "VOICE in GRAIN: grains spray out of the read head and land across "
+  { "voice_grain", 2, "VOICE in GRAIN: grains leave the read head and settle in lanes across "
     .. "the stereo field, as many and as long as DENSITY and SIZE say." },
   { "voice_warp", 3, "VOICE in WARP: the time stretch. The windows play an even step "
-    .. "apart below, and each one reads the take where its line leads, SPEED times that "
-    .. "step apart, thrown by RANDOM.",
+    .. "apart below, and the ticks above show where each one reads the take, SPEED times "
+    .. "that step apart, thrown by RANDOM.",
     function() params:set("warp_rand", 0.6) end, function() params:set("warp_rand", 0) end },
-  { "voice_pv", 4, "VOICE in PV: the spectrum the head reads, changing as the head moves "
+  { "voice_pv", 4, "VOICE in PV: the spectrum the head reads, in capped bars, changing as the head moves "
     .. "through the take. PITCH slides it along, the unmoved spectrum a ghost under it." },
   { "voice_live", 7, "VOICE in GRAIN with the source LIVE: the flag writes the input round "
-    .. "a ring, brightest where it is fresh, and the grains spray out behind it. The "
-    .. "feedback keeps the ring lit and runs back into the flag.",
+    .. "a loop, brightest where it is fresh, and the grains fly into its middle behind it. "
+    .. "The feedback keeps the loop lit and runs a light back to the flag.",
     function() params:set("pv_freeze", 0); params:set("clouds_fb", 0.5) end,
     function() params:set("clouds_fb", 0) end,
     -- the ring's open says LIVE OPEN: it is gone before the clip lands
     45 },
-  { "voice_cloud", 6, "VOICE in CLOUD: soft blocks swell, drift and fade, as many and as "
-    .. "big as DENSITY and SIZE say.",
+  { "voice_cloud", 6, "VOICE in CLOUD: puffs of light swell, drift and fade on a matrix of "
+    .. "dots, as many and as big as DENSITY and SIZE say.",
     function() CLOUD_SIZE = params:get("size"); params:set("size", 0.1) end,
     function() params:set("size", CLOUD_SIZE) end, nil, 75 },
 }

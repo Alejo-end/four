@@ -7075,3 +7075,54 @@ under it, and the light through one table. Lua and test tools.
 - doc/manual.md's VOICE section and README's caption describe the machines.
 - Lua only. Not on the norns yet. Open: doc/four-on-device.png still shows the old VOICE
   page on the device's screen.
+
+## The 135th change: VOICE's machines drawn again (2026-12-01)
+
+The user looked at the 134th change's VOICE page and said it looks ugly: what is drawn must
+be well put together, tasteful and expensive. Each machine is drawn again with fewer and
+cleaner shapes, one bright thing on quiet greys, and motion that eases. The keys, the
+values, the thin map, the crossfade on a voice change, the clocks and the dim, still
+machine of a silent track are as they were.
+
+- One language for all of them. The take is always a comb (a bar every second column, so
+  the bars stand still and the sound flows through them). The read head is always a white
+  hairline. A grain is always a 1 px dash whose ends are a step dimmer, and it eases into
+  its place (`p * (2 - p)`).
+- PLAY: the grey slab between two tape edges is gone. The take is a comb at one grey, the
+  head a hairline from row 21 to 44 with a cap at each end, and what it just played a
+  comet behind it that falls fast at first (a square law). Small marks on rows 22 and 44
+  travel with the take. The splice is one line. Erosion bites the bars as before.
+- GRAIN: the diamond is gone, the head is the hairline. The grains sit in eleven lanes two
+  rows apart, so no two touch. A grain lives 6 frames at least (2 before, which
+  flickered), and DENSITY draws 3 to 32 of them (3 to 40).
+- WARP: the outlined lenses and the dotted lines are gone. The windows are filled bells (a
+  raised cosine, made once for each width in `M.VO.HL`), drawn the far ones first, their
+  light a smooth law of the distance to the head, so a bell brightens as it comes and
+  dims as it leaves and nothing switches. The nearest holds its piece of take as a comb.
+  The reads are ticks over a rail, the one that sounds a row taller, and one stem joins
+  it to its bell.
+- PV: the bars stand on a row of feet (every bar's place, also when it is silent), a bar
+  is lighter the taller it stands, and each wears a white cap. HELD's restlessness steps
+  every third frame, by one row.
+- CLOUD: the two rounded boxes are gone. The stage is a matrix of dots, 25 by 5, five
+  pixels apart, centred on the stage. Each puff is a soft hill of light (`M.VO.F`, filled
+  in place), and a dot under it brightens and grows: a point, a cross, a square. Where
+  puffs meet, their light adds up.
+- LIVE: the ellipse of uneven ticks is gone. The loop is two straight runs (a point every
+  second column, rows 26 and 40) and two round ends of radius 7, mirrored left and right.
+  On the runs it stands outward as tall as the take is loud, so its inside edge is
+  straight. The fresh part is a comet behind the flag (`M.VO.age`). The grains leave the
+  diamond and fly into the loop's middle. FEED is a lane of dots inside the loop from the
+  diamond to the flag, with a light running along it.
+- The cost (a bench of 600 frames with the screen stubbed, Lua 5.3, the least of five
+  runs, this change against the 134th in the same run): OFF 67 and 67 us, GRAIN 95 and
+  96, WARP 103 and 107, PV 101 and 93, PLAY 95 and 97, CLOUD 92 and 74, LIVE 116 and 111.
+  CLOUD pays 18 us for its field and stays under the others. No garbage in a frame
+  (section M).
+- test_screen: PLAY's three checks read the comb (62 bars, the columns between them
+  empty), the hairline with its caps, and the comet's fall. New: CLOUD lights nothing off
+  its matrix, the matrix is centred, LIVE's loop has two even runs and two ends that
+  mirror each other. 458 assertions.
+- doc/ui's VOICE pictures, doc/gifs' six voice GIFs and the website's six voice clips are
+  rendered again; the manual, the captions and the website's words follow.
+- Lua only. Not on the norns yet.

@@ -1112,34 +1112,41 @@ end
 function M.erosion_reset() eros_gen, eros_acc = 0, 0 end
 
 
--- THE SIX MACHINES (the 134th change): VOICE in EFFECT's language. The stage
+-- THE SIX MACHINES (the 134th change, drawn again in the 135th): VOICE in
+-- EFFECT's language. The stage
 -- (rows 22 to 44, x 2 to 125) holds one machine for the voice, drawn from the
 -- real take, the read head and the knobs; under it the two knobs the
 -- encoders turn, by name and in their units, and under those a thin map of
 -- the window in the 60 s and the head in it.
---   PLAY   a tape head. The take runs through it at the head's own speed,
---          4 s of it across the stage (the window, when it is shorter), the
---          splice where the loop joins, and what the head just played glows
---          behind it. Erosion eats the tape in flecks that travel with it.
---   GRAIN  a nozzle at the read head. Grains spray out of it and land in
---          their place: DENSITY how many, SIZE how long, JITTER how far
---          along the window, SPREAD and PAN where in the stereo field (left
---          at the top). A reversed grain drifts back.
---   WARP   a stretch. The windows below play at an even pace, the one
---          that sounds holding its piece of take; on the rail above, where
---          each one reads, SPEED times their step apart, and a line from
---          each read to its play. Slow, the reads crowd together; fast, they
---          part. WINDOW is their width, RANDOM throws the reads.
+--   PLAY   a playhead. The take is a comb of bars, 4 s of it across the
+--          stage (the window, when it is shorter), running through a
+--          hairline head; what the head just played is a comet behind it,
+--          and a line marks the splice where the loop joins. Erosion bites
+--          flecks out of the bars that travel with them.
+--   GRAIN  a spray. The head's hairline stands in the window and the grains
+--          leave it and ease into their place, in eleven lanes: DENSITY how
+--          many, SIZE how long, JITTER how far along the window, SPREAD and
+--          PAN where in the stereo field (left at the top). A reversed
+--          grain drifts back.
+--   WARP   a stretch. The windows below are bells that play at an even
+--          pace, lit as they near the head, the nearest holding its piece
+--          of take; on the rail above, where each one reads, SPEED times
+--          their step apart, and one stem from the read that sounds to its
+--          bell. Slow, the reads crowd together; fast, they part. WINDOW is
+--          the bells' width, RANDOM throws the reads.
 --   PV     a spectrum, the frame the head reads, which changes as the head
---          moves through the take. PITCH slides it along, the unmoved one a
---          ghost under it. HELD keeps the frame, restless.
---   CLOUD  soft blocks that drift slowly and swell and fade in the middle
---          of the stage: DENSITY how many, SIZE how big.
---   LIVE   the ring. The input is written round it at the flag, brightest
---          where it is fresh; the grains are read POS behind it and spray
---          from there; FEED keeps the ring lit and runs a line from the
---          grains back into the flag. LOCKED: the flag is hollow and the
---          ring a take.
+--          moves through the take: bars on a row of feet, each with a white
+--          cap. PITCH slides it along, the unmoved one a ghost under it.
+--          HELD keeps the frame, restless.
+--   CLOUD  light on a matrix of dots. Each puff is a soft hill of light
+--          that swells, drifts and fades, and the dots under it brighten
+--          and grow: DENSITY how many, SIZE how big.
+--   LIVE   the loop: two straight runs and two round ends. The input is
+--          written round it at the flag, a comet where it is fresh; the
+--          grains are read POS behind it, at the diamond, and fly into the
+--          loop's middle; FEED keeps the loop lit and runs a light along a
+--          lane inside it, from the diamond to the flag. LOCKED: the flag
+--          is hollow and the loop a take.
 --   OFF    the take's outline, flat at RAIL.
 -- Every machine draws through EFFECT's table of light (M.FX.LUT): a silent
 -- track lays it dim, a voice change crossfades the two machines. Each track
@@ -1158,9 +1165,12 @@ M.VO = { A = {}, Z = {}, ZI = {}, SPL = {}, X0 = 2, X1 = 125, CY = 33, HX = 64,
   -- the window's picture: made for this window, of this strip, at this frame
   f_lo = -1, f_hi = -1, f_w = false, f_at = -99,
   -- the values' strings, made when a value moves (M.VO.val)
-  VS = {}, MAC = {}, RX = {}, RY = {}, RN = 96,
-  -- CLOUD's puffs in the order they are drawn, and each one's light
-  CO = {}, CW = {},
+  VS = {}, MAC = {}, RX = {}, RY = {}, RS = {}, RN = 0,
+  -- CLOUD's field of light, WARP's bell (made for the width hl_w) and the
+  -- order its windows are drawn in, the far ones first (before and after
+  -- the middle of a step)
+  F = {}, HL = {}, hl_w = -1,
+  WO = { { -3, 3, -2, 2, -1, 1, 0 }, { -3, -2, 3, -1, 2, 0, 1 } },
   -- (LIVE is GRAIN on LIVE since the ninety-seventh change: its tag says so)
   NAME = { "OFF", "GRAIN", "WARP", "PV", "PLAY", "CLOUD", "GRAIN" },
   -- the grain randoms' words (the 108th change), the scale by its option
@@ -1176,19 +1186,27 @@ do
     M.VO.WRITE[false][s] = "WRITING" .. div
     M.VO.WRITE[true][s] = "WRITING FB" .. div
   end
-  -- the ring, a wide ellipse round (64, 32): its points, once
-  for i = 0, M.VO.RN - 1 do
-    local a = 2 * PI * i / M.VO.RN
-    M.VO.RX[i] = 64 + floor(44 * cos(a) + 0.5)
-    M.VO.RY[i] = 32 + floor(8 * sin(a) + 0.5)
-  end
+  -- LIVE's loop, its points once: two straight runs (a point every second
+  -- column, rows 26 and 40) and two round ends of radius 7. It starts in
+  -- the middle of the right end and goes down and round. RS is the side a
+  -- run's point stands out on (-1 up, 1 down, 0 on the ends).
+  local n = 0
+  local function p(x, y, s) M.VO.RX[n], M.VO.RY[n], M.VO.RS[n] = x, y, s; n = n + 1 end
+  local ex, ey = { 0, 0, -1, -3, -5 }, { 0, 2, 4, 6, 7 }   -- a quarter of an end
+  for i = 1, 5 do p(113 + ex[i], 33 + ey[i], 0) end
+  for x = 106, 22, -2 do p(x, 40, 1) end
+  for i = 5, 1, -1 do p(15 - ex[i], 33 + ey[i], 0) end
+  for i = 2, 5 do p(15 - ex[i], 33 - ey[i], 0) end
+  for x = 22, 106, 2 do p(x, 26, -1) end
+  for i = 5, 2, -1 do p(113 + ex[i], 33 - ey[i], 0) end
+  M.VO.RN = n
 end
 function M.VO.writing()
   local s = clamp(floor(pget(C.tid and C.tid("live_sync") or "live_sync", 1) + 0.5), 1, 8)
   return M.VO.WRITE[pget(C.tid and C.tid("clouds_fb") or "clouds_fb", 0) > 0.001][s]
 end
 for x = 0, 127 do M.VO.A[x], M.VO.Z[x], M.VO.ZI[x], M.VO.SPL[x] = 0, 0, 0, false end
-for k = 1, 10 do M.VO.CO[k], M.VO.CW[k] = k, 0 end
+for i = 1, 125 do M.VO.F[i] = 0 end
 M.VO.GEN = {}
 for g = 0, 99 do M.VO.GEN[g] = "GEN " .. g end
 -- a bin's loudness as a height, 0 to 9, by thousandths (the strips' law:
@@ -1271,44 +1289,47 @@ end
 -- OFF: the take's outline, flat at RAIL (dimmer while it fades)
 M.VO.MAC[1] = function(T) M.VO.outline(min(U.RAIL, T[15])) end
 
--- PLAY: the tape head
+-- PLAY: the playhead. The take is a comb (a bar every second column), so
+-- the bars stand still and the sound flows through them; the head is a
+-- hairline with two caps, and what it just played is a comet behind it.
 M.VO.MAC[5] = function(T)
   local V = M.VO
   local Z, ZI, S, HX = V.Z, V.ZI, V.SPL, V.HX
   V.zoom(V.view())
-  -- the tape's two edges, and the sprocket marks that travel with it
+  -- the take that waits, and the marks that travel with it on both edges
+  screen.level(T[4])
+  for x = 2, 124, 2 do
+    local h = (Z[x - 1] + 2 * Z[x] + Z[x + 1]) * 2 // 9
+    screen.rect(x, 33 - h, 1, 2 * h + 1)
+  end
+  screen.fill()
   screen.level(T[3])
-  screen.rect(2, 25, 124, 1)
-  screen.rect(2, 41, 124, 1)
-  for x = 3, 125 do
-    if ZI[x] % 6 == 0 and ZI[x - 1] ~= ZI[x] then
-      screen.rect(x, 24, 1, 1)
-      screen.rect(x, 42, 1, 1)
+  for x = 4, 124, 2 do
+    if ZI[x] // 8 ~= ZI[x - 2] // 8 and (x < HX - 3 or x > HX + 3) then
+      screen.rect(x, 22, 1, 1)
+      screen.rect(x, 44, 1, 1)
     end
   end
   screen.fill()
-  -- the take on the tape
-  screen.level(T[6])
+  -- the splice: where the loop joins, a line across the take
+  screen.level(T[9])
   for x = 2, 125 do
-    local h = floor(Z[x] * 6 / 9 + 0.5)
-    if h > 0 and x ~= HX then screen.rect(x, 33 - h, 1, 2 * h + 1) end
+    if S[x] then screen.rect(x, 24, 1, 19) end
   end
   screen.fill()
-  -- the splice: where the loop joins, a cut across the tape
-  screen.level(T[10])
-  for x = 2, 125 do
-    if S[x] then screen.rect(x, 26, 1, 15) end
-  end
-  screen.fill()
-  -- what the head just played glows behind it, as long as the speed
-  local dir = V.scan < 0 and -1 or 1
-  local n = floor(4 + min(abs(V.scan), 2) * 6)
+  -- what the head just played: a comet, as long as the speed, falling
+  -- fast at first and then slowly
+  local dir = V.scan < 0 and -2 or 2
+  local n = floor(8 + min(abs(V.scan), 2) * 8)
   for d = 1, n do
     local x = HX - d * dir
-    local h = floor(Z[x] * 6 / 9 + 0.5)
-    if h > 0 then U.R(x, 33 - h, 1, 2 * h + 1, T[15 - floor(d * 8 / n)]) end
+    if x >= 2 and x <= 124 then
+      local h = (Z[x - 1] + 2 * Z[x] + Z[x + 1]) * 2 // 9
+      local f = 1 - d / (n + 1)
+      U.R(x, 33 - h, 1, 2 * h + 1, T[4 + floor(11 * f * f + 0.5)])
+    end
   end
-  -- EROSION (track 1): flecks bitten out of the tape, keyed on the take, so
+  -- EROSION (track 1): flecks bitten out of the take, keyed on the take, so
   -- they travel with it. A new generation bites anew.
   local e = V.t > 1 and 0 or clamp(pget("erode", 0), 0, 1)
   if e > 0 then
@@ -1326,35 +1347,32 @@ M.VO.MAC[5] = function(T)
     end
     screen.fill()
   end
-  -- the head: its block over the tape with the gap, the pad under it, and
-  -- the column it reads now
-  screen.level(T[10])
-  screen.rect(HX - 6, 21, 13, 2)
-  screen.rect(HX - 4, 23, 9, 2)
-  screen.rect(HX - 4, 42, 9, 2)
+  -- the head: a hairline, a cap at each end
+  screen.level(T[15])
+  screen.rect(HX, 21, 1, 24)
+  screen.rect(HX - 2, 21, 5, 1)
+  screen.rect(HX - 1, 22, 3, 1)
+  screen.rect(HX - 1, 43, 3, 1)
+  screen.rect(HX - 2, 44, 5, 1)
   screen.fill()
-  screen.level(0)
-  screen.rect(HX, 22, 1, 3)
-  screen.fill()
-  local h = max(1, floor(Z[HX] * 6 / 9 + 0.5))
-  U.R(HX, 33 - h, 1, 2 * h + 1, T[15])
 end
 
--- GRAIN: the nozzle and the spray. The x axis is the window, so the nozzle
--- sits on the read head and position JITTER throws the grains over the
--- window; the y axis is the stereo field, left at the top. A grain leaves
--- the nozzle, lands in its place in the first third of its life and fades
--- out over it. GRAIN's grains are stereo pairs: half lean left, half right,
--- 1 - SPREAD from the middle (the engine's law). The randoms come from
--- `hash` on the track's clock, never from math.random.
+-- GRAIN: the spray. The x axis is the window, so the head's hairline stands
+-- where the take is read and position JITTER throws the grains over the
+-- window; the y axis is the stereo field, left at the top, in eleven lanes
+-- two rows apart, so no two grains touch. A grain leaves the head, eases
+-- into its place in the first third of its life and swells and fades over
+-- it, its ends a step dimmer. GRAIN's grains are stereo pairs: half lean
+-- left, half right, 1 - SPREAD from the middle (the engine's law). The
+-- randoms come from `hash` on the track's clock, never from math.random.
 M.VO.MAC[2] = function(T)
   local V = M.VO
   local A = V.A
-  -- the take in the window, a dim ground the grains come from
-  screen.level(T[2])
-  for x = 2, 125 do
+  -- the take in the window, a quiet comb the grains come from
+  screen.level(T[3])
+  for x = 2, 124, 2 do
     local a = A[x] // 3
-    if a > 0 then screen.rect(x, 33 - a, 1, 2 * a + 1) end
+    screen.rect(x, 33 - a, 1, 2 * a + 1)
   end
   screen.fill()
   local sn = value_norm("size", tp("size", 0.1))
@@ -1365,101 +1383,119 @@ M.VO.MAC[2] = function(T)
   local gj = clamp(tp("grain_jitter", 0), 0, 1)
   local rev = clamp(tp("grain_rev", 0), 0, 1)
   local ga = clamp(tp("grain_amp", 0), 0, 1)
-  local n = 3 + floor(dn * 37 + 0.5)
-  local life = 2 + floor(sn * 14 + 0.5)
-  local reach = 3 + pj * 123
+  local n = 3 + floor(dn * 29 + 0.5)
+  local life = 6 + floor(sn * 14 + 0.5)
+  local reach = 5 + pj * 121
   local held = pget("freeze", 0) == 1 or tp("pv_freeze", 0) == 1
-  local drift = held and 0 or V.scan * 0.6
+  local drift = held and 0 or V.scan * 0.5
   local cx, fr = V.hx, V.fr
+  -- the head: a hairline through the field
+  U.R(cx, 22, 1, 23, T[15])
   for k = 1, n do
     local t = fr + floor(k * life / n)       -- the births are staggered
     local e = floor(t / life)                -- this grain's generation
     local age = t - e * life
-    local o = min(1, (age + 1) * 3 / life)   -- how far it has flown
+    local p = min(1, (age + 1) * 3 / life)
+    local o = p * (2 - p)                    -- how far it has flown, eased
     local dr = hash(k, e, 4) < rev and -drift or drift
     local x = 2 + (cx - 2 + ((hash(k, e, 1) * 2 - 1) * reach) * o + age * dr) % 124
     local side = (k % 2 == 0 and 1 or -1) * (1 - spread)
-    local y = 33 + floor(clamp(pan + side + (hash(k, e, 2) * 2 - 1) * spread, -1, 1) * 10 * o + 0.5)
+    local y = 33 + 2 * floor(clamp(pan + side + (hash(k, e, 2) * 2 - 1) * spread, -1, 1) * 5 * o + 0.5)
     local sw = sin(PI * (age + 0.5) / life) * (1 - ga * hash(k, e, 5))
     local len = max(1, floor((1 + sn * 10) * (1 + gj * (hash(k, e, 3) * 2 - 1)) + 0.5))
-    U.R(floor(x - len / 2), y, len, 1, T[4 + floor(sw * 11 + 0.5)])
+    local l = 3 + floor(sw * 11 + 0.5)
+    local x0 = clamp(floor(x - len / 2), 2, 126 - len)
+    if len >= 4 then
+      U.R(x0, y, len, 1, T[(l + 1) // 2])
+      U.R(x0 + 1, y, len - 2, 1, T[l])
+    else
+      U.R(x0, y, len, 1, T[l])
+    end
   end
-  -- the nozzle: a diamond on the read head
-  screen.level(T[15])
-  screen.rect(cx - 1, 32, 3, 3)
-  screen.rect(cx, 31, 1, 5)
-  screen.fill()
 end
 
--- WARP: the stretch. Below, the windows as they play: lenses an even step
--- apart (the window over WARP OVERLAPS), each one sliding left and sounding
--- as it crosses the head, the one that sounds holding the piece of take it
--- reads. Above, on a rail, where each window reads: SPEED times the play
--- step apart, so slow reads crowd over the head and fast ones part, and at
--- SPEED 0 every line meets in one point. A line joins each read to its
--- play. WINDOW is the lenses' width, RANDOM throws the reads. The windows
--- pass at a pace the eye can follow; the take inside runs at its own.
+-- WARP: the stretch. Below, the windows as they play: bells an even step
+-- apart (the window over WARP OVERLAPS), each one sliding left, lit as it
+-- nears the head and dim as it leaves, the nearest holding the piece of
+-- take it reads. Above, on a rail, where each window reads: SPEED times
+-- the play step apart, so slow reads crowd over the head and fast ones
+-- part, and at SPEED 0 every read stands in one place. One stem joins the
+-- read that sounds to its window. WINDOW is the bells' width, RANDOM throws
+-- the reads. The windows pass at a pace the eye can follow; the take
+-- inside runs at its own.
 M.VO.MAC[3] = function(T)
   local V = M.VO
-  local Z, HX = V.Z, V.HX
+  local Z, HX, HL = V.Z, V.HX, V.HL
   local ww = clamp(tp("warp_window", 0.25), 0.05, 0.5)
-  local w = 7 + floor(value_norm("warp_window", ww) * 12 + 0.5)   -- half a lens
+  local w = 7 + floor(value_norm("warp_window", ww) * 12 + 0.5)   -- half a bell
+  if V.hl_w ~= w then
+    V.hl_w = w
+    for c = 0, 19 do
+      HL[c] = c <= w and floor(5 * (1 + cos(c / (w + 1) * PI)) + 0.5) or 0
+    end
+  end
   local ov = clamp(floor(tp("warp_overlaps", 4) + 0.5), 1, 8)
   local hop = max(3, 2 * w / ov)
   local rnd = clamp(tp("warp_rand", 0), 0, 1)
   local sc = V.scan
-  -- the take at the lenses' scale: a lens is a window of take
+  -- the take at the bells' scale: a bell is a window of take
   V.zoom(min(ww * 124 / (2 * w) / (C.BUF_SECS or 60), V.span))
-  -- the rail of the reads, and the head on it
-  U.hl(2, 125, 24, T[2])
-  U.R(HX - 1, 22, 3, 2, T[15])
+  -- the rail of the reads
+  U.hl(2, 125, 27, T[2])
   local kk = V.fr / 9               -- (a window passes every 9 frames)
   local base = floor(kk)
   local f = kk - base
-  for k = 3, -3, -1 do
+  local WO = V.WO[f > 0.5 and 2 or 1]   -- the far ones first
+  for j = 1, 7 do
+    local k = WO[j]
     local d = abs(k - f)
-    if d < 2.8 then
-      local xo = floor(HX + (k - f) * hop + 0.5)
-      local xi = floor(HX + (k - f) * hop * sc + (hash(base + k, 9, 1) - 0.5) * rnd * 2 * w + 0.5)
-      local lit = d < 0.5
-      local l = lit and T[15] or T[max(3, 11 - floor(d * 3))]
-      -- the read on the rail
-      if xi >= 2 and xi <= 125 then U.R(xi, 23, 1, 3, l) end
-      -- the line from the read to the play, a dot a row
-      screen.level(lit and T[10] or T[max(2, 6 - floor(d * 2))])
-      for r = 0, 5 do
-        local x = floor(xi + (xo - xi) * r / 5 + 0.5)
-        if x >= 2 and x <= 125 then screen.rect(x, 27 + r, 1, 1) end
+    local xo = floor(HX + (k - f) * hop + 0.5)
+    local xi = floor(HX + (k - f) * hop * sc + (hash(base + k, 9, 1) - 0.5) * rnd * 2 * w + 0.5)
+    local near = d <= 0.5
+    -- the read on the rail: the one that sounds stands a row taller
+    if xi >= 2 and xi <= 125 then
+      U.R(xi, near and 22 or 23, 1, near and 5 or 4, T[max(3, min(15, floor(17.5 - d * 10)))])
+    end
+    if d < 2.5 then
+      -- the bell: its body, the far ones dimmer
+      local c0, c1 = max(-w, 2 - xo), min(w, 125 - xo)
+      screen.level(T[max(2, floor(4.9 - d * 1.2))])
+      for c = c0, c1 do
+        local h = HL[c < 0 and -c or c]
+        if h > 1 then screen.rect(xo + c, 45 - h, 1, h - 1) end
       end
       screen.fill()
-      -- the play: a lens, and in the one that sounds the piece it reads
-      if lit then
-        screen.level(T[7])
-        for c = -w, w do
-          local x, zx = xo + c, xi + c
-          if x >= 2 and x <= 125 and zx >= 2 and zx <= 125 then
-            local h = min(floor(9 * cos(c / (w + 1) * PI / 2) + 0.5) - 1, Z[zx])
-            if h > 0 then screen.rect(x, 44 - h, 1, h) end
+      if near then
+        -- the piece of take it reads, and the stem from its read
+        screen.level(T[floor(13.5 - d * 6)])
+        for c = c0 + (xo + c0) % 2, c1, 2 do     -- (the take is a comb)
+          local zx = xi + c
+          if zx >= 2 and zx <= 125 then
+            local h = min(HL[c < 0 and -c or c] - 2, Z[zx])
+            if h > 0 then screen.rect(xo + c, 44 - h, 1, h) end
           end
+        end
+        for r = 0, 5 do
+          screen.rect(floor(xi + (xo - xi) * r / 5 + 0.5), 28 + r, 1, 1)
         end
         screen.fill()
       end
-      screen.level(l)
-      for c = -w, w do
-        local x = xo + c
-        if x >= 2 and x <= 125 then
-          screen.rect(x, 44 - floor(9 * cos(c / (w + 1) * PI / 2) + 0.5), 1, 1)
-        end
+      -- its crest
+      screen.level(T[max(3, min(15, floor(17.5 - d * 10)))])
+      for c = c0, c1 do
+        local h = HL[c < 0 and -c or c]
+        if h > 0 then screen.rect(xo + c, 44 - h, 1, 1) end
       end
       screen.fill()
     end
   end
 end
 
--- PV: the spectrum the head reads. 31 bars, the low end on the left, two
--- octaves a quarter of the stage. A frame of it every 0.3 s of take, each
--- melting into the next as the head moves; HELD keeps the frame and its
--- level, restless. PITCH slides the bars along (8 bars an octave), the
+-- PV: the spectrum the head reads. 31 bars on a row of feet, the low end on
+-- the left, two octaves a quarter of the stage. A frame of it every 0.3 s
+-- of take, each melting into the next as the head moves; HELD keeps the
+-- frame and its level, restless. A bar is lighter the taller it stands and
+-- wears a white cap. PITCH slides the bars along (8 bars an octave), the
 -- unmoved spectrum a ghost of tops under them.
 function M.VO.bar(b, s0, t)
   if b < 0 or b > 30 then return 0 end
@@ -1483,38 +1519,44 @@ M.VO.MAC[4] = function(T)
   local pitch = tp("pitch", 1)
   local sh = 8 * log(max(pitch, 0.01)) / log(2)
   local g = min(1, lv * 1.5) * 24
+  -- the feet: every bar's place
+  screen.level(T[3])
+  for b = 0, 30 do screen.rect(3 + 4 * b, 43, 2, 1) end
   -- the ghost: where the bars would stand at pitch 1
   if abs(sh) >= 0.5 then
-    screen.level(T[3])
     for b = 0, 30 do
       local h = floor(g * V.bar(b, s0, ft) + 0.5)
-      if h > 0 then screen.rect(3 + 4 * b, 44 - h, 2, 1) end
+      if h > 1 then screen.rect(3 + 4 * b, 44 - h, 2, 1) end
     end
-    screen.fill()
   end
+  screen.fill()
   local bi = floor(sh)
   local bf = sh - bi
   for b = 0, 30 do
     local v = (1 - bf) * V.bar(b - bi, s0, ft) + bf * V.bar(b - bi - 1, s0, ft)
-    local wob = held and floor(hash(b, V.fr, 3) * 3) or 0
+    local wob = held and floor(hash(b, V.fr // 3, 3) * 2 + 0.5) or 0
     local h = floor(g * v + 0.5)
     if h > 0 then h = min(21, h + wob) end
-    if h > 0 then
-      local top = h > 12 and 15 or (h > 6 and 10 or 6)
-      U.R(3 + 4 * b, 44 - h, 2, h, T[top])
+    if h > 1 then
+      U.R(3 + 4 * b, 45 - h, 2, h - 1, T[4 + h // 3])
+      U.R(3 + 4 * b, 44 - h, 2, 1, T[min(15, 8 + h)])
+    elseif h > 0 then
+      U.R(3 + 4 * b, 43, 2, 1, T[8])
     end
   end
 end
 
--- CLOUD: soft blocks. Each puff is three blocks one inside the other, the
--- edge, the body and the core, the dimmest puff drawn first. DENSITY how many (3 to 10), SIZE how big and how long they
--- live (40 to 100 frames); each one swells and fades in its own place in
--- the middle of the stage, drifting slowly the way SPEED reads, and is born
--- again there (so a life is a whole loop of the picture). JITTER spreads
+-- CLOUD: a field of light on a matrix of dots, 25 by 5, five pixels apart.
+-- Each puff is a soft hill of light that swells and fades in its own place
+-- and drifts slowly the way SPEED reads; the dots under it brighten and
+-- grow (a point, a cross, a square) and where puffs meet their light adds
+-- up. DENSITY how many (3 to 10), SIZE how big and how long they live (40
+-- to 100 frames, so a life is a whole loop of the picture). JITTER spreads
 -- them along, SPREAD and PAN place them in the stereo field, left at the
 -- top. (Clouds blurs where it reads: the map says where the head is.)
 M.VO.MAC[6] = function(T)
   local V = M.VO
+  local F = V.F
   local sn = value_norm("size", tp("size", 0.1))
   local dn = value_norm("density", tp("density", 20))
   local spread = clamp(tp("spread", 0.5), 0, 1)
@@ -1523,51 +1565,69 @@ M.VO.MAC[6] = function(T)
   local n = 3 + floor(dn * 7 + 0.5)
   local life = 40 + floor(sn * 60 + 0.5)
   local reach = 16 + pj * 100
+  local rx, ry = 2 + sn * 3, 1.3 + sn * 1.2
   local held = pget("freeze", 0) == 1 or tp("pv_freeze", 0) == 1
   local drift = held and 0 or V.scan * 0.15
   local fr = V.fr
-  -- the dimmest first, so a puff in its prime lies on the ones that fade
-  -- (an insertion sort into tables made at load: n is 10 at most)
-  local CO, CW = V.CO, V.CW
+  for i = 1, 125 do F[i] = 0 end
   for k = 1, n do
-    local w = sin(PI * ((fr + floor(k * life / n)) % life + 0.5) / life)
-    local j = k - 1
-    while j >= 1 and CW[CO[j]] > w do CO[j + 1] = CO[j]; j = j - 1 end
-    CO[j + 1], CW[k] = k, w
-  end
-  for o = 1, n do
-    local k = CO[o]
     local age = (fr + floor(k * life / n)) % life
-    local sw = CW[k]
-    local w = floor((5 + sn * 16) * (0.6 + 0.4 * hash(k, 0, 3)) * (0.5 + 0.5 * sw) + 0.5)
-    local h = min(7, max(1, floor(w * 0.45 + 0.5)))
-    local x = 2 + floor((62 + (hash(k, 0, 1) * 2 - 1) * reach + age * drift) % 124)
-    local y = clamp(33 + floor(clamp(pan + (hash(k, 0, 2) * 2 - 1) * spread, -1, 1) * 9 + 0.5),
-      22 + h, 44 - h)
-    -- the edge, the body and the core, each a block with its corners cut
-    for i = 0, 2 do
-      local ww, hh = w - 2 * i, h - i
-      if ww >= 0 and hh >= 0 then
-        screen.level(T[floor((4 + 3 * i) * sw + 0.5)])
-        screen.rect(x - ww + 1, y - hh, 2 * ww - 1, 2 * hh + 1)
-        screen.rect(x - ww, y - hh + 1, 2 * ww + 1, 2 * hh - 1)
+    local sw = sin(PI * (age + 0.5) / life)
+    local r = (0.6 + 0.4 * hash(k, 0, 3)) * (0.5 + 0.5 * sw)
+    local gx = ((62 + (hash(k, 0, 1) * 2 - 1) * reach + age * drift) % 124 - 2) / 5
+    local gy = 2 + clamp(pan + (hash(k, 0, 2) * 2 - 1) * spread, -1, 1) * 2
+    local ax, ay = rx * r, ry * r
+    local c0, c1 = max(0, -floor(ax - gx)), min(24, floor(gx + ax))
+    for row = 0, 4 do
+      local dy = (row - gy) / ay
+      local wy = (1 - dy * dy) * sw
+      if wy > 0 then
+        local o = row * 25 + 1
+        for c = c0, c1 do
+          local dx = (c - gx) / ax
+          local wx = 1 - dx * dx
+          if wx > 0 then F[o + c] = F[o + c] + wx * wy end
+        end
+      end
+    end
+  end
+  -- the matrix at rest
+  screen.level(T[2])
+  for i = 1, 125 do
+    if F[i] < 0.08 then screen.rect(4 + 5 * ((i - 1) % 25), 23 + 5 * ((i - 1) // 25), 1, 1) end
+  end
+  screen.fill()
+  -- the light on it
+  for i = 1, 125 do
+    local v = F[i]
+    if v >= 0.08 then
+      local x, y = 4 + 5 * ((i - 1) % 25), 23 + 5 * ((i - 1) // 25)
+      if v < 0.5 then
+        U.R(x, y, 1, 1, T[3 + floor(v * 14)])
+      elseif v < 1.15 then
+        screen.level(T[min(13, 4 + floor(v * 8))])
+        screen.rect(x - 1, y, 3, 1)
+        screen.rect(x, y - 1, 1, 3)
         screen.fill()
+      else
+        U.R(x - 1, y - 1, 3, 3, T[min(15, floor(v * 11))])
       end
     end
   end
 end
 
--- LIVE: the ring. The window is a loop of tape seen from the side, its
--- start on the right. The flag writes the input round it: the ring is
--- bright where it is fresh and dims as it ages, as thick as the take is
--- loud. The grains are read POS behind the flag and spray out of the ring
--- there. FEED keeps the ring lit as it ages (the sound comes round again)
--- and is a line of light from the grains back into the flag, its dots
--- running toward it. LOCKED: the flag is hollow and still, and the ring is
--- a take, all at one level.
+-- LIVE: the loop. The window is a loop of tape, a track with two straight
+-- runs and two round ends, its start on the right. The flag writes the
+-- input round it: the loop is bright where it is fresh and dims as it
+-- ages, and on the straight runs it stands as tall, outward, as the take
+-- is loud. The grains are read POS behind the flag, at the diamond, and
+-- fly into the loop's middle. FEED keeps the loop lit as it ages (the
+-- sound comes round again) and is a lane of dots inside the loop from the
+-- diamond to the flag, a light running along it. LOCKED: the flag is
+-- hollow and still, and the loop is a take, all at one level.
 M.VO.MAC[7] = function(T)
   local V = M.VO
-  local RX, RY, RN, A = V.RX, V.RY, V.RN, V.A
+  local RX, RY, RS, RN, A = V.RX, V.RY, V.RS, V.RN, V.A
   local secs = C.BUF_SECS or 60
   local locked = tp("pv_freeze", 0) == 1
   local fb = clamp(tp("clouds_fb", 0), 0, 1)
@@ -1576,60 +1636,73 @@ M.VO.MAC[7] = function(T)
   local ur = clamp((V.ph - V.lo) / V.span, 0, 1)
   local uw = (ur + dist) % 1
   local ir, iw = floor(ur * RN + 0.5) % RN, floor(uw * RN + 0.5) % RN
-  -- the ring
+  -- the loop
+  local keep = 0.75 * fb
   for i = 0, RN - 1 do
-    local a = A[2 + floor(i * 123 / RN)]
-    local l
-    if locked then l = T[6]
+    local s = RS[i]
+    local l = locked and T[6] or T[M.VO.age(1 - (uw - i / RN) % 1, keep)]
+    if s == 0 then U.R(RX[i], RY[i], 1, 1, l)
     else
-      local age = (uw - i / RN) % 1
-      l = T[max(3, 13 - floor(age * 14 * (1 - 0.7 * fb)))]
+      local a = A[2 + i * 123 // RN] // 3
+      U.R(RX[i], s < 0 and RY[i] - a or RY[i], 1, 1 + a, l)
     end
-    U.R(RX[i], RY[i] - a // 4, 1, 1 + 2 * (a // 4), l)
   end
   local xr, yr, xw, yw = RX[ir], RY[ir], RX[iw], RY[iw]
-  -- FEED: the grains back into the flag
+  -- FEED: a lane inside the loop, from the read on to the flag
   if fb > 0.001 then
-    local n = max(1, floor(max(abs(xw - xr), abs(yw - yr)) / 2))
-    for j = 1, n - 1 do
-      local lit = (j - V.fr) % 4 == 0
-      U.R(floor(xr + (xw - xr) * j / n + 0.5), floor(yr + (yw - yr) * j / n + 0.5), 1, 1,
-        T[M.FX.tw(lit and 4 or 1, lit and 15 or 6, fb)])
+    local l0, l1 = T[M.FX.tw(1, 6, fb)], T[M.FX.tw(4, 15, fb)]
+    for j = 1, (iw - ir) % RN - 1 do
+      local i = (ir + j) % RN
+      local x, y = RX[i], RY[i]
+      U.R(x > 106 and x - 3 or (x < 22 and x + 3 or x),
+        y > 34 and y - 3 or (y < 32 and y + 3 or y), 1, 1, (j - V.fr) % 4 == 0 and l1 or l0)
     end
   end
-  -- the grains: they leave the ring at the read and fly outward
+  -- the grains: they leave the loop at the read and ease into its middle
   local sn = value_norm("size", tp("size", 0.1))
   local dn = value_norm("density", tp("density", 20))
-  local n = 3 + floor(dn * 21 + 0.5)
-  local life = 2 + floor(sn * 14 + 0.5)
-  local ox, oy = xr - 64, yr - 32
-  local on = max(1, sqrt(ox * ox + oy * oy * 25))
-  ox, oy = ox / on, oy * 5 / on
+  local n = 3 + floor(dn * 17 + 0.5)
+  local life = 6 + floor(sn * 14 + 0.5)
+  local len = max(1, floor(1 + sn * 5 + 0.5))
   for k = 1, n do
     local t = V.fr + floor(k * life / n)
     local e = floor(t / life)
     local age = t - e * life
-    local o = (age + 1) / life
-    local r = 3 + hash(k, e, 1) * 10
-    local x = floor(xr + (ox * r + (hash(k, e, 2) * 2 - 1) * 6) * o + 0.5)
-    local y = floor(yr + (oy * r * 0.5 + (hash(k, e, 3) * 2 - 1) * 4) * o + 0.5)
-    local sw = sin(PI * (age + 0.5) / life)
-    local len = max(1, floor(1 + sn * 5 + 0.5))
-    if y >= 21 and y <= 44 then U.R(x - len // 2, y, len, 1, T[4 + floor(sw * 11 + 0.5)]) end
+    local p = (age + 1) / life
+    local o = p * (2 - p)
+    local tx = clamp(xr + (hash(k, e, 1) * 2 - 1) * 22, 24, 104)
+    local x = floor(xr + (tx - xr) * o + 0.5)
+    local y = floor(yr + (33 + 2 * floor(hash(k, e, 3) * 3 - 1 + 0.5) - yr) * o + 0.5)
+    local l = 3 + floor(sin(PI * (age + 0.5) / life) * 11 + 0.5)
+    if len >= 4 then
+      U.R(x - len // 2, y, len, 1, T[(l + 1) // 2])
+      U.R(x - len // 2 + 1, y, len - 2, 1, T[l])
+    else
+      U.R(x - len // 2, y, len, 1, T[l])
+    end
   end
-  -- the read: a diamond on the ring
+  -- the read: a diamond on the loop
+  U.R(xr - 2, yr - 2, 5, 5, 0)
   screen.level(T[15])
   screen.rect(xr - 1, yr - 1, 3, 3)
+  screen.rect(xr - 2, yr, 5, 1)
   screen.rect(xr, yr - 2, 1, 5)
   screen.fill()
-  -- the flag on the ring: solid while it writes, hollow on a locked ring
+  -- the flag on the loop: solid while it writes, hollow on a locked loop
   if locked then
-    U.R(xw - 2, yw - 2, 5, 5, 0)
+    U.R(xw - 3, yw - 3, 7, 7, 0)
     U.frame(xw - 2, yw - 2, 5, 5, T[10])
   else
-    U.R(xw - 2, yw - 3, 5, 7, 0)
-    U.R(xw - 1, yw - 2, 3, 5, T[15])
+    U.R(xw - 2, yw - 4, 5, 9, 0)
+    U.R(xw - 1, yw - 3, 3, 7, T[15])
   end
+end
+
+-- LIVE's light for a piece of the loop by its freshness f (1 at the flag):
+-- a comet behind the flag, and FEED keeps the rest lit
+function M.VO.age(f, keep)
+  f = f * f
+  return 3 + floor(9 * (keep + (1 - keep) * f * f) + 0.5)
 end
 
 -- one machine at a gain of g sixteenths (EFFECT's table of light)

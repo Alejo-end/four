@@ -296,6 +296,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 131st: the opening's flight lights the focused track's cell, not always track 1 (Lua); the clips loop with no seam: no ghost of the page pop, no held frame, a real 6 s take, EFFECT's wrap crossfades, `voice_live` lands settled (test tools) | yes, 2026-11-30, loaded, the opening not looked at | nothing to hear |
 | 132nd: VOICE with K1 held in the manual (`voice-grain-k1.png`, `voice-live-k1.png`), the gallery renders the grain variant | documents only | |
 | 133rd: the screen as GIFs (test/uisim/gifs.py, doc/gifs/), EFFECT's clip with all ten machines, the README's device picture on the shield XL in its black case (documents, test tools) | documents only | |
+| 135th: VOICE's machines drawn again: the take a comb, the head a hairline, WARP's bells, PV's capped bars, CLOUD a matrix of dots, LIVE a loop with two straight runs (Lua, test tools, documents) | no | nothing to hear |
 | 134th: VOICE as machines: a machine for each voice on the stage (PLAY a tape head, GRAIN a nozzle, WARP lenses and their reads, PV a spectrum, CLOUD soft blocks, LIVE a ring), the two knobs in numbers under it (a turned one a chip, no value pop), a thin map at y 55, EFFECT's light, each track its own clock (Lua, test tools, documents) | no: Lua only, not on the device | nothing to hear |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth

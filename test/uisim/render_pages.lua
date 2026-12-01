@@ -195,7 +195,7 @@ elseif GRAINX then
     { "JIT_1", { pos_jitter = 1 } },
     { "PAN_L", { pan = -1 } },
     { "MODE_OFF", { mode = 1 } },
-    { "CLOUD", { mode = 6 } },      -- (the 134th change: CLOUD's soft blocks)
+    { "CLOUD", { mode = 6 } },      -- (the 135th change: CLOUD's matrix of dots)
   }
   goto_page("VOICE")
   for _, c in ipairs(CASES) do
