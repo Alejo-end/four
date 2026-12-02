@@ -4368,6 +4368,29 @@ do
     return false
   end
 
+  -- (0) the norns's input at -inf refuses the pass, and a press made in the
+  -- norns menu leaves it for TAKE, where the refusal and the notes show
+  local menu_open, toggled = true, nil
+  local st, tg = norns.menu.status, norns.menu.toggle
+  norns.menu.status = function() return menu_open end
+  norns.menu.toggle = function(s) toggled = s; menu_open = s end
+  -- (the offscreen input is a 0 to 1 stand-in: the norns's is in dB)
+  local page0, inp = CTX.page, params:lookup_param("input_level")
+  local inp_value = inp.value
+  inp.value = -math.huge
+  CTX.page = 3
+  params:set("as_go", 1); params:set("as_go", 0)
+  ok(params:get("rec") == 0 and CTX.take_msg == "AUTO: INPUT IS OFF",
+    "an input at -inf refuses the pass and says so")
+  ok(toggled == false and CTX.page == 1,
+    "...and a press in the norns menu leaves it for TAKE")
+  CTX.page, toggled = 3, nil
+  menu_open = false
+  params:set("as_go", 1); params:set("as_go", 0)
+  ok(toggled == nil and CTX.page == 3, "a press outside the menu stays on its page")
+  norns.menu.status, norns.menu.toggle = st, tg
+  inp.value = inp_value; CTX.page = page0
+
   -- (a) TIME: four notes, 0.2 s held and 0.2 s of release each
   params:set("as_low", 60); params:set("as_high", 63); params:set("as_step", 1)
   params:set("as_hold", 0.2); params:set("as_tail", 0.2); params:set("as_wait", 1)

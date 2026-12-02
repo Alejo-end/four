@@ -4765,6 +4765,18 @@ function ctx.step_page(d)
   ctx.page_flash = ctx.frame + math.floor(FPS * 0.7)
 end
 
+-- a pass started from the norns menu (AUTOSAMPLE in PARAMS) leaves the menu
+-- for TAKE, where it shows its notes and why it was refused. From the
+-- instrument's own pages it changes nothing: THE SAY reads on every page.
+function ctx.show_take()
+  if not (norns.menu and norns.menu.status and norns.menu.status()) then return end
+  norns.menu.toggle(false)
+  for i, name in ipairs(PAGES) do
+    if name == "TAKE" then ctx.page = i end
+  end
+  ctx.copy_armed = false
+end
+
 -- the double tap of K1 (see key below); declared here, where enc reads it
 local K1_DOUBLE = math.floor(FPS * 0.4)
 local k1_down, k1_used, k1_last_tap = nil, false, nil

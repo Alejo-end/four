@@ -194,6 +194,7 @@ end
 
 -- the momentary param: start a pass, or stop the one that runs
 function M.start()
+  if C.show_take then C.show_take() end
   if run then
     abort("AUTO: STOPPED", "AUTOSAMPLE stopped by hand, the take is kept as it is")
     return
@@ -204,6 +205,13 @@ function M.start()
   end
   if pget("rec", 0) == 1 then
     say("AUTO: REC IS ON", "AUTOSAMPLE: a take is recording, stop it first")
+    return
+  end
+  -- the norns's input level (PARAMS > LEVELS > input, in dB) at -inf
+  -- records silence: the gear would play every note into nothing
+  if pget("input_level", 0) <= -60 then
+    say("AUTO: INPUT IS OFF", "AUTOSAMPLE: PARAMS > LEVELS > input is off, "
+      .. "four would record silence. Turn it up first")
     return
   end
   local port = int("as_port", 1)

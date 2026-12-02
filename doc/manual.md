@@ -675,6 +675,9 @@ take polyphonically: each key plays the nearest sampled note, retuned by the dif
    level falls under `decay floor`, at most `release time`.
 5. Press `autosample`. Press it again to stop the pass.
 
+Pressed in PARAMS, `autosample` leaves the menu for TAKE, which shows each note as it goes
+out. If PARAMS > LEVELS > input is off, the pass is refused with `AUTO: INPUT IS OFF`.
+
 A track holds 60 seconds. With TIME, a range that does not fit is refused. With DECAY,
 the pass ends when the track is full and keeps the notes that fit. TAKE shows each note
 as it goes out, and then how many notes came back. `NOTHING CAME BACK` means that the

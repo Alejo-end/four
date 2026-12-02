@@ -11764,6 +11764,7 @@ end
 
 -- the momentary param: start a pass, or stop the one that runs
 function M.start()
+  if C.show_take then C.show_take() end
   if run then
     abort("AUTO: STOPPED", "AUTOSAMPLE stopped by hand, the take is kept as it is")
     return
@@ -11774,6 +11775,13 @@ function M.start()
   end
   if pget("rec", 0) == 1 then
     say("AUTO: REC IS ON", "AUTOSAMPLE: a take is recording, stop it first")
+    return
+  end
+  -- the norns's input level (PARAMS > LEVELS > input, in dB) at -inf
+  -- records silence: the gear would play every note into nothing
+  if pget("input_level", 0) <= -60 then
+    say("AUTO: INPUT IS OFF", "AUTOSAMPLE: PARAMS > LEVELS > input is off, "
+      .. "four would record silence. Turn it up first")
     return
   end
   local port = int("as_port", 1)
@@ -16429,6 +16437,18 @@ function ctx.step_page(d)
   ctx.page = clamp(ctx.page + d, 1, #PAGES)
   if PAGES[ctx.page] ~= "TRACKS" then ctx.copy_armed = false end   -- (a copy's pick)
   ctx.page_flash = ctx.frame + math.floor(FPS * 0.7)
+end
+
+-- a pass started from the norns menu (AUTOSAMPLE in PARAMS) leaves the menu
+-- for TAKE, where it shows its notes and why it was refused. From the
+-- instrument's own pages it changes nothing: THE SAY reads on every page.
+function ctx.show_take()
+  if not (norns.menu and norns.menu.status and norns.menu.status()) then return end
+  norns.menu.toggle(false)
+  for i, name in ipairs(PAGES) do
+    if name == "TAKE" then ctx.page = i end
+  end
+  ctx.copy_armed = false
 end
 
 -- the double tap of K1 (see key below); declared here, where enc reads it

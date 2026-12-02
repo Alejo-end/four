@@ -7143,3 +7143,17 @@ browser, and four's screen came back at once.
 - test_control: the browser stops four's drawing, no frame draws over it, a cancel
   gives the screen back.
 - Lua only.
+
+## The 137th change: AUTOSAMPLE shows itself and refuses a silent input (2026-12-02)
+
+The user pressed `autosample` in PARAMS and saw nothing happen. On the norns the input
+level (PARAMS > LEVELS > input) was at -inf dB, so a pass would have recorded silence, and
+every message of the pass was in the title row of TAKE, under the menu.
+
+- A press made in the norns menu leaves it for TAKE (`ctx.show_take`). A press from a
+  MIDI button on another page stays there: THE SAY reads on every page.
+- An input at -60 dB or lower refuses the pass: `AUTO: INPUT IS OFF`.
+- Seen on the norns: the shield XL's TRS jack (`virtual`) is now MIDI port 1, the only
+  MIDI device there.
+- test_control: the refusal, the menu left for TAKE, a press outside the menu stays.
+- Lua only.

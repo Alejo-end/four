@@ -298,6 +298,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 133rd: the screen as GIFs (test/uisim/gifs.py, doc/gifs/), EFFECT's clip with all ten machines, the README's device picture on the shield XL in its black case (documents, test tools) | documents only | |
 | 135th: VOICE's machines drawn again: the take a comb, the head a hairline, WARP's bells, PV's capped bars, CLOUD a matrix of dots, LIVE a loop with two straight runs (Lua, test tools, documents) | no | nothing to hear |
 | 136th: LOAD's file browser stays on the screen (four no longer draws over it), a file picked again loads again (Lua, test tools) | see the status | |
+| 137th: AUTOSAMPLE: a press in the norns menu leaves it for TAKE, an input at -inf refuses the pass (`AUTO: INPUT IS OFF`) (Lua, test tools) | see the status | no |
 | 134th: VOICE as machines: a machine for each voice on the stage (PLAY a tape head, GRAIN a nozzle, WARP lenses and their reads, PV a spectrum, CLOUD soft blocks, LIVE a ring), the two knobs in numbers under it (a turned one a chip, no value pop), a thin map at y 55, EFFECT's light, each track its own clock (Lua, test tools, documents) | no: Lua only, not on the device | nothing to hear |
 
 The thirteenth change's entry says that nothing ran on the device. The fifteenth
