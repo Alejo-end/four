@@ -1043,6 +1043,7 @@ function ctx.take_browse()
   fs.enter(_path.audio, function(path)
     ctx.browsing = false
     if not path or path == "cancel" or path == "" then return end
+    if ctx.wave_any then take_say("LOADING - K3 HELD IS UNDO", "LOAD over a take: UNDO brings it back") end
     -- a file param that already holds this path ignores the set, so a file
     -- loaded again (after a clear) is banged: the load runs every time
     if params:get(id) == path then
@@ -1051,8 +1052,29 @@ function ctx.take_browse()
     else
       params:set(id, path)
     end
-  end)
+  end, "audio")   -- (sound files and folders only: a saved pass's notes file is not listed)
+  -- the browser opens where AUTOSAMPLE saves (dust/audio/four), one step
+  -- under its root, so K2 there goes up to dust/audio (the 138th change).
+  -- norns's browser has no call for this: its own fields are set, under
+  -- pcall, and anything unexpected leaves it at the root as before
+  local sub = Msample.SUB
+  if util.file_exists(_path.audio .. sub) and type(fs.folders) == "table"
+      and type(fs.getlist) == "function" and fs.depth == 0 then
+    local ok = pcall(function()
+      fs.folders[1], fs.depth, fs.pos = sub, 1, 0
+      fs.getlist()
+      if fs.redraw then fs.redraw() end
+    end)
+    if not ok then
+      fs.folders, fs.depth, fs.pos = {}, 0, 0
+      pcall(fs.getlist)
+    end
+  end
 end
+-- LOAD OVER A TAKE (the 138th change): K1+E3 is the take's SOURCE, and one
+-- step past MIX it reads FILE. K1's release then opens the browser. Turned
+-- back before the release, nothing opens. UNDO brings the take back.
+ctx.src_file = false
 ctx.TAKE_LOAD = { label = "LOAD", tap = function() ctx.take_browse() end,
   hold = TAKE_UNDO, hold_label = "UNDO" }
 -- per track: TAKE, VOICE and FILTER keys on track n, and the TRACKS page's
@@ -1798,15 +1820,19 @@ function ctx.pads_uncut() ctx.pad_cuts, ctx.pad_notes = nil, nil end
 -- removed after it returns. Every scan shares the one temp file: take_to_wav
 -- holds its guard until `scan` returns, so no second dump can overwrite the
 -- file under a scan still reading it. `background`: see take_to_wav.
-local function scan_take(tag, scan, background)
+-- `fail` (optional) runs when there is no dump to scan (the 138th change:
+-- the autosampler then says that nothing was saved).
+local function scan_take(tag, scan, background, fail)
   if not ctx.wave_any then
     print("four: " .. tag .. " — nothing recorded yet")
+    if fail then fail() end
     return
   end
   local tmp = norns.state.data .. "mscan-tmp.wav"
   ctx.take_to_wav(tmp, function(ok)
     if not ok then
       print("four: " .. tag .. " — the take dump did not land")
+      if fail then fail() end
       return
     end
     local lo, hi = window_bounds()
@@ -2230,6 +2256,7 @@ local function read_into_buffer(path, shown)
                          -- the preview can't draw
   local dur = Mpages.load_wave(path, BUF_SECS)
   buffer_replaced(dur)   -- the loaded length bounds a PSET save
+  Msample.loaded(shown or path)   -- an autosample's whole take brings its notes
   if dur then
     Mdeck.set_pair(WIN[1], WIN[2], 0, clamp(dur / BUF_SECS, 0.002, 1))
     print(string.format("four: loaded %s (%.1fs) — window snapped to it",
@@ -3084,8 +3111,22 @@ function ctx.export_take(name)
     return
   end
   local out = _path.audio .. name
-  ctx.take_to_wav(out, function(ok)
-    print(ok and ("four: exported " .. out) or "four: export FAILED")
+  -- the engine dumps 24 bits. Another depth (`bit depth`, the 138th change)
+  -- is written from that dump by the wav layer
+  local bits = Msample.bits()
+  if bits == 24 then
+    ctx.take_to_wav(out, function(ok)
+      print(ok and ("four: exported " .. out) or "four: export FAILED")
+    end)
+    return
+  end
+  local tmp = norns.state.data .. "mexport-24.wav"
+  ctx.take_to_wav(tmp, function(ok)
+    local err
+    if ok then ok, err = Mwav.write_slice(tmp, out, 0, math.huge, bits, ctx.task_yield) end
+    os.remove(tmp)
+    print(ok and ("four: exported " .. out .. " (" .. bits .. " bit)")
+      or ("four: export FAILED" .. (err and (": " .. err) or "")))
   end)
 end
 
@@ -4857,9 +4898,17 @@ function enc(n, d)
     elseif id == "@rec_src" then
       -- the take's source, one step at a time, past the focused track (a
       -- track never records itself)
-      local k = clamp(math.floor(pget("rec_source", 1) + 0.5) + (d > 0 and 1 or -1), 1, #SRC_NAMES)
-      if k == FOCUS + 1 then k = k + (d > 0 and 1 or -1) end
-      if k >= 1 and k <= #SRC_NAMES then params:set("rec_source", k) end
+      local cur = math.floor(pget("rec_source", 1) + 0.5)
+      if ctx.src_file then
+        if d < 0 then ctx.src_file = false end
+      elseif d > 0 and (cur == #SRC_NAMES or (cur == #SRC_NAMES - 1 and FOCUS + 1 == #SRC_NAMES)) then
+        ctx.src_file = true    -- past the last source: FILE, the browser at K1's release
+        ctx.say("FILE - LET GO OF K1 TO LOAD", false)
+      else
+        local k = clamp(cur + (d > 0 and 1 or -1), 1, #SRC_NAMES)
+        if k == FOCUS + 1 then k = k + (d > 0 and 1 or -1) end
+        if k >= 1 and k <= #SRC_NAMES then params:set("rec_source", k) end
+      end
     -- these address whichever track or send is selected, so they resolve to a
     -- param id at turn time rather than being fixed in ENC_MAP
     elseif id == "@route_amt" or id == "@trk_level" or id == "@trk_pan" or id == "@pop_send" then
@@ -4952,6 +5001,17 @@ function key(n, z)
       -- mark it RESOLVED (not just clear the arc) so the still-held K3's release
       -- doesn't fall into the dry/erase tap branch and fire DRY after the abort.
       ctx.k13_frame, ctx.k13_fired = nil, true
+    end
+    -- FILE on the source wheel lands at K1's release: the browser opens
+    -- (after the erase's abort above, so a held K1+K3 is still called off)
+    if z == 0 and ctx.src_file then
+      ctx.src_file = false
+      if PAGES[ctx.page] == "TAKE" and pget("rec", 0) ~= 1 then
+        redraw()
+        ctx.take_browse()
+        return
+      end
+      take_say("NOT WHILE REC", "LOAD waits until the take stops recording")
     end
     redraw()
     return

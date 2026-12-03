@@ -484,4 +484,53 @@ do
   ok(pb[14] > 0 and pb[15] > 0, "...while a real step still fills the bins between")
 end
 
+-- A PART OF A WAV AS A FILE OF ITS OWN (write_slice, the 138th change): the
+-- autosampler cuts each note out of the take's 24 bit dump at 16, 24 or 32
+do
+  local src = TMP .. "dump24.wav"
+  local N = 2000
+  local function smp(i, c) return (c == 1 and 1 or -1) * ((i * 4099) % 8000000 - 4000000) end
+  T.write_wav(src, 48000, 2, 24, N, smp)
+  local function frames_of(path, bits)
+    local f = assert(io.open(path, "rb")); local d = f:read("a"); f:close()
+    local at = d:find("data", 13, true)
+    local len = string.unpack("<I4", d, at + 4)
+    return d, at + 8, len
+  end
+  local function dec24(i, c) return smp(i, c) end
+  local ok24, n24 = M.write_slice(src, TMP .. "s24.wav", 100, 600, 24)
+  ok(ok24 and n24 == 500, "a 24 bit slice writes its frames")
+  local d, at, len = frames_of(TMP .. "s24.wav")
+  ok(len == 500 * 6, "...as 24 bit stereo")
+  local good = true
+  for k = 0, 499, 37 do
+    good = good and string.unpack("<i3", d, at + k * 6) == dec24(100 + k, 1)
+      and string.unpack("<i3", d, at + k * 6 + 3) == dec24(100 + k, 2)
+  end
+  ok(good, "...the same samples as the source, both channels")
+  local ok16 = M.write_slice(src, TMP .. "s16.wav", 100, 600, 16)
+  d, at, len = frames_of(TMP .. "s16.wav")
+  ok(ok16 and len == 500 * 4, "a 16 bit slice is 16 bit stereo")
+  good = true
+  for k = 0, 499, 37 do
+    for c = 1, 2 do
+      local v = string.unpack("<i2", d, at + k * 4 + (c - 1) * 2)
+      good = good and v == dec24(100 + k, c) // 256
+    end
+  end
+  ok(good, "...each sample the source's top 16 bits")
+  local ok32 = M.write_slice(src, TMP .. "s32.wav", 100, 600, 32)
+  d, at, len = frames_of(TMP .. "s32.wav")
+  ok(ok32 and len == 500 * 8 and string.unpack("<I2", d, 21) == 3, "a 32 bit slice is float stereo")
+  good = true
+  for k = 0, 499, 37 do
+    good = good and math.abs(string.unpack("<f", d, at + k * 8) - dec24(100 + k, 1) / 8388608) < 1e-6
+  end
+  ok(good, "...and holds the source's values")
+  local ch, dur, sr = M.wav_info(TMP .. "s32.wav")
+  ok(ch == 2 and sr == 48000 and math.abs(dur - 500 / 48000) < 1e-9, "...with a header the wav layer reads back")
+  ok(not M.write_slice(src, TMP .. "e.wav", 10, 10, 24), "an empty range writes nothing")
+  ok(not M.write_slice(src, TMP .. "e.wav", 0, 10, 20), "an unknown bit depth is refused")
+end
+
 T.report("main resampler OK")

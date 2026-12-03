@@ -265,6 +265,7 @@ local SCENE_EXCLUDE = {
   -- the autosampler: a pass that records, and how it plays the outboard
   "as_go", "as_port", "as_ch", "as_low", "as_high", "as_step", "as_vel",
   "as_hold", "as_wait", "as_tail", "as_floor",
+  "as_name", "as_save", "as_bits",
   -- UI cursors + the per-pad lock EDITORS (the locks themselves ride the
   -- padlock pset, not scenes)
   "seq_slice", "pad_voice", "pad_pitch",

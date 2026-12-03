@@ -4360,6 +4360,7 @@ do
   params:set("orbit_on", 0); params:set("motion_play", 0)
   params:set("stop_all", 0); params:set("rec", 0); params:set("pad_input", 0)
   params:set("track_sel", 1)
+  params:set("as_save", 1)   -- (a) to (g) are the pass alone: the save is (h)
   local function run_until_done(limit)
     for _ = 1, limit do
       _h.run_ticks(1)
@@ -4535,6 +4536,108 @@ do
   ok(#CTX.pad_notes < 21 and CTX.take_msg:find("FIT"), "...with the notes that fit, and says so")
   ok(CTX.pad_cuts[#CTX.pad_cuts] <= 1, "...inside the buffer")
   CTX.rec_amp = 0
+
+  -- (h) ON DISK (the 138th change): the pass is saved by itself when the scan
+  -- has moved the cuts. A folder for the instrument, a wav for each note that
+  -- sounded, the whole take and its notes. TAKE says MEM ONLY or DISK.
+  do
+    local dir = os.tmpname(); os.remove(dir); os.execute("mkdir -p '" .. dir .. "/audio'")
+    local real_audio, real_exists, real_read = _path.audio, util.file_exists, engine.read_file
+    _path.audio = dir .. "/audio/"
+    util.file_exists = function(p) local f = io.open(p, "rb"); if f then f:close() end; return f ~= nil end
+    local function size(p) local f = io.open(p, "rb"); if not f then return nil end
+      local n = f:seek("end"); f:close(); return n end
+    local function bytes(p) local f = assert(io.open(p, "rb")); local b = f:read("a"); f:close(); return b end
+    CTX.wav.onset_bounds = real_onset
+    sent = {}
+    params:set("as_low", 60); params:set("as_high", 63); params:set("as_wait", 1)
+    params:set("as_hold", 0.2); params:set("as_tail", 0.2)
+    params:set("as_save", 2); params:set("as_bits", 2); params:set("as_name", "")
+    CTX.rec_amp = 0
+    params:set("as_go", 1); params:set("as_go", 0)
+    local function ons() local n = 0
+      for _, e in ipairs(sent) do if e[1] == "on" then n = n + 1 end end
+      return n end
+    for _ = 1, 60 do if ons() >= 2 then break end; _h.run_ticks(1) end
+    ok(CTX.take_msg == "AUTO 2/4 C#4 - NO SOUND",
+      "a pass whose first note brought no level says NO SOUND while it runs (" .. tostring(CTX.take_msg) .. ")")
+    ok(CTX.auto_prog and CTX.auto_prog > 0 and CTX.auto_prog < 1, "...and it knows how far it is")
+    CTX.rec_amp = 0.5
+    for _ = 1, 60 do if ons() >= 3 then break end; _h.run_ticks(1) end
+    ok(CTX.take_msg == "AUTO 3/4 D4 - 1 SILENT", "...then counts the silent notes (" .. tostring(CTX.take_msg) .. ")")
+    ok(run_until_done(200), "the pass ends")
+    CTX.rec_amp = 0
+    ok(CTX.auto_prog == nil, "...and its line leaves")
+    ok(CTX.auto_word() == "MEM ONLY", "before the save TAKE reads MEM ONLY")
+    -- the dump of the take: a level everywhere, silence in the third slice
+    local c = CTX.pad_cuts
+    local total = CTX.BUF_SECS * 48000
+    local fr = function(k) return math.floor(c[k] * total) end
+    local dump = dir .. "/dump.wav"
+    T.write_wav(dump, 48000, 2, 24, fr(5) + 2400,
+      function(i) return (i >= fr(3) and i < fr(4)) and 0 or 2097152 end)
+    local scan = scans[#scans]
+    T.finish(function() scan(dump) end)
+    ok(CTX.take_msg == "SAVED 3 NOTES, 1 SILENT", "the save says what it wrote (" .. tostring(CTX.take_msg) .. ")")
+    local d1 = dir .. "/audio/four/AUTO-001/"
+    ok(size(d1 .. "AUTO-001_060_C4.wav") == 44 + (fr(2) - fr(1)) * 6,
+      "a note is a stereo wav of its slice at 24 bits, named by its note")
+    ok(string.unpack("<i3", bytes(d1 .. "AUTO-001_060_C4.wav"), 45) == 2097152
+      and string.unpack("<i3", bytes(d1 .. "AUTO-001_063_D#4.wav"), 48) == 2097152,
+      "...with the take's own samples, both sides")
+    ok(size(d1 .. "AUTO-001_061_C#4.wav") and size(d1 .. "AUTO-001_063_D#4.wav"), "...every note that sounded")
+    ok(size(d1 .. "AUTO-001_062_D4.wav") == nil, "...and a silent note gets no file")
+    ok(size(d1 .. "AUTO-001.wav") == 44 + fr(5) * 6, "the whole take is beside them, from the buffer's start")
+    ok(size(d1 .. "AUTO-001.four"), "...with its notes and cuts")
+    ok(CTX.auto_word() == "DISK AUTO-001" and CTX.auto_prog == nil, "TAKE reads DISK and the folder")
+    local saved_cuts = CTX.pad_cuts
+    -- a name, 16 bits: the folder is the name, and nothing is overwritten
+    params:set("as_name", "JU NO"); params:set("as_bits", 1)
+    CTX.pad_cuts = c
+    T.finish(function() scan(dump) end)
+    local b = bytes(dir .. "/audio/four/JU_NO/JU_NO_060_C4.wav")
+    ok(string.unpack("<I2", b, 35) == 16 and string.unpack("<i2", b, 45) == 8192,
+      "16 bit: the name is the folder, and the samples are the take's")
+    params:set("as_bits", 3)
+    CTX.pad_cuts = c
+    T.finish(function() scan(dump) end)
+    b = bytes(dir .. "/audio/four/JU_NO-002/JU_NO-002_060_C4.wav")
+    ok(string.unpack("<I2", b, 21) == 3 and string.unpack("<I2", b, 35) == 32
+      and string.unpack("<f", b, 59) == 0.25 and #b == 58 + (fr(2) - fr(1)) * 8,
+      "32 float: a second pass of one name gets its own folder (-002)")
+    local ch, dur, sr = CTX.wav.wav_info(dir .. "/audio/four/JU_NO-002/JU_NO-002.wav")
+    ok(ch == 2 and sr == 48000 and math.abs(dur - fr(5) / 48000) < 1e-6, "...and four reads the float file back")
+    -- save off: the pass stays in memory, and says so
+    params:set("as_save", 1)
+    CTX.pad_cuts = c
+    T.finish(function() scan(dump) end)
+    ok(CTX.take_msg == "AUTO: 3 NOTES, 1 SILENT" and CTX.auto_word() == "MEM ONLY",
+      "with save to disk off the take is MEM ONLY")
+    -- a card that cannot be written
+    params:set("as_save", 2)
+    _path.audio = "/nonexistent/audio/"
+    CTX.pad_cuts = c
+    T.finish(function() scan(dump) end)
+    ok(CTX.take_msg == "AUTO: SAVE FAILED" and CTX.auto_word() == "MEM ONLY",
+      "a save that fails says so, and TAKE reads MEM ONLY")
+    _path.audio = dir .. "/audio/"
+    -- the whole take, loaded again, brings its notes and cuts
+    engine.read_file = function() end
+    params:set("pad_input", 0)
+    CTX.load_sample(d1 .. "AUTO-001.wav")
+    ok(CTX.pad_notes and #CTX.pad_notes == 4 and CTX.pad_notes[1] == 60 and CTX.pad_notes[4] == 63,
+      "loading a saved pass's whole take brings the notes back")
+    local same = CTX.pad_cuts and #CTX.pad_cuts == 5
+    for k = 1, 5 do same = same and math.abs(CTX.pad_cuts[k] - saved_cuts[k]) < 1e-8 end
+    ok(same, "...with the cuts on their attacks")
+    ok(params:get("pad_input") == 1 and CTX.auto_word() == "DISK AUTO-001", "...the keys play it, and TAKE reads DISK")
+    CTX.load_sample(d1 .. "AUTO-001_060_C4.wav")
+    ok(CTX.pad_notes == nil and CTX.auto_word() == nil, "one note's file is a plain sample")
+    engine.read_file = real_read
+    _path.audio, util.file_exists = real_audio, real_exists
+    os.execute("rm -rf '" .. dir .. "'")
+    T.pulse("clear_rec")
+  end
 
   CTX.pads_uncut()
   params:set("pad_input", 0); params:set("pre_level", 0); params:set("rec_wait", 0)
@@ -6127,6 +6230,25 @@ do
   ok(set_id == "/home/we/dust/audio/x.wav", "...a file goes to the focused track's file param (t3_file)")
   CTX.wave_any = true
   ok(CTX.key_def(3) ~= CTX.TAKE_LOAD, "a TAKE with material keeps SNAP on K3")
+  -- LOAD OVER A TAKE (the 138th change): one step past MIX the source wheel
+  -- (K1+E3) reads FILE, and K1's release opens the browser
+  local src0 = params:get("rec_source")
+  params:set("rec_source", 1)
+  seen.cb = nil; CTX.browsing = false
+  key(1, 1)
+  for _ = 1, 4 do enc(3, 1) end
+  ok(params:get("rec_source") == 6 and not CTX.src_file, "K1+E3 walks the sources to MIX, past the focus")
+  enc(3, 1)
+  ok(CTX.src_file and params:get("rec_source") == 6, "one step more is FILE, and the source stays")
+  enc(3, -1)
+  ok(not CTX.src_file and params:get("rec_source") == 6, "a step back leaves FILE")
+  key(1, 0)
+  ok(seen.cb == nil and not CTX.browsing, "...and K1's release then opens nothing")
+  key(1, 1); enc(3, 1); key(1, 0)
+  ok(seen.cb ~= nil and CTX.browsing and not CTX.src_file, "K1 released on FILE opens the file browser")
+  if seen.cb then seen.cb("cancel") end
+  ok(not CTX.browsing, "...and a cancel gives the screen back")
+  params:set("rec_source", src0)
   CTX.wave_any = wa
   package.loaded.fileselect = nil
   params:set("track_sel", 1)

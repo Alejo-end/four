@@ -427,6 +427,8 @@ for i = 1, 8 do
   SLOT_STR.b[i] = i .. " B"
 end
 local function fmt_value(id)
+  -- past the last source the wheel reads FILE (the 138th change)
+  if id == "@rec_src" and C.src_file then return M.TK.FILE end
   -- compound encoder targets ("@") read as their anchor param
   if id and C.enc_target then id = C.enc_target(id) end
   -- the tempo is the clock's, a param of the norns (none offscreen)
@@ -855,7 +857,8 @@ local function take_top_row(frame, rec, armed)
   -- it writes: REC is the footer's word, the blinking cell and the flag, and
   -- a second REC here said it twice
   local src = C.SRC_NAMES and C.SRC_NAMES[floor(pget("rec_source", 1) + 0.5)] or "IN"
-  if rec or armed then U.t_chip(src, rec and not C.rec_waiting)
+  if C.src_file then U.t_chip(M.TK.FILE, true)
+  elseif rec or armed then U.t_chip(src, rec and not C.rec_waiting)
   else U.t_tag(src, U.LAB + 1) end
   if rec then
     if C.sync_stop then
@@ -874,6 +877,13 @@ local function take_top_row(frame, rec, armed)
       if pget("pre_level", 0) > 0.001 then U.t_word("DUB") end
       if pget("resample", 0) > 0 then U.t_word("RSMP") end
       if pget("regen", 0) > 0 then U.t_word("REGN") end
+      -- an autosample's take (the 138th change): MEM ONLY while it is in the
+      -- track's memory alone, DISK and its folder once its files are written
+      local w, short, l = C.auto_word()
+      if w then
+        if U.tx + text_w(w, 1) > 100 then w = short end
+        U.t_word(w, l)
+      end
     end
   end
   local wb = floor(pget("win_beats", 1) + 0.5)
@@ -887,6 +897,7 @@ local function take_top_row(frame, rec, armed)
 end
 
 M.TK.EMPTY, M.TK.LOAD, M.TK.WAIT = "EMPTY - K2 REC", "OR K3 LOAD", "WAIT"
+M.TK.FILE = "FILE"
 -- THE COUNT (the 113th change): where the window's length stands at rest,
 -- the seconds of the pass at 2x (1x when the title row's words leave no
 -- room), WAIT while it waits for sound, or four pips that fill to the bar
@@ -4538,7 +4549,11 @@ function M.redraw()
   draw_header()
   draw_body()
   if C.pick and C.pick.page == C.page then M.draw_pick() end
-  U.draw_say()
+  -- an autosample's pass and its save hold the say: a line along its foot
+  -- is how far they are (the 138th change)
+  if U.draw_say() and C.auto_prog then
+    U.R(0, 20, max(1, floor(C.auto_prog * 128 + 0.5)), 1, U.VAL)
+  end
   -- (not on TRACKS and MASTER: K1 there is a whole layer of its own)
   if C.alt and not C.mix_pop and not C.pick and not M.K1_PAGE[PAGES[C.page]] then
     M.draw_hflag_list()

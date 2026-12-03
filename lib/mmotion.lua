@@ -152,6 +152,7 @@ local MOTION_EXCLUDE = {
   -- the autosampler: a pass that records, and how it plays the outboard
   "as_go", "as_port", "as_ch", "as_low", "as_high", "as_step", "as_vel",
   "as_hold", "as_wait", "as_tail", "as_floor",
+  "as_name", "as_save", "as_bits",
   -- PARAMS-only discretes: no performance surface reaches them
   "grain_shape", "warp_overlaps", "tape_fade",
   "t2_grain_shape", "t2_warp_overlaps",

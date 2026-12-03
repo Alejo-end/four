@@ -660,31 +660,84 @@ PARAMS > beat repeat is a stutter on the clock. Hold `beat repeat`, and the engi
 the last division of what you hear until you let go. `repeat length` runs from a half note
 to a 32nd.
 
+### Autosample
+
 PARAMS > take - autosample turns other gear into a multisample. four plays every note of
 a range out of a MIDI port, records what comes back on the line input into one new take on
-the focused track, and cuts each note on its own attack. A MIDI keyboard then plays the
-take polyphonically: each key plays the nearest sampled note, retuned by the difference.
+the focused track, and cuts each note on its own attack. Then it saves the notes to the
+card. A MIDI keyboard plays the take polyphonically: each key plays the nearest sampled
+note, retuned by the difference.
 
 1. Connect a norns MIDI port to the gear's MIDI in. The port is any device in SYSTEM >
    DEVICES > MIDI: a synth on USB, or a USB MIDI interface with DIN or TRS jacks.
 2. Connect the gear's audio out to four's line input.
-3. Set `autosample midi port`, `autosample channel`, `lowest note`, `highest note` and
-   `semitones apart` (1 samples every note).
-4. Set `next note after`. TIME holds each note for `note length` and records
+3. Pick the track on TRACKS. The pass replaces that track's take.
+4. In PARAMS > take - autosample, set `instrument name` if you want one (K3 on
+   it opens norns's text entry: pick each letter with the encoders and K3, then OK). With
+   no name the passes are called AUTO-001, AUTO-002
+   and so on.
+5. Set `midi port`, `midi channel`, `lowest note`, `highest note` and `sample every
+   (semitones)` (1 samples every note, 3 every minor third).
+6. Set `next note after`. TIME holds each note for `note length` and records
    `release time` after it. DECAY holds each note for `note length` and waits until the
-   level falls under `decay floor`, at most `release time`.
-5. Press `autosample`. Press it again to stop the pass.
+   level falls under `decay: quiet under`, at most `release time`.
+7. Press `start / stop`. Press it again to stop the pass.
 
-Pressed in PARAMS, `autosample` leaves the menu for TAKE, which shows each note as it goes
-out. If PARAMS > LEVELS > input is off, the pass is refused with `AUTO: INPUT IS OFF`.
+The pass shows on TAKE. Pressed in PARAMS, `start / stop` leaves the menu for TAKE.
+
+- While it runs, the title row reads the note that plays (`AUTO 6/25 F3`), and the line
+  under it grows to the right as the pass goes on. The two thin lines at the bottom are
+  the input level. If a note brings no level, the row says so at the next note
+  (`- NO SOUND` while nothing has come back yet, `- 2 SILENT` after that), so you can
+  stop a pass that records nothing.
+- When the last note ends, four finds each note's attack (a few seconds), and then saves.
+  The row reads `SAVING AUTO-001` with the same line, then `SAVED 25 NOTES`. The log
+  (maiden) names the folder.
+- At rest the title row says where the take is. `MEM ONLY` (bright): the take is in the
+  track's memory alone, and a restart loses it. `DISK AUTO-001` (dim): its files are on
+  the card, in that folder.
+
+The files are in `dust/audio/four/<name>/`:
+
+- `<name>_060_C4.wav` and so on: one stereo file for each note that sounded, named by its
+  MIDI note number and its note name. A silent note gets no file.
+- `<name>.wav`: the whole take.
+- `<name>.four`: the notes and the cuts, as text. When you load `<name>.wav` into a track
+  (see LOAD below), four reads this file and the keyboard plays the multisample again.
+
+A folder is never written into twice. A second pass with the name JUNO goes to JUNO-002.
+
+`save to disk` OFF keeps the pass in memory only. `bit depth (save, export)` is 16, 24 or
+32 float, and `export take (wav)` uses it too. The engine hands the take to the script at
+24 bits. So 24 is exact, 16 is that rounded (no dither), and a 32 float file holds the
+same 24 bits in a float format: it is for a sampler that wants float files, not for more
+depth.
+
+What the pass can say:
+
+| TAKE says | It means |
+|---|---|
+| `AUTO: INPUT IS OFF` | PARAMS > LEVELS > input is at the bottom. Turn it up. |
+| `AUTO: NO MIDI ON PORT 1` | Nothing is on that port in SYSTEM > DEVICES > MIDI. |
+| `AUTO: 70 S, TOO LONG` | The range does not fit in the track's 60 seconds. Fewer notes, a larger step or shorter notes. |
+| `AUTO: STOP IS ON`, `AUTO: REC IS ON` | Start the sound (K1+K2), or stop the take that records. |
+| `AUTO: STILL SAVING` | The last pass is still being written. Wait for `SAVED`. |
+| `AUTO: NOTHING CAME BACK` | Every note was silent: the MIDI or the audio is not connected. Nothing is saved. |
+| `SAVED 23 NOTES, 2 SILENT` | Two notes brought no sound (out of the gear's range?). |
+| `AUTO: 9 OF 25 FIT` | DECAY only: the track was full, and the pass kept the notes that fit. |
+| `AUTO: SAVE FAILED`, `AUTO: NOT SAVED` | The files were not written (the log says why). The take is still in the track: `export take (wav)` or a PSET save keeps it. |
 
 A track holds 60 seconds. With TIME, a range that does not fit is refused. With DECAY,
-the pass ends when the track is full and keeps the notes that fit. TAKE shows each note
-as it goes out, and then how many notes came back. `NOTHING CAME BACK` means that the
-MIDI or the audio is not connected. For the pass, overdub, resample and start on sound
-go to 0, and they come back after. The pass turns `pad input` on. PADS shows the
-notes, and the slices ride the PSET with the take. AUTOSAMPLE has not yet run with real
+the pass ends when the track is full. For the pass, overdub, resample and start on sound
+go to 0, and they come back after. The pass turns `pad input` on. PADS shows the notes,
+and the slices also ride the PSET with the take. AUTOSAMPLE has not yet run with real
 gear.
+
+LOAD: on an empty TAKE, K3 opens norns's file browser. On a TAKE that holds material,
+hold K1 and turn E3 (SRC) to the right, one step past MIX. It reads FILE. Let go of K1,
+and the browser opens. The file replaces the take, and K3 held (UNDO) brings the old take
+back. The browser opens in `dust/audio/four`, where the passes are, and K2 goes up to
+`dust/audio`.
 
 PARAMS > mixer faders makes eight faders of a MIDI controller the mixer (not yet tried with
 a controller). `fader channel` is OFF at first. Set it to the controller's channel and `first fader cc` to the CC of its first fader.

@@ -7157,3 +7157,50 @@ every message of the pass was in the title row of TAKE, under the menu.
   MIDI device there.
 - test_control: the refusal, the menu left for TAKE, a press outside the menu stays.
 - Lua only.
+
+## The 138th change: AUTOSAMPLE saves to disk and shows its pass, LOAD over a take (2026-12-03)
+
+The user autosamples several instruments tomorrow. A pass lived in the track's memory
+only, its files came with a PSET save or `export take (wav)`, and TAKE did not say which
+of the two it was. LOAD opened only from an empty TAKE.
+
+- **Saved by itself.** When the scan has moved the cuts onto the attacks, the pass is
+  written to `dust/audio/four/<name>/`: one stereo wav for each note that sounded
+  (`<name>_060_C4.wav`), the whole take (`<name>.wav`) and its notes and cuts as text
+  (`<name>.four`). `as_name` (a text param) is the folder. Empty, the folders are
+  AUTO-001 and up. A folder that exists is never written into: JUNO, then JUNO-002.
+  `as_save` OFF keeps the pass in memory.
+- **No engine command.** The files are cut by the wav layer (`Mwav.write_slice`) from the
+  dump the scan already makes, in the scan's own background job, so no frame waits and
+  `count: 211` stays. `scan_take` takes a fourth argument, called when there is no dump.
+- **Bit depth** (`as_bits`: 16, 24, 32 float), for the save and for `export take (wav)`.
+  The engine's `write_take` writes `int24`, so 24 is exact, 16 is that rounded with no
+  dither, and 32 float holds the same 24 bits. A float file with more than 24 bits needs
+  an engine change: `write_take` with a third argument for the sample format (`"float"`)
+  and `ctx.TAKE_BYTES` following it. Not done: the engine stays as it is.
+- **TAKE says where the take is.** At rest the title row reads `MEM ONLY` (bright) for an
+  autosample's take that is in memory alone, and `DISK <name>` (dim) once its files are
+  written. The says: `SAVING <name>`, `SAVED 25 NOTES`, `SAVED 23 NOTES, 2 SILENT`,
+  `AUTO: SAVE FAILED`, `AUTO: NOT SAVED`, `AUTO: STILL SAVING`. The log names the folder.
+- **The pass on TAKE.** A line along the foot of the say grows with the pass and with the
+  save (`ctx.auto_prog`). A note that brought no level is counted while the pass runs:
+  `AUTO 2/25 C#3 - NO SOUND`, then `- 2 SILENT`. The scan's count after the pass decides.
+- **The params read as steps.** `start / stop`, `instrument name`, `save to disk`,
+  `bit depth (save, export)`, `midi port`, `midi channel`, `sample every (semitones)`,
+  `decay: quiet under`. No id changed. The group holds 14.
+- **A saved pass loads back.** A file that lands in a track with a `.four` beside it
+  brings its notes and cuts, turns `pad input` on, and TAKE reads `DISK <name>`.
+- **LOAD over a take.** K1+E3 (SRC) one step past MIX reads FILE (`ctx.src_file`, the
+  chip, the value pop, the say `FILE - LET GO OF K1 TO LOAD`), and K1's release opens the
+  browser. A step back leaves it. The load goes through the file param as before, so
+  `buffer_replaced()` and the UNDO mark run, and K3 held brings the take back.
+- **The browser opens in dust/audio/four** when that folder exists, one step under its
+  root, so K2 goes up to dust/audio. norns's `fileselect` has no argument for this: its
+  `folders`, `depth` and `getlist` are set under pcall (read in norns's source on
+  GitHub), and it lists sound files only (`"audio"`).
+- test_control: the hint and the line during a pass, the files at 16, 24 and 32 bits with
+  their sizes and samples, the names, save off, a save that fails, the load back with its
+  notes, the source wheel's FILE and the browser.
+- Lua only. Not run with gear, and the save has not run on the norns.
+- The review: FILE's release comes after the K1+K3 erase's abort, so an erase held with it is still called off, and FILE while a take records says `NOT WHILE REC` instead of nothing.
+- A 16 bit save from the 24 bit dump drops each sample's low byte in one `gsub` instead of decoding it in Lua: 10 s of audio take 0.10 s on the Mac (0.19 s at 32 float, 0.01 s at 24). test_wav proves `write_slice` at all three depths, the empty range and an unknown depth.

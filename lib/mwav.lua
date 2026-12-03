@@ -311,7 +311,7 @@ local function open_src(path)
   local bps = bits // 8
   local fbytes = ch * bps
   return { f = f, dpos = dpos, ch = ch, bps = bps, fbytes = fbytes, sr = sr,
-           dec = dec, frames = floor(dlen / fbytes), path = path }
+           afmt = afmt, dec = dec, frames = floor(dlen / fbytes), path = path }
 end
 
 local function close_src(s) if s and s.f then s.f:close(); s.f = nil end end
@@ -633,6 +633,89 @@ function M.interleave_wav(pathL, pathR, out, yield)
   end
   fL:close(); fR:close(); of:close()
   return true
+end
+
+-- A PART OF A WAV AS A FILE OF ITS OWN (the 138th change): frames `from` up to
+-- `to` (0-based, `to` not included) of `path`, as a stereo wav at `bits`: 16
+-- or 24 (PCM) or 32 (float). The autosampler writes one file for each note
+-- this way, from the dump of the take, so no engine command is needed.
+-- 16 bits are rounded with no dither, or truncated when the source is 24 bit stereo. 32 is float, and holds exactly what the
+-- source held: the dump is 24 bits, so a float file carries those 24 bits.
+-- returns true, frames written — or nil, err. A file that failed is removed.
+M.SLICE_FMT = { [16] = { 1, "i2", 32768, 32767 }, [24] = { 1, "i3", 8388608, 8388607 },
+  [32] = { 3, "f" } }
+function M.write_slice(path, out_path, from, to, bits, yield)
+  local fmt = M.SLICE_FMT[bits]
+  if not fmt then return nil, "no such bit depth " .. tostring(bits) end
+  local src, err = open_src(path)
+  if not src then return nil, err end
+  from = clamp(floor(from), 0, src.frames)
+  to = clamp(floor(to), 0, src.frames)
+  local n = to - from
+  if n < 1 then close_src(src); return nil, "range is empty" end
+  local of = io.open(out_path, "wb")
+  if not of then close_src(src); return nil, "cannot write " .. tostring(out_path) end
+  local tag, code, scale, peak = fmt[1], fmt[2], fmt[3], fmt[4]
+  local fb = bits // 8 * 2                       -- bytes in a stereo frame
+  local datalen = n * fb
+  -- a float file carries the long fmt chunk and a fact chunk (the frames)
+  local head = tag == 3 and 58 or 44
+  of:write("RIFF", string.pack("<I4", head - 8 + datalen), "WAVE",
+    "fmt ", string.pack("<I4", tag == 3 and 18 or 16), string.pack("<I2", tag),
+    string.pack("<I2", 2), string.pack("<I4", src.sr), string.pack("<I4", src.sr * fb),
+    string.pack("<I2", fb), string.pack("<I2", bits))
+  if tag == 3 then
+    of:write(string.pack("<I2", 0), "fact", string.pack("<I4", 4), string.pack("<I4", n))
+  end
+  local okw = of:write("data", string.pack("<I4", datalen))
+  local CH = 4096
+  local full = "<" .. string.rep(code, CH * 2)
+  local L, R, v = {}, {}, {}
+  local i, since = 0, 0
+  -- the take's dump is 24 bit stereo already: at 24 bits its bytes are copied
+  -- as they are, with nothing decoded (the usual case, and the fast one). At
+  -- 16 bits each sample drops its low byte, in one gsub (C, not Lua, walks
+  -- the bytes): a truncation, at most one step of 16 bits under the rounding
+  local raw = (bits == 24 or bits == 16) and src.afmt == 1 and src.bps == 3 and src.ch == 2
+  local sb = src.fbytes
+  if raw then src.f:seek("set", src.dpos + from * sb) end
+  while okw and i < n do
+    local m = min(CH, n - i)
+    if raw then
+      local chunk = src.f:read(m * sb) or ""
+      if #chunk < m * sb then chunk = chunk .. string.rep("\0", m * sb - #chunk) end
+      if bits == 16 then chunk = chunk:gsub(".(..)", "%1") end
+      okw = of:write(chunk)
+      i = i + m
+      since = since + 1
+      if yield and since >= 8 then since = 0; yield() end
+      goto continue
+    end
+    read_frames(src, from + i, m, L, R)
+    if tag == 3 then
+      for k = 1, m do v[2 * k - 1] = L[k]; v[2 * k] = R[k] end
+    else
+      for k = 1, m do
+        v[2 * k - 1] = clamp(floor(L[k] * scale + 0.5), -scale, peak)
+        v[2 * k] = clamp(floor(R[k] * scale + 0.5), -scale, peak)
+      end
+    end
+    okw = of:write(string.pack(m == CH and full or ("<" .. string.rep(code, m * 2)),
+      table.unpack(v, 1, m * 2)))
+    i = i + m
+    since = since + 1
+    if yield and since >= 2 then since = 0; yield() end
+    ::continue::
+  end
+  close_src(src)
+  -- a write that fails (a full card) returns nil: the part file must not stay
+  -- and look like a note
+  local okc = of:close()
+  if not (okw and okc) then
+    os.remove(out_path)
+    return nil, "the write failed (is the card full?)"
+  end
+  return true, n
 end
 
 return M

@@ -89,6 +89,11 @@ its day. The device runs 199 since 2026-11-21; 211 is not on it yet.
 - AUTOSAMPLE (lib/msample.lua, PARAMS > take - autosample): every note of a range
   goes out of a MIDI port, comes back on the line input into one take, and is cut on
   its attack. A MIDI keyboard then plays the take as a multisample (`ctx.pad_notes`).
+  Since the 138th change the pass is saved by itself to `dust/audio/four/<name>/` (one wav
+  for each note, the whole take, its notes in `<name>.four`), at `as_bits`, cut in Lua from
+  the take's dump (the engine writes `int24`: a true float file needs an engine change).
+  TAKE reads `MEM ONLY` or `DISK <name>`. LOAD over a take: K1+E3 one step past MIX (FILE),
+  then let go of K1.
 - TRACKS (the seventy-third and seventy-fourth changes): E3 is the level in steps of
   0.5 dB, K2 MUTE, held SOLO, K3 VOICE, held THE PICKER (OFF is in its wheel). The bar is each track's meter. Since the
   ninety-third change each row also shows the pan, and K1 held draws the sends on the rows.
@@ -294,6 +299,7 @@ stock UGens. The DSP plan and its measurements: doc/dsp-plan.md.
 | 129th: full words at rest on VOICE (DETUNE, FEED), doc/plan.md brought up to date (Lua, test tools, documents) | yes, 2026-11-30, loaded (branch `words`), not walked | nothing to hear |
 | 130th: the website's clips: the opening hands off to TAKE, EFFECT's nine types, `voice_live`, the captions (test tools) | nothing on the device changes | nothing to hear |
 | 131st: the opening's flight lights the focused track's cell, not always track 1 (Lua); the clips loop with no seam: no ghost of the page pop, no held frame, a real 6 s take, EFFECT's wrap crossfades, `voice_live` lands settled (test tools) | yes, 2026-11-30, loaded, the opening not looked at | nothing to hear |
+| 138th: AUTOSAMPLE saves each pass to `dust/audio/four/<name>/` (a wav for each note, the whole take, `<name>.four`), `as_name`, `as_save`, `as_bits` (16, 24, 32 float, also for the export), TAKE reads `MEM ONLY` or `DISK <name>`, the pass's line and its silent count, a saved pass loads back with its notes, LOAD over a take (K1+E3 past MIX is FILE, K1's release opens the browser, in dust/audio/four) (Lua, test tools, documents) | no: the norns was not on the network on 2026-12-03. Deploy, reload, and run one save there | no. Never run with gear |
 | 132nd: VOICE with K1 held in the manual (`voice-grain-k1.png`, `voice-live-k1.png`), the gallery renders the grain variant | documents only | |
 | 133rd: the screen as GIFs (test/uisim/gifs.py, doc/gifs/), EFFECT's clip with all ten machines, the README's device picture on the shield XL in its black case (documents, test tools) | documents only | |
 | 135th: VOICE's machines drawn again: the take a comb, the head a hairline, WARP's bells, PV's capped bars, CLOUD a matrix of dots, LIVE a loop with two straight runs (Lua, test tools, documents) | no | nothing to hear |

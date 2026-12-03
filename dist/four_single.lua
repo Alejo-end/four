@@ -3179,6 +3179,7 @@ local MOTION_EXCLUDE = {
   -- the autosampler: a pass that records, and how it plays the outboard
   "as_go", "as_port", "as_ch", "as_low", "as_high", "as_step", "as_vel",
   "as_hold", "as_wait", "as_tail", "as_floor",
+  "as_name", "as_save", "as_bits",
   -- PARAMS-only discretes: no performance surface reaches them
   "grain_shape", "warp_overlaps", "tape_fade",
   "t2_grain_shape", "t2_warp_overlaps",
@@ -5060,6 +5061,7 @@ local SCENE_EXCLUDE = {
   -- the autosampler: a pass that records, and how it plays the outboard
   "as_go", "as_port", "as_ch", "as_low", "as_high", "as_step", "as_vel",
   "as_hold", "as_wait", "as_tail", "as_floor",
+  "as_name", "as_save", "as_bits",
   -- UI cursors + the per-pad lock EDITORS (the locks themselves ride the
   -- padlock pset, not scenes)
   "seq_slice", "pad_voice", "pad_pitch",
@@ -6598,7 +6600,7 @@ local function open_src(path)
   local bps = bits // 8
   local fbytes = ch * bps
   return { f = f, dpos = dpos, ch = ch, bps = bps, fbytes = fbytes, sr = sr,
-           dec = dec, frames = floor(dlen / fbytes), path = path }
+           afmt = afmt, dec = dec, frames = floor(dlen / fbytes), path = path }
 end
 
 local function close_src(s) if s and s.f then s.f:close(); s.f = nil end end
@@ -6920,6 +6922,89 @@ function M.interleave_wav(pathL, pathR, out, yield)
   end
   fL:close(); fR:close(); of:close()
   return true
+end
+
+-- A PART OF A WAV AS A FILE OF ITS OWN (the 138th change): frames `from` up to
+-- `to` (0-based, `to` not included) of `path`, as a stereo wav at `bits`: 16
+-- or 24 (PCM) or 32 (float). The autosampler writes one file for each note
+-- this way, from the dump of the take, so no engine command is needed.
+-- 16 bits are rounded with no dither, or truncated when the source is 24 bit stereo. 32 is float, and holds exactly what the
+-- source held: the dump is 24 bits, so a float file carries those 24 bits.
+-- returns true, frames written — or nil, err. A file that failed is removed.
+M.SLICE_FMT = { [16] = { 1, "i2", 32768, 32767 }, [24] = { 1, "i3", 8388608, 8388607 },
+  [32] = { 3, "f" } }
+function M.write_slice(path, out_path, from, to, bits, yield)
+  local fmt = M.SLICE_FMT[bits]
+  if not fmt then return nil, "no such bit depth " .. tostring(bits) end
+  local src, err = open_src(path)
+  if not src then return nil, err end
+  from = clamp(floor(from), 0, src.frames)
+  to = clamp(floor(to), 0, src.frames)
+  local n = to - from
+  if n < 1 then close_src(src); return nil, "range is empty" end
+  local of = io.open(out_path, "wb")
+  if not of then close_src(src); return nil, "cannot write " .. tostring(out_path) end
+  local tag, code, scale, peak = fmt[1], fmt[2], fmt[3], fmt[4]
+  local fb = bits // 8 * 2                       -- bytes in a stereo frame
+  local datalen = n * fb
+  -- a float file carries the long fmt chunk and a fact chunk (the frames)
+  local head = tag == 3 and 58 or 44
+  of:write("RIFF", string.pack("<I4", head - 8 + datalen), "WAVE",
+    "fmt ", string.pack("<I4", tag == 3 and 18 or 16), string.pack("<I2", tag),
+    string.pack("<I2", 2), string.pack("<I4", src.sr), string.pack("<I4", src.sr * fb),
+    string.pack("<I2", fb), string.pack("<I2", bits))
+  if tag == 3 then
+    of:write(string.pack("<I2", 0), "fact", string.pack("<I4", 4), string.pack("<I4", n))
+  end
+  local okw = of:write("data", string.pack("<I4", datalen))
+  local CH = 4096
+  local full = "<" .. string.rep(code, CH * 2)
+  local L, R, v = {}, {}, {}
+  local i, since = 0, 0
+  -- the take's dump is 24 bit stereo already: at 24 bits its bytes are copied
+  -- as they are, with nothing decoded (the usual case, and the fast one). At
+  -- 16 bits each sample drops its low byte, in one gsub (C, not Lua, walks
+  -- the bytes): a truncation, at most one step of 16 bits under the rounding
+  local raw = (bits == 24 or bits == 16) and src.afmt == 1 and src.bps == 3 and src.ch == 2
+  local sb = src.fbytes
+  if raw then src.f:seek("set", src.dpos + from * sb) end
+  while okw and i < n do
+    local m = min(CH, n - i)
+    if raw then
+      local chunk = src.f:read(m * sb) or ""
+      if #chunk < m * sb then chunk = chunk .. string.rep("\0", m * sb - #chunk) end
+      if bits == 16 then chunk = chunk:gsub(".(..)", "%1") end
+      okw = of:write(chunk)
+      i = i + m
+      since = since + 1
+      if yield and since >= 8 then since = 0; yield() end
+      goto continue
+    end
+    read_frames(src, from + i, m, L, R)
+    if tag == 3 then
+      for k = 1, m do v[2 * k - 1] = L[k]; v[2 * k] = R[k] end
+    else
+      for k = 1, m do
+        v[2 * k - 1] = clamp(floor(L[k] * scale + 0.5), -scale, peak)
+        v[2 * k] = clamp(floor(R[k] * scale + 0.5), -scale, peak)
+      end
+    end
+    okw = of:write(string.pack(m == CH and full or ("<" .. string.rep(code, m * 2)),
+      table.unpack(v, 1, m * 2)))
+    i = i + m
+    since = since + 1
+    if yield and since >= 2 then since = 0; yield() end
+    ::continue::
+  end
+  close_src(src)
+  -- a write that fails (a full card) returns nil: the part file must not stay
+  -- and look like a note
+  local okc = of:close()
+  if not (okw and okc) then
+    os.remove(out_path)
+    return nil, "the write failed (is the card full?)"
+  end
+  return true, n
 end
 
 return M
@@ -7355,6 +7440,8 @@ for i = 1, 8 do
   SLOT_STR.b[i] = i .. " B"
 end
 local function fmt_value(id)
+  -- past the last source the wheel reads FILE (the 138th change)
+  if id == "@rec_src" and C.src_file then return M.TK.FILE end
   -- compound encoder targets ("@") read as their anchor param
   if id and C.enc_target then id = C.enc_target(id) end
   -- the tempo is the clock's, a param of the norns (none offscreen)
@@ -7783,7 +7870,8 @@ local function take_top_row(frame, rec, armed)
   -- it writes: REC is the footer's word, the blinking cell and the flag, and
   -- a second REC here said it twice
   local src = C.SRC_NAMES and C.SRC_NAMES[floor(pget("rec_source", 1) + 0.5)] or "IN"
-  if rec or armed then U.t_chip(src, rec and not C.rec_waiting)
+  if C.src_file then U.t_chip(M.TK.FILE, true)
+  elseif rec or armed then U.t_chip(src, rec and not C.rec_waiting)
   else U.t_tag(src, U.LAB + 1) end
   if rec then
     if C.sync_stop then
@@ -7802,6 +7890,13 @@ local function take_top_row(frame, rec, armed)
       if pget("pre_level", 0) > 0.001 then U.t_word("DUB") end
       if pget("resample", 0) > 0 then U.t_word("RSMP") end
       if pget("regen", 0) > 0 then U.t_word("REGN") end
+      -- an autosample's take (the 138th change): MEM ONLY while it is in the
+      -- track's memory alone, DISK and its folder once its files are written
+      local w, short, l = C.auto_word()
+      if w then
+        if U.tx + text_w(w, 1) > 100 then w = short end
+        U.t_word(w, l)
+      end
     end
   end
   local wb = floor(pget("win_beats", 1) + 0.5)
@@ -7815,6 +7910,7 @@ local function take_top_row(frame, rec, armed)
 end
 
 M.TK.EMPTY, M.TK.LOAD, M.TK.WAIT = "EMPTY - K2 REC", "OR K3 LOAD", "WAIT"
+M.TK.FILE = "FILE"
 -- THE COUNT (the 113th change): where the window's length stands at rest,
 -- the seconds of the pass at 2x (1x when the title row's words leave no
 -- room), WAIT while it waits for sound, or four pips that fill to the bar
@@ -11466,7 +11562,11 @@ function M.redraw()
   draw_header()
   draw_body()
   if C.pick and C.pick.page == C.page then M.draw_pick() end
-  U.draw_say()
+  -- an autosample's pass and its save hold the say: a line along its foot
+  -- is how far they are (the 138th change)
+  if U.draw_say() and C.auto_prog then
+    U.R(0, 20, max(1, floor(C.auto_prog * 128 + 0.5)), 1, U.VAL)
+  end
   -- (not on TRACKS and MASTER: K1 there is a whole layer of its own)
   if C.alt and not C.mix_pop and not C.pick and not M.K1_PAGE[PAGES[C.page]] then
     M.draw_hflag_list()
@@ -11596,6 +11696,17 @@ local Msample = (function()  -- inlined lib/msample.lua
 -- note's own attack. The same scan counts the notes that came back silent,
 -- so the pass says when the MIDI or the audio is not wired.
 --
+-- ON DISK (the 138th change). When the scan has moved the cuts, the pass is
+-- written to the card by itself (`as_save`): a folder for the instrument in
+-- dust/audio/four, one stereo wav for each note that sounded
+-- (<name>_<midi note>_<note name>.wav), the whole take (<name>.wav) and its
+-- notes and cuts (<name>.four). The folder is `as_name`, or AUTO-001 and up
+-- when the name is empty, and a folder that exists is never written into.
+-- The files come from the scan's own dump of the take, cut by the wav layer
+-- at `as_bits`, in the scan's background job: no engine command, and no frame
+-- waits. Loading <name>.wav brings the notes and cuts back (M.loaded).
+-- TAKE says which it is: MEM ONLY, or DISK and the folder (M.word).
+--
 -- For the pass the take records the line input alone and starts fresh at the
 -- start of the track's buffer: overdub, resample and start on sound go to 0,
 -- the source to IN, and all four come back after.
@@ -11622,6 +11733,18 @@ local NAMES = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" 
 local function note_name(n) return NAMES[n % 12 + 1] .. (floor(n / 12) - 1) end
 
 local M = { LEAD = LEAD, EARLY = EARLY, QUIET = QUIET, MARGIN = MARGIN }
+-- where the passes are saved, under dust/audio
+M.SUB = "four/"
+M.BITS = { 16, 24, 32 }
+-- a note whose level never rose over this is counted silent while the pass
+-- runs (the scan's own floor, about -48 dB)
+local HEARD = 0.004
+-- the autosample take the focused track holds, and where it is: `notes` is
+-- its ctx.pad_notes (the same table while the take lives), `word` and
+-- `short` what TAKE's title row reads, `saved` true once it is on the card
+local disk
+-- true while the files are written
+local saving = false
 
 -- the pass while it runs, else nil
 local run
@@ -11635,6 +11758,132 @@ end
 local function say(msg, detail) C.take_say(msg, detail) end
 
 local function decay_mode() return int("as_wait", 1) == 2 end
+
+function M.bits() return M.BITS[int("as_bits", 2)] or 24 end
+function M.root() return _path.audio .. M.SUB end
+
+-- TAKE's title row: the word, its short form and its level, or nothing when
+-- the take in the focus is not an autosample's
+local function word()
+  if not (disk and C.pad_notes ~= nil and C.pad_notes == disk.notes) then return nil end
+  return disk.word, disk.short, disk.saved and C.ui.LAB or C.ui.HAND
+end
+local function mark(notes, name)
+  disk = { notes = notes, word = name and ("DISK " .. name) or (saving and "SAVING" or "MEM ONLY"),
+    short = name and "DISK" or (saving and "SAVING" or "MEM"), saved = name ~= nil }
+end
+
+-- the folder of the next pass: the name asked for (letters, digits, - and _
+-- stay, anything else is _), then -002 and up when it exists. With no name,
+-- AUTO-001 and up. nil when 999 are taken.
+function M.next_name()
+  local name = tostring(params:get("as_name") or ""):gsub("[^%w%-_]", "_"):sub(1, 16)
+  local root = M.root()
+  if name ~= "" and not util.file_exists(root .. name) then return name end
+  local base = name ~= "" and name or "AUTO"
+  for k = name ~= "" and 2 or 1, 999 do
+    local stem = string.format("%s-%03d", base, k)
+    if not util.file_exists(root .. stem) then return stem end
+  end
+end
+
+local function make_dir(dir)
+  if util.make_dir then util.make_dir(dir)
+  else os.execute("mkdir -p '" .. dir .. "' 2>/dev/null") end
+end
+
+-- write the pass to the card: called by the scan, in its background job,
+-- with the dump of the take still there. `quiet[k]` is true for a note that
+-- came back silent: it gets no file. Says how it ended.
+local function save(tmp, cuts, notes, quiet, silent)
+  local n = #notes
+  local name = M.next_name()
+  if not name then
+    say("AUTO: SAVE FAILED", "AUTOSAMPLE: 999 folders named like this in " .. M.root()
+      .. ", nothing saved. Give the instrument another name")
+    return
+  end
+  local dir = M.root() .. name .. "/"
+  local bits = M.bits()
+  local total = floor(C.BUF_SECS * C.SERVER_SR)
+  saving = true
+  mark(notes)
+  C.auto_prog = 0
+  say("SAVING " .. name, "AUTOSAMPLE: saving " .. (n - silent) .. " notes to " .. dir
+    .. " at " .. bits .. " bit")
+  local function work()
+    make_dir(dir)
+    local done = 0
+    for k = 1, n do
+      if not quiet[k] then
+        local file = string.format("%s%s_%03d_%s.wav", dir, name, notes[k], note_name(notes[k]))
+        local ok, err = C.wav.write_slice(tmp, file, cuts[k] * total, cuts[k + 1] * total,
+          bits, C.task_yield)
+        if not ok then return nil, err end
+        done = done + 1
+        C.auto_prog = done / (n - silent + 1)
+      end
+    end
+    -- the whole take, from the buffer's start so the cuts keep their places,
+    -- and beside it the notes and the cuts
+    local ok, err = C.wav.write_slice(tmp, dir .. name .. ".wav", 0, cuts[n + 1] * total,
+      bits, C.task_yield)
+    if not ok then return nil, err end
+    local f = io.open(dir .. name .. ".four", "w")
+    if not f then return nil, "cannot write the notes file" end
+    f:write("four autosample 1\nnotes")
+    for k = 1, n do f:write(" ", notes[k]) end
+    f:write("\ncuts")
+    for k = 1, n + 1 do f:write(string.format(" %.9f", cuts[k])) end
+    f:write("\n")
+    f:close()
+    return true
+  end
+  local okp, ok, err = pcall(work)
+  saving = false
+  C.auto_prog = nil
+  if not (okp and ok) then
+    mark(notes)
+    say("AUTO: SAVE FAILED", "AUTOSAMPLE: the save to " .. dir .. " failed ("
+      .. tostring(okp and err or ok) .. "). The take is in the track's memory only")
+    return
+  end
+  mark(notes, name)
+  local where = "AUTOSAMPLE: saved " .. (n - silent) .. " notes and the whole take in " .. dir
+  if silent > 0 then
+    say("SAVED " .. (n - silent) .. " NOTES, " .. silent .. " SILENT",
+      where .. ". " .. silent .. " of " .. n .. " notes are silent (out of the gear's range?)")
+  else
+    say("SAVED " .. n .. " NOTES", where)
+  end
+end
+
+-- a file that lands in a track: the whole take of a saved pass (<name>.wav
+-- with <name>.four beside it) brings its notes and its cuts, and a keyboard
+-- plays it again. Any other file changes nothing here.
+function M.loaded(path)
+  local stem = type(path) == "string" and path:match("^(.*)%.[Ww][Aa][Vv]$")
+  local f = stem and io.open(stem .. ".four", "r")
+  if not f then return end
+  local head, l1, l2 = f:read("l"), f:read("l"), f:read("l")
+  f:close()
+  if not (head and head:find("^four autosample") and l1 and l2) then return end
+  local notes, cuts = {}, {}
+  for v in l1:gmatch("%-?%d+") do notes[#notes + 1] = tonumber(v) end
+  for v in l2:gmatch("%d+%.%d+") do cuts[#cuts + 1] = tonumber(v) end
+  local n = #notes
+  if n < 1 or #cuts ~= n + 1 then return end
+  for k = 1, n do
+    if cuts[k + 1] <= cuts[k] or cuts[k] < 0 or cuts[k + 1] > 1 then return end
+  end
+  C.pad_cuts, C.pad_notes = cuts, notes
+  for k = 0, min(n, C.pad_n) - 1 do C.pad_type[k], C.pad_pitch[k] = 1, 0 end
+  C.pad_edit_sync()
+  params:set("pad_input", 1)
+  mark(notes, stem:match("([^/]+)$"))
+  say("AUTO: " .. n .. " NOTES, KEYS PLAY", "AUTOSAMPLE: " .. stem .. ".wav brings its "
+    .. n .. " notes, pad input on: a MIDI keyboard plays them")
+end
 
 -- the notes a pass plays, low to high: from the lowest note to the highest,
 -- `as_step` apart (1 is every note)
@@ -11672,6 +11921,7 @@ end
 local function abort(msg, detail)
   local r = run
   run = nil
+  C.auto_prog = nil
   note_off(r)
   if pget("rec", 0) == 1 then params:set("rec", 0) end
   restore(r)
@@ -11684,17 +11934,20 @@ end
 -- lands nothing.
 local function refine(tmp, cuts, notes)
   local B = C.BUF_SECS
-  local out, silent = {}, 0
+  local out, silent, quiet = {}, 0, {}
   local n = #notes
   for k = 1, n do
     local a, b = cuts[k], cuts[k + 1]
     local first, err = C.wav.onset_bounds(tmp, a, b, B, nil, C.task_yield)
     if not first and err ~= "silence" then
-      print("four: AUTOSAMPLE could not read the take (" .. tostring(err) .. ")")
+      mark(notes)
+      say("AUTO: NOT SAVED", "AUTOSAMPLE could not read the take (" .. tostring(err)
+        .. "), nothing saved. The take is in the track's memory only")
       return
     end
     if not first then
       silent = silent + 1
+      quiet[k] = true
       out[k] = a
     else
       -- an attack inside the slice moves the cut onto it. Sound at the
@@ -11703,8 +11956,16 @@ local function refine(tmp, cuts, notes)
     end
   end
   out[n + 1] = cuts[n + 1]
-  if C.pad_cuts ~= cuts then return end
+  if C.pad_cuts ~= cuts then
+    print("four: AUTOSAMPLE: the take changed before the scan landed, nothing saved")
+    return
+  end
   C.pad_cuts = out
+  if silent < n and int("as_save", 2) == 2 then
+    save(tmp, out, notes, quiet, silent)
+    return
+  end
+  mark(notes)
   if silent == n then
     say("AUTO: NOTHING CAME BACK",
       "AUTOSAMPLE: all " .. n .. " notes are silent. Check the gear's audio into four's "
@@ -11721,6 +11982,7 @@ end
 local function finish(t)
   local r = run
   run = nil
+  C.auto_prog = nil
   note_off(r)
   params:set("rec", 0)
   restore(r)
@@ -11757,8 +12019,14 @@ local function finish(t)
       .. " notes recorded, pad input on: a MIDI keyboard plays them")
   end
   -- then onto the attacks (the dump runs as a background job)
+  mark(notes)
   if C.scan_take then
-    C.scan_take("AUTOSAMPLE", function(tmp) refine(tmp, cuts, notes) end)
+    C.scan_take("AUTOSAMPLE", function(tmp) refine(tmp, cuts, notes) end, nil, function()
+      if int("as_save", 2) == 2 and C.pad_notes == notes then
+        say("AUTO: NOT SAVED", "AUTOSAMPLE: the take could not be read back, nothing "
+          .. "saved. It is in the track's memory only: export take (wav) writes it")
+      end
+    end)
   end
 end
 
@@ -11767,6 +12035,10 @@ function M.start()
   if C.show_take then C.show_take() end
   if run then
     abort("AUTO: STOPPED", "AUTOSAMPLE stopped by hand, the take is kept as it is")
+    return
+  end
+  if saving then
+    say("AUTO: STILL SAVING", "AUTOSAMPLE: the last pass is still being saved, wait for SAVED")
     return
   end
   if pget("stop_all", 0) == 1 then
@@ -11832,7 +12104,9 @@ function M.start()
     notes = notes, sent = {}, i = 0, on = nil, off_at = nil, quiet_at = nil,
     track = int("track_sel", 1), arm = C.rec_arm_phase or 0,
     t0 = now(), due = LEAD, saved = saved, room = room,
+    secs = secs, peak = 0, quiet = 0,
   }
+  C.auto_prog = 0
   say("AUTO: REC " .. #notes .. " NOTES", string.format(
     "AUTOSAMPLE: %d notes, %s to %s, on port %d channel %d, %s, at least %.1f s",
     #notes, note_name(notes[1]), note_name(notes[#notes]), port, run.ch,
@@ -11854,7 +12128,11 @@ end
 -- once a frame
 function M.tick()
   local r = run
-  if not r then return end
+  if not r then
+    -- the save holds its say as the pass does
+    if saving then C.take_msg_at, C.say_at = C.frame, C.frame end
+    return
+  end
   -- anything else that ends the take ends the pass
   if pget("rec", 0) ~= 1 or pget("stop_all", 0) == 1 or int("track_sel", 1) ~= r.track then
     abort("AUTO: STOPPED", "AUTOSAMPLE stopped: the take was stopped or moved")
@@ -11865,6 +12143,9 @@ function M.tick()
   -- by a rounding of the division)
   local t = now() - r.t0 + 1e-6
   local room = r.room
+  -- how far the pass is: by the clock in TIME, by the notes in DECAY
+  C.auto_prog = min(1, r.decay and (r.i / #r.notes) or (t / r.secs))
+  if (C.rec_amp or 0) > r.peak then r.peak = C.rec_amp end
   if t >= room then finish(t); return end
   if r.on then
     if t < r.due then return end
@@ -11889,13 +12170,20 @@ function M.tick()
     finish(t)
     return
   end
+  -- the note that just ended: did anything come back? (a hint while the
+  -- pass runs. The scan after it counts for good.)
+  if r.i > 0 and r.peak < HEARD then r.quiet = r.quiet + 1 end
+  r.peak = 0
   r.i = r.i + 1
   local note = r.notes[r.i]
   r.dev:note_on(note, r.vel, r.ch)
   r.on = note
   r.sent[r.i] = t
   r.due = t - 1e-6 + r.hold
-  say("AUTO " .. r.i .. "/" .. #r.notes .. " " .. note_name(note))
+  local msg = "AUTO " .. r.i .. "/" .. #r.notes .. " " .. note_name(note)
+  if r.quiet > 0 and r.quiet == r.i - 1 then msg = msg .. " - NO SOUND"
+  elseif r.quiet > 0 then msg = msg .. " - " .. r.quiet .. " SILENT" end
+  say(msg)
 end
 
 -- a key on the multisample: the slice (0-based) whose note is nearest, and
@@ -11913,30 +12201,38 @@ end
 function M.cleanup()
   if run then note_off(run) end
   run = nil
+  C.auto_prog = nil
 end
 
 function M.init(ctx)
   C = ctx
   pget = ctx.pget
+  ctx.auto_word = word
 end
 
 function M.add_params()
-  params:add_group("grp_auto", "take - autosample", 11)
-  params:add_binary("as_go", "autosample", "momentary", 0)
+  -- (the names read as a list of steps since the 138th change: the ids stay)
+  params:add_group("grp_auto", "take - autosample", 14)
+  params:add_binary("as_go", "start / stop", "momentary", 0)
   params:set_action("as_go", function(v) if v == 1 then M.start() end end)
-  params:add_number("as_port", "autosample midi port", 1, 16, 1)
-  params:add_number("as_ch", "autosample channel", 1, 16, 1)
+  -- the instrument's name is its folder in dust/audio/four. Empty: AUTO-001
+  -- and up. (A text param: K3 on it opens norns's text entry)
+  params:add_text("as_name", "instrument name", "")
+  params:add_option("as_save", "save to disk", { "OFF", "ON" }, 2)
+  params:add_option("as_bits", "bit depth (save, export)", { "16", "24", "32 float" }, 2)
+  params:add_number("as_port", "midi port", 1, 16, 1)
+  params:add_number("as_ch", "midi channel", 1, 16, 1)
   local function fmt_note(p) local v = p:get(); return note_name(v) .. " (" .. v .. ")" end
   params:add_number("as_low", "lowest note", 0, 127, 48, fmt_note)
   params:add_number("as_high", "highest note", 0, 127, 72, fmt_note)
-  params:add_number("as_step", "semitones apart", 1, 24, 1)
+  params:add_number("as_step", "sample every (semitones)", 1, 24, 1)
   params:add_number("as_vel", "velocity", 1, 127, 100)
   params:add_control("as_hold", "note length",
     controlspec.new(0.05, 10, "lin", 0.05, 1.0, "s"))
   params:add_option("as_wait", "next note after", WAITS, 1)
   params:add_control("as_tail", "release time",
     controlspec.new(0, 10, "lin", 0.05, 1.0, "s"))
-  params:add_control("as_floor", "decay floor",
+  params:add_control("as_floor", "decay: quiet under",
     controlspec.new(0.001, 0.2, "exp", 0, 0.01, ""))
 end
 
@@ -12717,6 +13013,7 @@ function ctx.take_browse()
   fs.enter(_path.audio, function(path)
     ctx.browsing = false
     if not path or path == "cancel" or path == "" then return end
+    if ctx.wave_any then take_say("LOADING - K3 HELD IS UNDO", "LOAD over a take: UNDO brings it back") end
     -- a file param that already holds this path ignores the set, so a file
     -- loaded again (after a clear) is banged: the load runs every time
     if params:get(id) == path then
@@ -12725,8 +13022,29 @@ function ctx.take_browse()
     else
       params:set(id, path)
     end
-  end)
+  end, "audio")   -- (sound files and folders only: a saved pass's notes file is not listed)
+  -- the browser opens where AUTOSAMPLE saves (dust/audio/four), one step
+  -- under its root, so K2 there goes up to dust/audio (the 138th change).
+  -- norns's browser has no call for this: its own fields are set, under
+  -- pcall, and anything unexpected leaves it at the root as before
+  local sub = Msample.SUB
+  if util.file_exists(_path.audio .. sub) and type(fs.folders) == "table"
+      and type(fs.getlist) == "function" and fs.depth == 0 then
+    local ok = pcall(function()
+      fs.folders[1], fs.depth, fs.pos = sub, 1, 0
+      fs.getlist()
+      if fs.redraw then fs.redraw() end
+    end)
+    if not ok then
+      fs.folders, fs.depth, fs.pos = {}, 0, 0
+      pcall(fs.getlist)
+    end
+  end
 end
+-- LOAD OVER A TAKE (the 138th change): K1+E3 is the take's SOURCE, and one
+-- step past MIX it reads FILE. K1's release then opens the browser. Turned
+-- back before the release, nothing opens. UNDO brings the take back.
+ctx.src_file = false
 ctx.TAKE_LOAD = { label = "LOAD", tap = function() ctx.take_browse() end,
   hold = TAKE_UNDO, hold_label = "UNDO" }
 -- per track: TAKE, VOICE and FILTER keys on track n, and the TRACKS page's
@@ -13472,15 +13790,19 @@ function ctx.pads_uncut() ctx.pad_cuts, ctx.pad_notes = nil, nil end
 -- removed after it returns. Every scan shares the one temp file: take_to_wav
 -- holds its guard until `scan` returns, so no second dump can overwrite the
 -- file under a scan still reading it. `background`: see take_to_wav.
-local function scan_take(tag, scan, background)
+-- `fail` (optional) runs when there is no dump to scan (the 138th change:
+-- the autosampler then says that nothing was saved).
+local function scan_take(tag, scan, background, fail)
   if not ctx.wave_any then
     print("four: " .. tag .. " — nothing recorded yet")
+    if fail then fail() end
     return
   end
   local tmp = norns.state.data .. "mscan-tmp.wav"
   ctx.take_to_wav(tmp, function(ok)
     if not ok then
       print("four: " .. tag .. " — the take dump did not land")
+      if fail then fail() end
       return
     end
     local lo, hi = window_bounds()
@@ -13904,6 +14226,7 @@ local function read_into_buffer(path, shown)
                          -- the preview can't draw
   local dur = Mpages.load_wave(path, BUF_SECS)
   buffer_replaced(dur)   -- the loaded length bounds a PSET save
+  Msample.loaded(shown or path)   -- an autosample's whole take brings its notes
   if dur then
     Mdeck.set_pair(WIN[1], WIN[2], 0, clamp(dur / BUF_SECS, 0.002, 1))
     print(string.format("four: loaded %s (%.1fs) — window snapped to it",
@@ -14758,8 +15081,22 @@ function ctx.export_take(name)
     return
   end
   local out = _path.audio .. name
-  ctx.take_to_wav(out, function(ok)
-    print(ok and ("four: exported " .. out) or "four: export FAILED")
+  -- the engine dumps 24 bits. Another depth (`bit depth`, the 138th change)
+  -- is written from that dump by the wav layer
+  local bits = Msample.bits()
+  if bits == 24 then
+    ctx.take_to_wav(out, function(ok)
+      print(ok and ("four: exported " .. out) or "four: export FAILED")
+    end)
+    return
+  end
+  local tmp = norns.state.data .. "mexport-24.wav"
+  ctx.take_to_wav(tmp, function(ok)
+    local err
+    if ok then ok, err = Mwav.write_slice(tmp, out, 0, math.huge, bits, ctx.task_yield) end
+    os.remove(tmp)
+    print(ok and ("four: exported " .. out .. " (" .. bits .. " bit)")
+      or ("four: export FAILED" .. (err and (": " .. err) or "")))
   end)
 end
 
@@ -16531,9 +16868,17 @@ function enc(n, d)
     elseif id == "@rec_src" then
       -- the take's source, one step at a time, past the focused track (a
       -- track never records itself)
-      local k = clamp(math.floor(pget("rec_source", 1) + 0.5) + (d > 0 and 1 or -1), 1, #SRC_NAMES)
-      if k == FOCUS + 1 then k = k + (d > 0 and 1 or -1) end
-      if k >= 1 and k <= #SRC_NAMES then params:set("rec_source", k) end
+      local cur = math.floor(pget("rec_source", 1) + 0.5)
+      if ctx.src_file then
+        if d < 0 then ctx.src_file = false end
+      elseif d > 0 and (cur == #SRC_NAMES or (cur == #SRC_NAMES - 1 and FOCUS + 1 == #SRC_NAMES)) then
+        ctx.src_file = true    -- past the last source: FILE, the browser at K1's release
+        ctx.say("FILE - LET GO OF K1 TO LOAD", false)
+      else
+        local k = clamp(cur + (d > 0 and 1 or -1), 1, #SRC_NAMES)
+        if k == FOCUS + 1 then k = k + (d > 0 and 1 or -1) end
+        if k >= 1 and k <= #SRC_NAMES then params:set("rec_source", k) end
+      end
     -- these address whichever track or send is selected, so they resolve to a
     -- param id at turn time rather than being fixed in ENC_MAP
     elseif id == "@route_amt" or id == "@trk_level" or id == "@trk_pan" or id == "@pop_send" then
@@ -16626,6 +16971,17 @@ function key(n, z)
       -- mark it RESOLVED (not just clear the arc) so the still-held K3's release
       -- doesn't fall into the dry/erase tap branch and fire DRY after the abort.
       ctx.k13_frame, ctx.k13_fired = nil, true
+    end
+    -- FILE on the source wheel lands at K1's release: the browser opens
+    -- (after the erase's abort above, so a held K1+K3 is still called off)
+    if z == 0 and ctx.src_file then
+      ctx.src_file = false
+      if PAGES[ctx.page] == "TAKE" and pget("rec", 0) ~= 1 then
+        redraw()
+        ctx.take_browse()
+        return
+      end
+      take_say("NOT WHILE REC", "LOAD waits until the take stops recording")
     end
     redraw()
     return
