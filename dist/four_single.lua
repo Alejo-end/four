@@ -11736,9 +11736,20 @@ local M = { LEAD = LEAD, EARLY = EARLY, QUIET = QUIET, MARGIN = MARGIN }
 -- where the passes are saved, under dust/audio
 M.SUB = "four/"
 M.BITS = { 16, 24, 32 }
--- a note whose level never rose over this is counted silent while the pass
--- runs (the scan's own floor, about -48 dB)
-local HEARD = 0.004
+-- WHAT COUNTS AS SOUND is measured, not fixed: before the first note (the
+-- lead) the pass reads the input's own noise, and a note counts as heard
+-- when it rises NOISE_X over that, and never under FLOOR. A quiet instrument
+-- on a clean input is heard down to about -66 dB; a noisy input does not
+-- pass its hiss off as notes. The live hint and the scan after the pass
+-- (which keeps a file only for a note that was heard) use the same level.
+local NOISE_X = 4          -- 12 dB over the noise
+local FLOOR = 0.0005       -- about -66 dB
+local CAP = 0.03          -- (a ringing tail in the lead must not deafen it)
+local DEFAULT_HEARD = 0.004   -- (no noise reading: the scan's old floor, -48 dB)
+function M.heard_level(noise)
+  if not noise then return DEFAULT_HEARD end
+  return min(CAP, max(FLOOR, noise * NOISE_X))
+end
 -- the autosample take the focused track holds, and where it is: `notes` is
 -- its ctx.pad_notes (the same table while the take lives), `word` and
 -- `short` what TAKE's title row reads, `saved` true once it is on the card
@@ -11932,13 +11943,13 @@ end
 -- the notes that came back silent. `cuts` is the table the pass put on the
 -- pads: when anything replaced it meanwhile (a CHOP, a new take), the scan
 -- lands nothing.
-local function refine(tmp, cuts, notes)
+local function refine(tmp, cuts, notes, heard)
   local B = C.BUF_SECS
   local out, silent, quiet = {}, 0, {}
   local n = #notes
   for k = 1, n do
     local a, b = cuts[k], cuts[k + 1]
-    local first, err = C.wav.onset_bounds(tmp, a, b, B, nil, C.task_yield)
+    local first, err = C.wav.onset_bounds(tmp, a, b, B, heard, C.task_yield)
     if not first and err ~= "silence" then
       mark(notes)
       say("AUTO: NOT SAVED", "AUTOSAMPLE could not read the take (" .. tostring(err)
@@ -12021,7 +12032,7 @@ local function finish(t)
   -- then onto the attacks (the dump runs as a background job)
   mark(notes)
   if C.scan_take then
-    C.scan_take("AUTOSAMPLE", function(tmp) refine(tmp, cuts, notes) end, nil, function()
+    C.scan_take("AUTOSAMPLE", function(tmp) refine(tmp, cuts, notes, r.heard) end, nil, function()
       if int("as_save", 2) == 2 and C.pad_notes == notes then
         say("AUTO: NOT SAVED", "AUTOSAMPLE: the take could not be read back, nothing "
           .. "saved. It is in the track's memory only: export take (wav) writes it")
@@ -12146,6 +12157,8 @@ function M.tick()
   -- how far the pass is: by the clock in TIME, by the notes in DECAY
   C.auto_prog = min(1, r.decay and (r.i / #r.notes) or (t / r.secs))
   if (C.rec_amp or 0) > r.peak then r.peak = C.rec_amp end
+  -- the lead, before the first note: what the input holds is its noise
+  if r.i == 0 and C.rec_amp then r.noise = max(r.noise or 0, C.rec_amp) end
   if t >= room then finish(t); return end
   if r.on then
     if t < r.due then return end
@@ -12172,7 +12185,8 @@ function M.tick()
   end
   -- the note that just ended: did anything come back? (a hint while the
   -- pass runs. The scan after it counts for good.)
-  if r.i > 0 and r.peak < HEARD then r.quiet = r.quiet + 1 end
+  if r.i == 0 then r.heard = M.heard_level(r.noise) end
+  if r.i > 0 and r.peak < r.heard then r.quiet = r.quiet + 1 end
   r.peak = 0
   r.i = r.i + 1
   local note = r.notes[r.i]
@@ -12208,6 +12222,7 @@ function M.init(ctx)
   C = ctx
   pget = ctx.pget
   ctx.auto_word = word
+  ctx.msample = M
 end
 
 function M.add_params()
@@ -13023,23 +13038,29 @@ function ctx.take_browse()
       params:set(id, path)
     end
   end, "audio")   -- (sound files and folders only: a saved pass's notes file is not listed)
-  -- the browser opens where AUTOSAMPLE saves (dust/audio/four), one step
-  -- under its root, so K2 there goes up to dust/audio (the 138th change).
-  -- norns's browser has no call for this: its own fields are set, under
-  -- pcall, and anything unexpected leaves it at the root as before
-  local sub = Msample.SUB
-  if util.file_exists(_path.audio .. sub) and type(fs.folders) == "table"
-      and type(fs.getlist) == "function" and fs.depth == 0 then
-    local ok = pcall(function()
-      fs.folders[1], fs.depth, fs.pos = sub, 1, 0
-      fs.getlist()
-      if fs.redraw then fs.redraw() end
-    end)
-    if not ok then
-      fs.folders, fs.depth, fs.pos = {}, 0, 0
+  -- WHERE IT OPENS: in the folder of the file this track loaded last, else
+  -- where AUTOSAMPLE saves (dust/audio/four), else dust/audio. The root stays
+  -- dust/audio, so `../` goes up from there. `fs.pushd` is norns's own call
+  -- for this: its file params open at their last folder with it (since 2020).
+  local dir = ctx.browse_dir(params:get(id))
+  if dir and type(fs.pushd) == "function" then
+    if not pcall(fs.pushd, dir) then
+      -- (a pushd that failed half way leaves the browser at its root)
+      fs.folders, fs.depth = {}, 0
       pcall(fs.getlist)
+      if fs.redraw then pcall(fs.redraw) end
     end
   end
+end
+-- the folder under dust/audio that LOAD opens in, or nil for dust/audio
+-- itself: the folder of `last` (the track's file param) when it is under
+-- dust/audio and still there, else dust/audio/four when it exists
+function ctx.browse_dir(last)
+  local root = _path.audio
+  local d = type(last) == "string" and last:match("^(.*/)[^/]*$")
+  if d and #d > #root and d:sub(1, #root) == root and util.file_exists(d) then return d end
+  d = root .. Msample.SUB
+  if util.file_exists(d) then return d end
 end
 -- LOAD OVER A TAKE (the 138th change): K1+E3 is the take's SOURCE, and one
 -- step past MIX it reads FILE. K1's release then opens the browser. Turned

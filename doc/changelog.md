@@ -7204,3 +7204,25 @@ of the two it was. LOAD opened only from an empty TAKE.
 - Lua only. Not run with gear, and the save has not run on the norns.
 - The review: FILE's release comes after the K1+K3 erase's abort, so an erase held with it is still called off, and FILE while a take records says `NOT WHILE REC` instead of nothing.
 - A 16 bit save from the 24 bit dump drops each sample's low byte in one `gsub` instead of decoding it in Lua: 10 s of audio take 0.10 s on the Mac (0.19 s at 32 float, 0.01 s at 24). test_wav proves `write_slice` at all three depths, the empty range and an unknown depth.
+
+## The 139th change: AUTOSAMPLE hears a quiet instrument, LOAD opens with norns's own call (2026-12-03)
+
+The two risks the review of the 138th change left.
+
+- **What counts as sound is measured.** The scan kept a file only for a note over a
+  fixed -48 dB, so a quiet instrument could lose its notes. Now the pass reads the
+  input's noise in its 0.2 s lead (`rec_amp`, before the first note), and a note counts
+  when it rises 12 dB over it, never under -66 dB and never over -30 dB
+  (`M.heard_level`). The live hint (`NO SOUND`, `N SILENT`) and the scan (`onset_bounds`'s
+  threshold) use the same level.
+- **LOAD opens with `fs.pushd`**, norns's own call for a start folder (its file params
+  use it since 2020), not the browser's inner fields. It opens in the folder of the
+  track's last file when that is under dust/audio and still there, else in
+  dust/audio/four, else at dust/audio (`ctx.browse_dir`). The 138th change's text said K2
+  goes up: in norns's browser K2 cancels, and `../` (K3) goes up. The manual says so now.
+- test/uisim/norns_fileselect.lua is norns's fileselect copied unchanged (commit
+  44dc502), and test_control opens LOAD on it: the start folder, `../` at the top, no
+  `.four` in the list, the fallbacks, K2's cancel. test_control: the heard level's law,
+  a -62 dB note over a clean input is heard, a note of noise alone is silent, the scan
+  gets the same level.
+- Lua only.

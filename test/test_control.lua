@@ -4507,6 +4507,36 @@ do
   ok(#CTX.pad_notes == 2, "DECAY: two notes, two slices")
   CTX.rec_amp = 0
 
+  -- (e2) WHAT COUNTS AS SOUND is measured in the lead: the input's noise
+  -- before the first note sets the level for the live hint and the scan
+  local MS = CTX.msample
+  near(MS.heard_level(nil), 0.004, 1e-12, "no noise reading: the old floor")
+  near(MS.heard_level(0.0001), 0.0005, 1e-12, "a clean input: a note is heard down to about -66 dB")
+  near(MS.heard_level(0.002), 0.008, 1e-12, "a noisy input: 12 dB over its noise")
+  near(MS.heard_level(0.5), 0.03, 1e-12, "...and a ringing lead does not deafen the pass")
+  sent, scans = {}, {}
+  params:set("as_low", 60); params:set("as_high", 62); params:set("as_wait", 1)
+  params:set("as_hold", 0.2); params:set("as_tail", 0.2)
+  CTX.rec_amp = 0.0002
+  params:set("as_go", 1); params:set("as_go", 0)
+  _h.run_ticks(4)                                   -- the lead: noise only
+  CTX.rec_amp = 0.0008                              -- a quiet note, -62 dB
+  local function ons() local c = 0; for _, e in ipairs(sent) do if e[1] == "on" then c = c + 1 end end; return c end
+  for _ = 1, 30 do if ons() >= 2 then break end; _h.run_ticks(1) end
+  ok(not (CTX.take_msg or ""):find("SILENT") and not (CTX.take_msg or ""):find("NO SOUND"),
+    "a quiet note over a clean input is not called silent (" .. tostring(CTX.take_msg) .. ")")
+  CTX.rec_amp = 0.0002                              -- the next note brings nothing
+  for _ = 1, 30 do if ons() >= 3 then break end; _h.run_ticks(1) end
+  ok((CTX.take_msg or ""):find("1 SILENT"), "...and a note that brings only the noise is ("
+    .. tostring(CTX.take_msg) .. ")")
+  ok(run_until_done(200), "the pass ends")
+  local th
+  CTX.wav.onset_bounds = function(_, a, b, _, t) th = t; return a, b end
+  if scans[1] then scans[1]("/tmp/x.wav") end
+  near(th or 0, 0.0008, 1e-12, "the scan looks for sound at the same level (4 x the noise)")
+  CTX.wav.onset_bounds = real_onset
+  CTX.rec_amp = 0
+
   -- (f) a pass that is stopped, or cannot start, says so and leaves things as they were
   sent = {}
   params:set("as_wait", 1); params:set("as_tail", 0.2)
@@ -6250,6 +6280,69 @@ do
   ok(not CTX.browsing, "...and a cancel gives the screen back")
   params:set("rec_source", src0)
   CTX.wave_any = wa
+  package.loaded.fileselect = nil
+
+  -- WHERE LOAD OPENS, proved on norns's OWN browser (test/uisim/
+  -- norns_fileselect.lua, copied from monome/norns): the folder of the
+  -- track's last file, else dust/audio/four, with dust/audio the root
+  local A = _path.audio
+  local tree = {
+    [A] = { "four/", "loops/", "x.wav" },
+    [A .. "four/"] = { "AUTO-001/", "JUNO/" },
+    [A .. "four/JUNO/"] = { "JUNO.wav", "JUNO.four", "JUNO_060_C4.wav" },
+    [A .. "loops/"] = { "a.wav" },
+  }
+  local saved = { util.scandir, util.file_exists, util.trim_string_to_width, util.s_to_hms,
+    audio.file_info, norns.menu.init, norns.none, key, enc, redraw, refresh }
+  util.scandir = function(d) local t = {}; for i, v in ipairs(tree[d] or {}) do t[i] = v end; return t end
+  util.file_exists = function(p) return tree[p] ~= nil or p:match("%.wav$") ~= nil end
+  util.trim_string_to_width = util.trim_string_to_width or function(s) return s end
+  util.s_to_hms = util.s_to_hms or function() return "0:01" end
+  audio.file_info = function(p) if p:match("%.wav$") then return 2, 48000, 48000 end return 0, 0, 0 end
+  norns.menu.init = function() end
+  norns.none = norns.none or function() end
+  local FS = dofile("test/uisim/norns_fileselect.lua")
+  FS.redraw = function() end
+  package.loaded.fileselect = FS
+  local fid = CTX.FILE_ID[3]
+  local function opened()
+    local got = FS.getdir()
+    FS.key(2, 1); FS.key(2, 0)     -- (K2 is norns's cancel: four takes the screen back)
+    return got
+  end
+  CTX.take_browse()
+  local d1 = FS.getdir()
+  ok(d1 == A .. "four/" and FS.depth == 1 and FS.list[1] == "../",
+    "with no file loaded LOAD opens in dust/audio/four, and ../ goes up (" .. tostring(d1) .. ")")
+  opened()
+  ok(not CTX.browsing, "K2 in the browser cancels, and four draws again")
+  local real_get = params.get
+  params.get = function(self, id, ...)
+    if id == fid then return A .. "four/JUNO/JUNO.wav" end
+    return real_get(self, id, ...)
+  end
+  CTX.take_browse()
+  ok(FS.getdir() == A .. "four/JUNO/" and FS.depth == 2,
+    "after a load LOAD opens in that file's folder (" .. FS.getdir() .. ")")
+  local notes_file = false
+  for _, v in ipairs(FS.display_list) do if v:find("%.four") then notes_file = true end end
+  ok(not notes_file, "...and lists sound files and folders only (no .four)")
+  opened(); CTX.browsing = false
+  params.get = function(self, id, ...)
+    if id == fid then return "/elsewhere/x.wav" end
+    return real_get(self, id, ...)
+  end
+  ok(CTX.browse_dir("/elsewhere/x.wav") == A .. "four/", "a file outside dust/audio opens dust/audio/four")
+  ok(CTX.browse_dir(A .. "gone/x.wav") == A .. "four/", "...and so does a folder that is gone")
+  ok(CTX.browse_dir(A .. "x.wav") == A .. "four/", "...and a file at the root")
+  params.get = real_get
+  tree[A .. "four/"] = nil
+  ok(CTX.browse_dir(nil) == nil, "with no dust/audio/four the browser opens at dust/audio")
+  CTX.take_browse()
+  ok(FS.getdir() == A and FS.depth == 0, "...at its root, as before")
+  opened(); CTX.browsing = false
+  util.scandir, util.file_exists, util.trim_string_to_width, util.s_to_hms, audio.file_info,
+    norns.menu.init, norns.none, key, enc, redraw, refresh = table.unpack(saved, 1, 11)
   package.loaded.fileselect = nil
   params:set("track_sel", 1)
 end

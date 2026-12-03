@@ -709,7 +709,7 @@ A folder is never written into twice. A second pass with the name JUNO goes to J
 
 `save to disk` OFF keeps the pass in memory only. `bit depth (save, export)` is 16, 24 or
 32 float, and `export take (wav)` uses it too. The engine hands the take to the script at
-24 bits. So 24 is exact, 16 is that rounded (no dither), and a 32 float file holds the
+24 bits. So 24 is exact, 16 keeps the top 16 bits of each sample (no dither), and a 32 float file holds the
 same 24 bits in a float format: it is for a sampler that wants float files, not for more
 depth.
 
@@ -724,6 +724,12 @@ What the pass can say:
 | `AUTO: STILL SAVING` | The last pass is still being written. Wait for `SAVED`. |
 | `AUTO: NOTHING CAME BACK` | Every note was silent: the MIDI or the audio is not connected. Nothing is saved. |
 | `SAVED 23 NOTES, 2 SILENT` | Two notes brought no sound (out of the gear's range?). |
+| `AUTO 6/25 F3 - NO SOUND` | During the pass: no note so far rose over the input's own noise. |
+
+What counts as sound is measured for each pass. Before the first note, four listens to
+the input for 0.2 seconds. A note counts when it rises 12 dB over that noise, and a quiet
+instrument on a clean input counts down to about -66 dB. Only a note that counts gets a
+file. Keep the gear silent when you press `start / stop`.
 | `AUTO: 9 OF 25 FIT` | DECAY only: the track was full, and the pass kept the notes that fit. |
 | `AUTO: SAVE FAILED`, `AUTO: NOT SAVED` | The files were not written (the log says why). The take is still in the track: `export take (wav)` or a PSET save keeps it. |
 
@@ -736,8 +742,9 @@ gear.
 LOAD: on an empty TAKE, K3 opens norns's file browser. On a TAKE that holds material,
 hold K1 and turn E3 (SRC) to the right, one step past MIX. It reads FILE. Let go of K1,
 and the browser opens. The file replaces the take, and K3 held (UNDO) brings the old take
-back. The browser opens in `dust/audio/four`, where the passes are, and K2 goes up to
-`dust/audio`.
+back. The browser opens in the folder of the last file the track loaded, or else in
+`dust/audio/four`, where the passes are. Pick `../` with K3 to go up to `dust/audio`. K2
+closes the browser and loads nothing.
 
 PARAMS > mixer faders makes eight faders of a MIDI controller the mixer (not yet tried with
 a controller). `fader channel` is OFF at first. Set it to the controller's channel and `first fader cc` to the CC of its first fader.

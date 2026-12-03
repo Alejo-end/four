@@ -1053,23 +1053,29 @@ function ctx.take_browse()
       params:set(id, path)
     end
   end, "audio")   -- (sound files and folders only: a saved pass's notes file is not listed)
-  -- the browser opens where AUTOSAMPLE saves (dust/audio/four), one step
-  -- under its root, so K2 there goes up to dust/audio (the 138th change).
-  -- norns's browser has no call for this: its own fields are set, under
-  -- pcall, and anything unexpected leaves it at the root as before
-  local sub = Msample.SUB
-  if util.file_exists(_path.audio .. sub) and type(fs.folders) == "table"
-      and type(fs.getlist) == "function" and fs.depth == 0 then
-    local ok = pcall(function()
-      fs.folders[1], fs.depth, fs.pos = sub, 1, 0
-      fs.getlist()
-      if fs.redraw then fs.redraw() end
-    end)
-    if not ok then
-      fs.folders, fs.depth, fs.pos = {}, 0, 0
+  -- WHERE IT OPENS: in the folder of the file this track loaded last, else
+  -- where AUTOSAMPLE saves (dust/audio/four), else dust/audio. The root stays
+  -- dust/audio, so `../` goes up from there. `fs.pushd` is norns's own call
+  -- for this: its file params open at their last folder with it (since 2020).
+  local dir = ctx.browse_dir(params:get(id))
+  if dir and type(fs.pushd) == "function" then
+    if not pcall(fs.pushd, dir) then
+      -- (a pushd that failed half way leaves the browser at its root)
+      fs.folders, fs.depth = {}, 0
       pcall(fs.getlist)
+      if fs.redraw then pcall(fs.redraw) end
     end
   end
+end
+-- the folder under dust/audio that LOAD opens in, or nil for dust/audio
+-- itself: the folder of `last` (the track's file param) when it is under
+-- dust/audio and still there, else dust/audio/four when it exists
+function ctx.browse_dir(last)
+  local root = _path.audio
+  local d = type(last) == "string" and last:match("^(.*/)[^/]*$")
+  if d and #d > #root and d:sub(1, #root) == root and util.file_exists(d) then return d end
+  d = root .. Msample.SUB
+  if util.file_exists(d) then return d end
 end
 -- LOAD OVER A TAKE (the 138th change): K1+E3 is the take's SOURCE, and one
 -- step past MIX it reads FILE. K1's release then opens the browser. Turned
