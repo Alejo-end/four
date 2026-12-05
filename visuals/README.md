@@ -58,14 +58,20 @@ Audio routing, for a mixer or an interface:
 
 ## What you see
 
-Three layers. The bed is the news worn like tape: low resolution, faded warm colour, a slow
-wobble, scanlines, grain and a smear of the last frame, with slow blobs through it. On top
-sits a reactive LOOK, and its black is see-through. On top of that is the tape's own display:
-PLAY, a counter, the date, the news source, the look, the scene and the mode, and a red REC while the
-norns records. A scene change shows FF (a higher scene) or REW (a lower one) for a moment and tears
-the picture; a page change shows the page name; a freeze shows PAUSE and shakes the picture. Last, the picture gets the tape's faults: the colours slip apart (more when
-the input is loud), a tracking band rolls up and tears the picture, the corners fall into
-shadow, and everything breathes on the beat of the norns clock.
+The picture is drawn in full HD. Each scene slot has its own palette of four colours, and
+the picture glides to the palette of the scene that plays. The bed is the news, toned in
+the palette's shadow and light colours, with fine scanlines, grain, a slow wobble and a
+smear of the last frame. On top sits a reactive LOOK, drawn in thin lines in the palette's
+ink, and its black is see-through. Track 2 shows as a dashed line at its playhead.
+
+On top of that is the tape's own display. Top left shows PLAY, REC, PAUSE, FF or REW and
+the tempo. Top right shows a counter and the news source. Bottom left shows the four
+tracks with their modes and levels, then the look and the scene. Bottom right shows the
+date. A page change shows the page name in the middle for a moment.
+
+The tape's faults stay small: the colours slip apart a little (more when the input is
+loud), the corners fall into shadow, and everything breathes on the beat of the norns
+clock. A scene change, a flash or a freeze tears the picture with a tracking band.
 
 ## Looks
 

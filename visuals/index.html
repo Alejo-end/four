@@ -4,13 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>four visuals</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&display=block">
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: none; }
   canvas { width: 100vw; height: 100vh; display: block; }
 </style>
 </head>
 <body>
-<canvas id="c"></canvas>
+<canvas id="c" width="1920" height="1080"></canvas>
 <video id="news" playsinline muted crossorigin="anonymous"
   style="position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none"></video>
 <script src="https://cdn.jsdelivr.net/npm/hydra-synth@1.3.29/dist/hydra-synth.js"></script>
@@ -20,6 +22,8 @@
   // default input, which must be the norns return (see README.md).
   // makeGlobal puts osc(), a, src() on window, which is what hydra.js expects.
   // a page opened over the network has no microphone access, so no audio detection there
+  // Hydra draws at the size of the canvas element, so the canvas tag sets
+  // full HD (without it, the picture was 300 by 150 pixels, scaled up)
   new Hydra({ canvas: document.getElementById("c"), detectAudio: window.isSecureContext, makeGlobal: true, numOutputs: 8 });
 </script>
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
