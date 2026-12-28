@@ -5450,7 +5450,7 @@ do
 end
 
 -- ============================================================================
--- LIVE · the seventh voice (doc/dev/s4-plan.md)
+-- LIVE · the seventh voice (doc/dev/changelog.md)
 -- ============================================================================
 -- A track that holds a take enters LIVE locked (pv_freeze, sent before the
 -- mode, so the engine never makes a writer over the take), a K2 opens it

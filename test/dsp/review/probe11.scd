@@ -1,4 +1,4 @@
-// probe11: LIVE (mode 6, doc/s4-plan.md). One score, _live.wav, 4 channels.
+// probe11: LIVE (mode 6, doc/dev/changelog.md). One score, _live.wav, 4 channels.
 // A tone of 437.3 Hz on the input: the ring of 4 s does not hold a whole
 // number of its cycles, so the place where the write head meets the oldest
 // sample is a step, and before the ring is full it is a step into silence.

@@ -297,7 +297,7 @@ def check(build):
     target(build, "the UGens of four_dub (one synth, only while an aligned pass runs)",
            num(r'^UGENS four_dub (\d+)', runs['p10'][3].replace('\r', '')), 49, '', fmt='.0f')
 
-    # LIVE (mode 6, doc/dev/s4-plan.md, probe11). Grains read behind a live write
+    # LIVE (mode 6, doc/dev/changelog.md, probe11). Grains read behind a live write
     # head and never across the place where the newest sample meets the
     # oldest: a tone of 437 Hz whose ring holds no whole number of cycles
     # would print a step there. Pitch 2 reads -33 dB above 2.5 kHz anywhere in

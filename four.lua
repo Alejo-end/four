@@ -2610,7 +2610,7 @@ end
 function ctx.focus() return FOCUS end
 
 -- ============================================================================
--- LIVE (the seventh voice, doc/dev/s4-plan.md)
+-- LIVE (the seventh voice, doc/dev/changelog.md)
 -- ============================================================================
 -- A LIVE track writes the line input round its own window, and grains read
 -- behind the write head. The ring is the track's buffer, so a locked ring is

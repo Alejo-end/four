@@ -620,7 +620,7 @@ local orbit = { on = false, live = false, leg_start = 0, leg_len = 1,
                 wrote = nil, hand_at = nil }
 
 -- ===========================================================================
--- SCENES THAT CHAIN (the 106th change, doc/dev/s4-build-plan.md section 5)
+-- SCENES THAT CHAIN (the 106th change, doc/dev/changelog.md)
 -- ===========================================================================
 -- A scene lands and `scene_rule` is not STAY: one clock coroutine counts
 -- `scene_bars` bar lines and draws once (`scene_chance`). On a yes it picks
@@ -1275,7 +1275,7 @@ function M.tick()
 end
 
 -- ===========================================================================
--- COPY A TRACK (the 107th change, doc/dev/s4-build-plan.md section 6)
+-- COPY A TRACK (the 107th change, doc/dev/changelog.md)
 -- ===========================================================================
 -- Every knob of a track that a scene holds goes onto the same knob of
 -- another track, in the lists' order (so the voice changes last). Left out:

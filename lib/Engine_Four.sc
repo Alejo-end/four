@@ -85,7 +85,7 @@ Engine_Four : CroneEngine {
     // amp_t4 while TRACKS shows the meters. A second with no read pauses it.
     var meterSeen = 0, meterOn = true;
     var <syncBus;   // four: what each track's drone reads as `sync` (head_sync)
-    // LIVE (mode 6, doc/dev/s4-plan.md): each track's writer, alive while the
+    // LIVE (mode 6, doc/dev/changelog.md): each track's writer, alive while the
     // track is LIVE and open (pv_freeze 0), and the two values it leaves for
     // the drone on liveBus: where it writes, and whether it runs. liveReq:
     // the voice each track was last asked for. A voice change can wait for a
@@ -1399,7 +1399,7 @@ Engine_Four : CroneEngine {
             Out.ar(play_bus, sig * drEnv.(gate, hold, rel, crv, att, acrv));
         }).add;
 
-        // LIVE (mode 6, doc/dev/s4-plan.md): a granulator on a live ring. The
+        // LIVE (mode 6, doc/dev/changelog.md): a granulator on a live ring. The
         // track's writer (\four_live_w) writes the line input round and round
         // the track's window, and this drone reads grains behind its head.
         // The read head lies `delay + drift` behind the write head:
