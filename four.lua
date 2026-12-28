@@ -3,6 +3,9 @@
 -- loop, stretch and grain
 -- it on four tracks.
 --
+-- v0.2.0-beta @Alejo-end
+-- llllllll.co/t/TODO
+--
 -- START
 -- 1 plug a sound into the
 --   norns input.
