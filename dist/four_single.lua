@@ -96,7 +96,7 @@
 -- looper), mscenes (scenes, morph, orbit, the way back), mpages (the screen and
 -- the wav file reader), mplugin (installs four's own SuperCollider plugin).
 -- they share one `ctx` table and params are the single source of truth. the
--- plan: doc/plan.md. the history: doc/changelog.md.
+-- plan: doc/dev/plan.md. the history: doc/dev/changelog.md.
 
 engine.name = "Four"
 
@@ -410,7 +410,7 @@ return {
 
 end)()
 local Mui = (function()  -- inlined lib/mui.lua
--- mui: THE KIT (doc/ui-design.md, section 2). The shared objects of every
+-- mui: THE KIT (doc/dev/ui-design.md, section 2). The shared objects of every
 -- page: the five greys, the chip, the tag and the quiet word of the title
 -- row, the say, the map, the needle, the flag, the level bar, the row law,
 -- the chain, the sends row, the picker, the ease tables and the string
@@ -428,7 +428,7 @@ local ptext, ptext_c, ptext_r, text_w
 local M = {}
 
 -- THE FIVE GREYS (2.2). RAIL is 3: at 2 it did not separate from HAIR in a
--- dark room (doc/ui-design-review.md, finding 9).
+-- dark room (doc/dev/ui-design-review.md, finding 9).
 local HAND, VAL, LAB, RAIL, HAIR = 15, 10, 5, 3, 1
 M.HAND, M.VAL, M.LAB, M.RAIL, M.HAIR = HAND, VAL, LAB, RAIL, HAIR
 
@@ -860,7 +860,7 @@ end
 -- ---- THE PICKER (2.8): K3 held ------------------------------------------
 -- The body becomes a wheel: the choice at 2x, two neighbours each way, and
 -- at the right what the choice is and the two knobs it brings (no encoder
--- names: doc/ui-design-review.md, finding 3).
+-- names: doc/dev/ui-design-review.md, finding 3).
 -- list: the words. sel: the choice. d1, d2: what it is. b1, b2: the knobs it
 -- brings (or nil). side, opts, at: a second choice on E2 (or nil).
 M.PICK_Y = { [-2] = 12, [-1] = 19, [1] = 41, [2] = 48 }
@@ -3298,7 +3298,7 @@ local function wipe()
   M.sync_origin = nil
 end
 
--- MOTION ON THE CLOCK (the sixty-ninth change, doc/clock-plan.md). A first
+-- MOTION ON THE CLOCK (the sixty-ninth change, doc/dev/clock-plan.md). A first
 -- pass with PASS in bars counts from the bar line before its first move, so a
 -- move keeps its place in the bar, and the loop closes on the bar. While it
 -- plays at its own length (motion_len AUTO), each loop's start is put back on
@@ -3776,7 +3776,7 @@ local Mseq = (function()  -- inlined lib/mseq.lua
 --
 -- An earlier, percussive step sequencer was removed in the 49th change: the
 -- least used part, "not a percussive idea but a way to sequence the different
--- kinds of pad sounds / drones" (doc/ux-feedback.md §28). This one starts
+-- kinds of pad sounds / drones" (doc/dev/ux-feedback.md §28). This one starts
 -- from that note. By default it steps through four pads a bar each, legato,
 -- so the pads' own voices and pitches become a slow drone progression. The
 -- short divisions are there for rhythm when you want it.
@@ -5156,7 +5156,7 @@ local morph_from = nil
 local morph_a = nil
 local morph_a_n = 0      -- the latched A's number, for the screen (0 = LIVE)
 local morph_b_n = 0      -- the B the fade last aimed at (a clear refuses it)
--- A HAND KEEPS WHAT IT MOVES DURING A FADE (C7 of doc/signature-workflow.md).
+-- A HAND KEEPS WHAT IT MOVES DURING A FADE (C7 of doc/dev/signature-workflow.md).
 -- fade_val holds the value the fade last wrote for each id. A param that no
 -- longer holds it (or, before the first write, no longer holds the origin)
 -- was moved by something else: a hand, MIDI, a motion lane, the rec stop.
@@ -5303,7 +5303,7 @@ M.EDGE_PAIRS = EDGE_PAIRS   -- the harness asserts every _start/_end pair joins
 -- so a loop that is merely a little longer than what was
 -- played into it is left alone; and a stored loop entirely elsewhere points
 -- at something we cannot know about, and stays exactly as stored.
--- each track's window, by its track (C10 of doc/signature-workflow.md): a
+-- each track's window, by its track (C10 of doc/dev/signature-workflow.md): a
 -- track's window is clamped against that track's own take (C.take_of)
 local WINDOW_IDS = { pos_start = 1, pos_end = 1,
   t2_pos_start = 2, t2_pos_end = 2, t3_pos_start = 3, t3_pos_end = 3,
@@ -5416,7 +5416,7 @@ local orbit = { on = false, live = false, leg_start = 0, leg_len = 1,
                 wrote = nil, hand_at = nil }
 
 -- ===========================================================================
--- SCENES THAT CHAIN (the 106th change, doc/s4-build-plan.md section 5)
+-- SCENES THAT CHAIN (the 106th change, doc/dev/s4-build-plan.md section 5)
 -- ===========================================================================
 -- A scene lands and `scene_rule` is not STAY: one clock coroutine counts
 -- `scene_bars` bar lines and draws once (`scene_chance`). On a yes it picks
@@ -5647,7 +5647,7 @@ function M.clear(slot)
   end
   slot = slot_idx(slot)
   -- an engaged fade departed from its A slot and aims at its B: clearing
-  -- either strands the way home (C9 of doc/signature-workflow.md)
+  -- either strands the way home (C9 of doc/dev/signature-workflow.md)
   if morph_from and (slot == morph_a_n or slot == morph_b_n) then
     say("FADE ON " .. slot .. ": HOME FIRST", "scene " .. slot .. " is an end of the"
       .. " fade that is up: bring the fade home (K1+E3 to 0), then clear it", slot)
@@ -6071,7 +6071,7 @@ function M.tick()
 end
 
 -- ===========================================================================
--- COPY A TRACK (the 107th change, doc/s4-build-plan.md section 6)
+-- COPY A TRACK (the 107th change, doc/dev/s4-build-plan.md section 6)
 -- ===========================================================================
 -- Every knob of a track that a scene holds goes onto the same knob of
 -- another track, in the lists' order (so the voice changes last). Left out:
@@ -7765,7 +7765,7 @@ local function draw_footer()
 end
 
 -- ============================================================================
--- the dominant objects, one per page (doc/redesign.md §6)
+-- the dominant objects, one per page (doc/dev/redesign.md §6)
 -- ============================================================================
 -- one object per page, drawn from REAL state, brightness riding audibility.
 -- statics first: everything the 15fps hot path needs preallocated.
@@ -7833,7 +7833,7 @@ local function track_live(n)
 end
 
 -- ============================================================================
--- 1 · TAKE — the material (doc/ui-design.md, 3.1). The stage is the take,
+-- 1 · TAKE — the material (doc/dev/ui-design.md, 3.1). The stage is the take,
 --     not the buffer: the recorded material from its start, 8 s at least,
 --     so a first pass fills the stage from the left. Inside the window the
 --     wave is at VAL, outside at LAB. The window is two brackets. THE NEEDLE
@@ -8950,7 +8950,7 @@ function M.pick_rows(rows, p, P)
 end
 
 -- ============================================================================
--- TRACKS (four): the console, on THE ROW LAW (doc/ui-design.md, 2.6 and
+-- TRACKS (four): the console, on THE ROW LAW (doc/dev/ui-design.md, 2.6 and
 -- 3.3). A row for each track: the cell (white for the focus), the voice, the
 -- window on its take with the head, the mark of a modulator, the pan and the
 -- level bar (travel, meter, knob, 0 dB). With K1 held the same rows show the
@@ -8975,7 +8975,7 @@ for r = 1, 4 do
 end
 -- the left edge of a sends cell
 function M.TR.cx(c) return M.TR.SX0 + (c - 1) * M.TR.SCW + (c > 4 and 4 or 0) end
--- A SEND INTO A SILENT EFFECT (C11 of doc/signature-workflow.md): with the
+-- A SEND INTO A SILENT EFFECT (C11 of doc/dev/signature-workflow.md): with the
 -- delay's or the reverb's WET at 0 a send into it makes no sound, so its
 -- cell is drawn hollow, and opening one says why in THE SAY.
 M.RT_WET = { [5] = "delay_mix", [6] = "rev_mix" }
@@ -9103,7 +9103,7 @@ local function body_TRACKS(frame)
   end
 end
 
--- THE MIX POP (the ninety-fourth change; doc/ui-design.md 2.8, 3.5): K1
+-- THE MIX POP (the ninety-fourth change; doc/dev/ui-design.md 2.8, 3.5): K1
 -- held and E1 turned, on every page but TRACKS. The TRACKS rows over the
 -- page, a line at y 53. The strip shows what E2 turns: the pan (a handle
 -- off the middle), or on DELAY and REVERB the track's send into that effect.
@@ -9156,7 +9156,7 @@ function M.draw_mix_pop()
   end
   -- the floor: the column heads, or the value of E2 while it turns, named
   -- (PAN R12), under its own column: a value pop would cover track 4's bar
-  -- (doc/ui-design-review.md, 10)
+  -- (doc/dev/ui-design-review.md, 10)
   if t2 then
     ptext_c(send and fmt_value(e2) or U.pan(pget(M.TR.PAN[focus], 0)), SX + 15, 48, 1, U.HAND)
   else
@@ -9168,7 +9168,7 @@ end
 M.POP_BAR_X, M.POP_BAR_W, M.POP_PAN, M.POP_SEND, M.POP_DB = 80, 19, "PAN", "SEND", "DB"
 
 -- ============================================================================
--- 3 · TAPE — the second deck (doc/ui-design.md 3.4, the hundredth change).
+-- 3 · TAPE — the second deck (doc/dev/ui-design.md 3.4, the hundredth change).
 --     The stage is the tape between its two reels: the reels turn at the
 --     effective rate (reverse backward, STOP still) and the pack moves from
 --     the left reel to the right one as the loop goes round. The loop is the
@@ -10173,7 +10173,7 @@ local function body_EFFECT(frame)
 end
 
 -- ============================================================================
--- 6 · DELAY / REVERB — the two shared effects (doc/ui-design.md 3.5, the
+-- 6 · DELAY / REVERB — the two shared effects (doc/dev/ui-design.md 3.5, the
 --     ninety-ninth change). The title row: the time or the decay as a chip
 --     (a dim tag at wet 0), the throws as quiet words at HAND, THE CHAIN.
 --     The stage: the echoes, or four rooms as wide as the screen. The floor:
@@ -10274,7 +10274,7 @@ local function body_DELAY(frame)
 end
 
 -- REVERB: FOUR ROOMS as wide as the screen (the four squares of the 18th
--- change, doc/space-plan.md 12.2, on the screen's shape). The room spreads a
+-- change, doc/dev/space-plan.md 12.2, on the screen's shape). The room spreads a
 -- sound in four steps, and each step turns every echo into eight: each room
 -- is denser than the one inside it.
 --   SIZE   is the size of the rooms
@@ -10354,7 +10354,7 @@ end
 -- 8 · MASTER (the page MIX) — the console on THE ROW LAW: IN with its two
 --     ways out as words and a stereo meter, ENG and TAPE with what each
 --     holds and its REAL gain, the crossfade handle between their two bars,
---     OUT with a stereo meter and the level bar (doc/ui-design.md, 3.6).
+--     OUT with a stereo meter and the level bar (doc/dev/ui-design.md, 3.6).
 -- ============================================================================
 -- a stereo pair at the meter's law (sqrt), with its peak pips that fall
 -- slowly. k is the pair's first slot in vu_peak.
@@ -10370,7 +10370,7 @@ end
 
 -- MASTER with K1 held (the seventieth change; a diagram since the 116th): the
 -- input's two ways to the output. The user heard the input pass through and
--- could not tell how (doc/ux-feedback.md, item 35). MON is the norns's own
+-- could not tell how (doc/dev/ux-feedback.md, item 35). MON is the norns's own
 -- monitor: it runs with or without a script. DRY is four's dry/wet: the input
 -- as it comes, mixed with what four plays. IN branches into the two paths and
 -- they join at OUT; a path is lit while it is up, and its level is a bar on
@@ -10514,7 +10514,7 @@ local function body_MIX(frame)
 end
 
 -- ============================================================================
--- 9 · PADS — the take as eight tiles (doc/ui-design.md 3.7, the hundred and
+-- 9 · PADS — the take as eight tiles (doc/dev/ui-design.md 3.7, the hundred and
 --     first change). The title row: the chip PAD n with its sound lock, CHOP
 --     or AUTO, KEYS (a chip while the keys play the pads) and the voice pips.
 --     The tiles have the real edges (the cuts after a chop), a tile is at
@@ -10632,7 +10632,7 @@ local function body_PADS(frame)
 end
 
 -- ============================================================================
--- 10 · MOTION — the gesture loop (doc/ui-design.md 3.8, the hundred and
+-- 10 · MOTION — the gesture loop (doc/dev/ui-design.md 3.8, the hundred and
 --     second change). The title row: the loop's state as a chip (PLAY, REC,
 --     or a dim STOP), the pass length as a quiet word, the loop's length.
 --     Then three rows on THE ROW LAW, the lanes first and the eight
@@ -10898,7 +10898,7 @@ local function body_MOTION(frame)
 end
 
 -- ============================================================================
--- 11 · SCENE — states and the way back (doc/ui-design.md 3.9, the hundred
+-- 11 · SCENE — states and the way back (doc/dev/ui-design.md 3.9, the hundred
 --     and third change). The title row: the tempo and the recall's quantize
 --     word (the chip ORBIT while the orbit runs), `K1+E3 FADES` at rest while
 --     B is filled. The bank: the < cell (the way back) and eight tiles. B is
@@ -11065,7 +11065,7 @@ local function draw_body()
   if f then f(C.frame) end
 end
 
--- the purity mark ◇ (doc/redesign.md §4): lit ONLY when the output
+-- the purity mark ◇ (doc/dev/redesign.md §4): lit ONLY when the output
 -- is the take, verbatim. conservative — it may stay dark when technically
 -- pure, but it never lies pure.
 local function purity()
@@ -12256,7 +12256,7 @@ return M
 end)()
 
 ctx.font = Mfont
-ctx.ui = Mui           -- THE KIT (doc/ui-design.md): mpages draws with it as ctx.ui
+ctx.ui = Mui           -- THE KIT (doc/dev/ui-design.md): mpages draws with it as ctx.ui
 ctx.wav = Mwav          -- the wav file layer; mpages paints strips through it
 ctx.grid = Mgrid
 ctx.motion = Mmotion
@@ -12711,7 +12711,7 @@ for n = 2, NTRACKS do
   MODE_ID[n], LEVEL_ID[n] = "t" .. n .. "_mode", "t" .. n .. "_level"
 end
 ctx.MODE_ID, ctx.LEVEL_ID = MODE_ID, LEVEL_ID
--- MUTE AND SOLO (the seventy-third change, doc/mix-plan.md). The engine gets
+-- MUTE AND SOLO (the seventy-third change, doc/dev/mix-plan.md). The engine gets
 -- a track's level times its gain here, 0 or 1 (the level's eng_map, so a
 -- modulator's sends go through it too). The param keeps the level, and the
 -- head runs on. ctx.solo is the track held alone (TRACKS K2 held), or nil:
@@ -12821,7 +12821,7 @@ local function fit_new_track(n)
     if h1 - l1 < 0.999 then Mdeck.set_pair(a, b, l1, h1) end
   end
 end
--- THE PICKER (the ninety-sixth change; doc/ui-design.md 2.8): K3 held past
+-- THE PICKER (the ninety-sixth change; doc/dev/ui-design.md 2.8): K3 held past
 -- a tap on VOICE and TRACKS. E3 turns the wheel, nothing moves while it
 -- turns, and the choice lands ONCE, at the release. K1 closes it with no
 -- change, and so do E1 and the norns menu. (Fields of ctx: this chunk is at
@@ -13116,7 +13116,7 @@ for n = 1, NTRACKS do
   -- MODE's tap cycles the voices and skips OFF; held, it turns the track
   -- OFF (K2 mutes a track that is on: the head runs on, and no CPU is saved)
   -- (TRACKS's K3: the same picker as VOICE's, OFF in its wheel; K2 turns a
-  -- track that is off back on. doc/ui-design-review.md, finding 2)
+  -- track that is off back on. doc/dev/ui-design-review.md, finding 2)
   T_MODE[n] = ctx.voice_k3(n)
   -- K2 on a track that is on: MUTE on a tap, SOLO while it is held (from the
   -- frame a tap is over). key_def picks this, or T_ON for a track that is off.
@@ -14053,7 +14053,7 @@ function ctx.head_resets()
   end
   return true
 end
--- RELAY (C13 of doc/signature-workflow.md): does this engine take a source
+-- RELAY (C13 of doc/dev/signature-workflow.md): does this engine take a source
 -- with rec_track? Its third argument came with the fifty-ninth change.
 function ctx.relay_ok()
   local c = engine.commands and engine.commands.rec_track
@@ -14592,7 +14592,7 @@ end
 function ctx.focus() return FOCUS end
 
 -- ============================================================================
--- LIVE (the seventh voice, doc/s4-plan.md)
+-- LIVE (the seventh voice, doc/dev/s4-plan.md)
 -- ============================================================================
 -- A LIVE track writes the line input round its own window, and grains read
 -- behind the write head. The ring is the track's buffer, so a locked ring is
@@ -15151,7 +15151,7 @@ local function apply_window_len()
   if b <= 0 then return end
   local t = ctx.tempo()
   win_tempo = t
-  -- the FOCUSED track's window (C10 of doc/signature-workflow.md): WIN
+  -- the FOCUSED track's window (C10 of doc/dev/signature-workflow.md): WIN
   -- holds its ids, so the lock follows the focus
   local want = min(1, pget(WIN[1], 0) + b * 60 / t / BUF_SECS)
   if math.abs(pget(WIN[2], 1) - want) >= 1e-9 then
@@ -15175,7 +15175,7 @@ local function sync_window_len()
   win_lo, win_hi = lo, hi
 end
 
--- LOCKED TRACKS (the sixty-ninth change, doc/clock-plan.md). A track whose
+-- LOCKED TRACKS (the sixty-ninth change, doc/dev/clock-plan.md). A track whose
 -- window the lock (win_beats) or a take on the clock set to whole beats is
 -- locked: ctx.lock[n] holds the beats and the tempo. On a tempo move the
 -- window takes its length again at the new tempo, on every locked track (the
@@ -15336,7 +15336,7 @@ end
 -- clouds feedback — the one wash the REVERB page can't kill) and the
 -- filter thrown open (type-aware, same law as FILTER's OPEN key). the
 -- take itself is always recorded clean; this clears the playback path.
--- DRY IS A THROW (C9 of doc/signature-workflow.md): a second tap brings back
+-- DRY IS A THROW (C9 of doc/dev/signature-workflow.md): a second tap brings back
 -- what the first one moved, so a slip of K3 under K1 costs nothing. It opens
 -- the filter of every track. A recall, a morph or a pset load forgets it, as
 -- it forgets every throw (ctx.throws_forget).
@@ -15556,7 +15556,7 @@ local function init_params()
       ctx.rec_synced = q > 0 and new_take and ctx.sync_go == true
       ctx.rec_sync_q, ctx.rec_arm_beats = q, ctx.beats()
       -- EACH PART STARTS AT THE START OF ITS OWN BUFFER (C4 of
-      -- doc/signature-workflow.md, the forty-ninth change). The write head
+      -- doc/dev/signature-workflow.md, the forty-ninth change). The write head
       -- is one for the four tracks, and it stopped where a pass ended. The
       -- next pass went on from there, on any track: four parts of 20 s did
       -- not fit, and the part that crossed the end became a 60 s loop with
@@ -15972,7 +15972,7 @@ local function init_params()
   params:set_action("tape_fade", Mtape.set_fade)
   -- tape RECORD SOURCE (K1+E3 on TAPE): 0 = DRY raw input .. 1 = WET, the
   -- engine's output after the effects: the tape as a print / resample stage.
-  -- The default is WET since the forty-sixth change (doc/ux-feedback.md, 25).
+  -- The default is WET since the forty-sixth change (doc/dev/ux-feedback.md, 25).
   -- At DRY a pass recorded the line input alone, so REC over four playing
   -- tracks gave an empty tape, and nothing on the page said why. The engine's
   -- output holds the input too (dry_wet), so a WET pass still hears it.
@@ -16125,7 +16125,7 @@ local function init_params()
   -- the reverb params are JPverb's full attribute set. With the plugin the
   -- engine runs FourRoom, which reads only mix, decay, damp and size (size when
   -- the synth starts). The other knobs act on JPverb only, and FreeVerb is the
-  -- last fallback (doc/measurements/2026-11-15/README.md, findings m and n).
+  -- last fallback (doc/dev/measurements/2026-11-15/README.md, findings m and n).
   -- REVERB face reaches mix/size/decay/damp (E2/E3 + K1 alt);
   -- the other 11 (early/mod/EQ/cuts/shimmer) live in PARAMS + the WASH/BLOOM
   -- throws. shimmer surges on the BLOOM key.
@@ -16369,7 +16369,7 @@ local function init_params()
   -- (it's in MOTION_IDS — one lane replays the whole sweep). only this writes
   -- params, and only from the next frame's tick (mscenes coalesces so a fast
   -- CC can't flood the engine).
-  -- ONE TURN OF E3 IS A WHOLE FADE (C12 of doc/signature-workflow.md). On
+  -- ONE TURN OF E3 IS A WHOLE FADE (C12 of doc/dev/signature-workflow.md). On
   -- the device, with the step of 0.01, one full turn moved the fade by 25%
   -- (the user's count, 2026-11-20), so a step is 0.04. MIDI sets the value
   -- itself and is not stepped.
@@ -16643,7 +16643,7 @@ function init()
   watch("amp_in_r", function(v) ctx.amp_in[2] = v end)
   watch("amp_out_l", function(v) ctx.amp_out[1] = v end)
   watch("amp_out_r", function(v) ctx.amp_out[2] = v end)
-  -- THE LOAD (C5 of doc/signature-workflow.md). The norns poll cpu_avg is the
+  -- THE LOAD (C5 of doc/dev/signature-workflow.md). The norns poll cpu_avg is the
   -- load of the whole JACK cycle, in percent. Measured, it reads 5 to 7
   -- points above the scsynth thread, and the thread xruns past about 60%.
   -- So the header says CPU from 62 (the thread near 56), and stops below
@@ -16851,7 +16851,7 @@ function enc(n, d)
       -- show where you landed. The scene morph lives on SCENE (E3).
       -- THE MIX POP (the ninety-fourth change): on every page but TRACKS
       -- the first detent opens the pop on the track in the focus, and the
-      -- later ones change the track (doc/ui-design-review.md, finding 1).
+      -- later ones change the track (doc/dev/ui-design-review.md, finding 1).
       -- K1's release closes it.
       if PAGES[ctx.page] == "TRACKS" then
         params:delta("track_sel", d)

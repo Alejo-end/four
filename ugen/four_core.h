@@ -1007,7 +1007,7 @@ struct DelayFb {
     }
 };
 
-// THE ROOM (doc/space-plan.md, sections 5 and 12). Stereo in, stereo out, the
+// THE ROOM (doc/dev/space-plan.md, sections 5 and 12). Stereo in, stereo out, the
 // wet sound only.
 //   1. The input spreads to 8 channels.
 //   2. Four diffusion steps. Each one delays every channel by its own time,
@@ -1295,7 +1295,7 @@ private:
     }
 };
 
-// THE BUCKET BRIGADE (doc/space-plan.md, section 4). A chain of `half` cells
+// THE BUCKET BRIGADE (doc/dev/space-plan.md, section 4). A chain of `half` cells
 // that a clock of f_c moves one cell for each tick, so the delay is
 // half / f_c. Before the chain an anti-alias filter, after it a
 // reconstruction filter, both third-order Butterworth low-passes whose corner

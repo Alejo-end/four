@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run doc/device-gate.md on a connected norns and record each result.
+"""Run doc/dev/device-gate.md on a connected norns and record each result.
 
     export NORNS_CTL=<control socket>       # see norns.py
     python3 test/device/gate.py 1 2 3      # run these stages, in order
@@ -11,7 +11,7 @@ A result is one of:
   you       needs a person, or hardware that is not connected
   error     the test itself broke
 
-Results go to doc/measurements/<date>/gate.jsonl, where <date> is the day of
+Results go to doc/dev/measurements/<date>/gate.jsonl, where <date> is the day of
 the run (GATE_DATE=YYYY-MM-DD overrides it, so a session past midnight keeps
 one folder). Recordings go outside the repo, in ../four-device-recordings/<date>,
 because a deploy copies this repo to the device.
@@ -35,12 +35,12 @@ from norns import Norns, num  # noqa: E402
 # the day of the run: a fixed date merged a new run into an old record
 DATE = os.environ.get("GATE_DATE") or time.strftime("%Y-%m-%d")
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-OUT = os.path.join(ROOT, "doc", "measurements", DATE)
+OUT = os.path.join(ROOT, "doc", "dev", "measurements", DATE)
 WAVS = os.path.join(os.path.dirname(ROOT), "four-device-recordings", DATE)
 SCREENS = os.path.join(OUT, "screens")
 ENGINE_OUT = ("SuperCollider:out_1", "SuperCollider:out_2")
 DECKS_OUT = ("softcut:output_1", "softcut:output_2")
-PSET = 90  # the test slot (CLAUDE.md, doc/plan.md); cleaned up by cleanup()
+PSET = 90  # the test slot (CLAUDE.md, doc/dev/plan.md); cleaned up by cleanup()
 assert PSET > 12, "slots 1 to 12 hold the shipped presets: a test never writes them"
 # the engine's fingerprint after a RESTART (CLAUDE.md STATUS)
 COUNT = "count: 211"
@@ -202,7 +202,7 @@ def sends(dly=None, rev=None, track=1):
     Since four's nineteenth change both start at 0, and delay_mix and rev_mix
     are only the levels of the returns, added to a dry sum that never ducks.
     A check that hears the delay or the reverb opens the send first and closes
-    it after, as doc/device-gate.md says for its delay and reverb rows.
+    it after, as doc/dev/device-gate.md says for its delay and reverb rows.
     """
     pre = "" if track == 1 else f"t{track}_"
     if dly is not None:
@@ -1806,7 +1806,7 @@ def stage12():
     for cid, fn in (("12.1", c121), ("12.2", c122), ("12.5", c125), ("12.6", c126), ("12.7", c127),
                     ("12.9", c129), ("12.10", c1210), ("12.14", c1214)):
         check(cid, fn)
-    # 12.3 and 12.12 tested the layer decks: REMOVED in doc/device-gate.md
+    # 12.3 and 12.12 tested the layer decks: REMOVED in doc/dev/device-gate.md
     you("12.4", "12.11", "12.13", why="test/test_control covers the logic offscreen. Try these by hand")
     you("12.8", why="needs a physical grid")
 
@@ -2004,7 +2004,7 @@ def stage15():
     for cid, fn in (("15.1", c151), ("15.2", c152), ("15.8", c158)):
         check(cid, fn)
     you("15.3", why="needs a Launchpad")
-    # 15.7 and 15.11 tested the layer decks: REMOVED in doc/device-gate.md
+    # 15.7 and 15.11 tested the layer decks: REMOVED in doc/dev/device-gate.md
     you("15.4", "15.5", "15.6", "15.9", "15.10", why="test/test_control covers the logic offscreen. Try these by hand")
 
 
@@ -2390,7 +2390,7 @@ def stage18():
         n.goto(page)
         time.sleep(0.25)
         shot("18_" + page)
-    # 18.1 tested a layer deck's header flag: REMOVED in doc/device-gate.md
+    # 18.1 tested a layer deck's header flag: REMOVED in doc/dev/device-gate.md
     you("18.2", "18.3", "18.5", "18.6", "18.7", "18.8", "18.9", "18.10", "18.13", "18.14", "18.15", "18.16",
         why="test/test_screen reads these off the pixels offscreen. Look at the OLED; screens/18_*.png are from the device")
 
@@ -2419,7 +2419,7 @@ def sc_thread(seconds=5):
     """The busiest scsynth thread in top -H, in % of a core. The budget is 60.
 
     avgCPU is the whole JACK cycle (CLAUDE.md), so the cost of the engine is
-    read from its thread, as doc/measurements/2026-11-12 and 2026-11-13 did.
+    read from its thread, as doc/dev/measurements/2026-11-12 and 2026-11-13 did.
     """
     idle, rows = n.threads(seconds, 20)
     return max((cpu for name, cpu, _ in rows if name.startswith("scsynth")), default=None)
@@ -2804,7 +2804,7 @@ def stage19():
             out[name] = sc_thread(6)
         modes("OFF", "PLAY", "OFF", "OFF")
         return ("measured", f"scsynth thread, four tracks at pitch 1, no delay or reverb: {out}. Compare with "
-                            "doc/measurements/2026-11-13/lanes.md and the sixteenth change")
+                            "doc/dev/measurements/2026-11-13/lanes.md and the sixteenth change")
 
     for cid, fn in (("19.14", c1914), ("19.15", c1915), ("19.16", c1916), ("19.17", c1917)):
         check(cid, fn)
@@ -2923,7 +2923,7 @@ def stage19():
 
     for cid, fn in (("19.23", c1923), ("19.24", c1924), ("19.25", c1925)):
         check(cid, fn)
-    you("19.26", why="KNOWN from the offline review (doc/measurements/2026-11-15/README.md): SIZE and eight "
+    you("19.26", why="KNOWN from the offline review (doc/dev/measurements/2026-11-15/README.md): SIZE and eight "
                      "other reverb knobs do nothing to a room that runs, the brigade's least time is 42.8 ms, "
                      "the room's DC gain is +16 dB, FLANGE at amount 0 is 1.40 ms late. Record what the device does")
 
@@ -2956,7 +2956,7 @@ def stage19():
                 n.set(tp(t, pid), v)
         for pid in ("delay_mix", "rev_mix", "shimmer"):
             n.set(pid, 0)
-        # THE SUPPORTED SET decides (question 8 of doc/signature-workflow.md, the
+        # THE SUPPORTED SET decides (question 8 of doc/dev/signature-workflow.md, the
         # user's answer of 2026-11-20): four voices up to PV at pitch 2 with every
         # effect on. The dense set is measured and listed, and the README says it
         # is over the limit.
@@ -3266,7 +3266,7 @@ def stage19():
     # that changes four voices at once must not sound eight drones together.
     # A LOOP'S SEAM is a hole of its own in WARP and PV: 82 ms and 26 ms wide
     # and about 27 dB down on this row's first runs, over a take of 4 s (their
-    # seam is not built, doc/dsp-plan.md). So the row plays a take of 14 s and
+    # seam is not built, doc/dev/dsp-plan.md). So the row plays a take of 14 s and
     # starts each recording just after the seam.
     def c1933():
         modes("OFF", "OFF", "OFF", "OFF")
@@ -3824,7 +3824,7 @@ def stage21():
 
 def stage22():
     """The mix of the tracks (the seventy-third and seventy-fourth changes,
-    doc/mix-plan.md): the levels, MUTE, SOLO, the meters and their cost."""
+    doc/dev/mix-plan.md): the levels, MUTE, SOLO, the meters and their cost."""
     n.load_script()
     n.set("dry_wet", 1)
     for pid in ("rec_wait", "pre_level", "regen"):

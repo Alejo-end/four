@@ -4678,7 +4678,7 @@ do
 end
 
 -- ============================================================================
--- 35 · Phase B of doc/signature-workflow.md: the fade is safe (C7 to C10)
+-- 35 · Phase B of doc/dev/signature-workflow.md: the fade is safe (C7 to C10)
 -- ============================================================================
 do
   local pulse, sc = T.pulse, CTX.scene
@@ -4850,7 +4850,7 @@ do
 end
 
 -- ============================================================================
--- 36 · RELAY (C13 of doc/signature-workflow.md): the take's source
+-- 36 · RELAY (C13 of doc/dev/signature-workflow.md): the take's source
 -- ============================================================================
 -- TAKE K1+E3 picks where a take records from: IN, a track or the MIX. The
 -- engine gets it as rec_track's third argument.
@@ -5246,7 +5246,7 @@ end
 
 -- ============================================================================
 -- the clock, the record head and the input (the sixty-seventh to the
--- seventieth change, doc/clock-plan.md)
+-- seventieth change, doc/dev/clock-plan.md)
 -- ============================================================================
 do
   local mo = CTX.motion
@@ -5450,7 +5450,7 @@ do
 end
 
 -- ============================================================================
--- LIVE · the seventh voice (doc/s4-plan.md)
+-- LIVE · the seventh voice (doc/dev/s4-plan.md)
 -- ============================================================================
 -- A track that holds a take enters LIVE locked (pv_freeze, sent before the
 -- mode, so the engine never makes a writer over the take), a K2 opens it

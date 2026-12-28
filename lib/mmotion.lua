@@ -271,7 +271,7 @@ local function wipe()
   M.sync_origin = nil
 end
 
--- MOTION ON THE CLOCK (the sixty-ninth change, doc/clock-plan.md). A first
+-- MOTION ON THE CLOCK (the sixty-ninth change, doc/dev/clock-plan.md). A first
 -- pass with PASS in bars counts from the bar line before its first move, so a
 -- move keeps its place in the bar, and the loop closes on the bar. While it
 -- plays at its own length (motion_len AUTO), each loop's start is put back on

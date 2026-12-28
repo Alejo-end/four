@@ -38,7 +38,7 @@
 // io reads it. Plugin UGens (DFM1, MiClouds, JPverb and our own FourStretch
 // set, FourCloud among it) are guarded via .asClass -> stock fallback so a
 // missing plugin never bricks the load. The fallbacks do NOT sound the same (the stock filter, the
-// FreeVerb reverb): doc/measurements/2026-11-15/README.md.
+// FreeVerb reverb): doc/dev/measurements/2026-11-15/README.md.
 //
 // DEVICE NOTES: context.in_b is an ARRAY of two mono busses, out_b one stereo
 // bus. SC errors land in maiden's SC tab, not matron. Editing this file needs
@@ -85,7 +85,7 @@ Engine_Four : CroneEngine {
     // amp_t4 while TRACKS shows the meters. A second with no read pauses it.
     var meterSeen = 0, meterOn = true;
     var <syncBus;   // four: what each track's drone reads as `sync` (head_sync)
-    // LIVE (mode 6, doc/s4-plan.md): each track's writer, alive while the
+    // LIVE (mode 6, doc/dev/s4-plan.md): each track's writer, alive while the
     // track is LIVE and open (pv_freeze 0), and the two values it leaves for
     // the drone on liveBus: where it writes, and whether it runs. liveReq:
     // the voice each track was last asked for. A voice change can wait for a
@@ -560,7 +560,7 @@ Engine_Four : CroneEngine {
         });
     }
 
-    // A KNOB'S GLIDE (C6 of doc/signature-workflow.md, the fifty-third
+    // A KNOB'S GLIDE (C6 of doc/dev/signature-workflow.md, the fifty-third
     // change). The time a value takes to its new place, from the time `dt`
     // since the same command last came.
     // A modulator, a motion lane and the fade write once a frame, 67ms
@@ -683,7 +683,7 @@ Engine_Four : CroneEngine {
     }
 
     // A VOICE CHANGE KEEPS ITS SOUND AND ITS PLACE (C2 of
-    // doc/signature-workflow.md, the fifty-first change). Track n's drone
+    // doc/dev/signature-workflow.md, the fifty-first change). Track n's drone
     // `old` (of mode `from`) gives way to one of mode i. The answer is the
     // new synth, nil for OFF. All of it is ONE BUNDLE, so it happens in one
     // block:
@@ -1097,7 +1097,7 @@ Engine_Four : CroneEngine {
         // write heads already follow, and like them it also engages when the
         // MIX is thrown fully to tape (level lands at exact 0 there too) —
         // a fully-thrown-away deck pauses rather than spinning unheard.
-        // gl = A KNOB'S GLIDE (C6 of doc/signature-workflow.md, the
+        // gl = A KNOB'S GLIDE (C6 of doc/dev/signature-workflow.md, the
         // fifty-third change): a straight line from where the value is to
         // where it goes, over the time `t`. The time is a control of its own,
         // `<name>_t`, and every write of the value sends it too (gset): 20ms
@@ -1138,7 +1138,7 @@ Engine_Four : CroneEngine {
         // runs on the server, in step with the new drone to the sample.
         // `att` and `acrv` are the time and the curve in: a PLAY drone that
         // takes over comes in as the old one goes (swapDrone).
-        // WHERE THE HEAD STARTS (C2 of doc/signature-workflow.md, the
+        // WHERE THE HEAD STARTS (C2 of doc/dev/signature-workflow.md, the
         // fifty-first change). A drone that takes over from another starts
         // where that one is, to the sample: it reads the phase bus itself, at
         // its first block. The bus holds the place the old drone wrote one
@@ -1237,7 +1237,7 @@ Engine_Four : CroneEngine {
         //     longer than the window stays inside it. A longer one (size 0.5s
         //     in a 12ms window) reads on past the window's end: measured, the
         //     sound from outside came out 8.6 dB louder than the window's own
-        //     (doc/measurements/2026-11-15).
+        //     (doc/dev/measurements/2026-11-15).
         //   pv_freeze holds the head where it is while grains keep coming.
         // FourStretch (ugen/): our own UGens for the two stretch voices. WARP
         // is WSOLA and PV is a phase vocoder with locked phases; both return
@@ -1399,7 +1399,7 @@ Engine_Four : CroneEngine {
             Out.ar(play_bus, sig * drEnv.(gate, hold, rel, crv, att, acrv));
         }).add;
 
-        // LIVE (mode 6, doc/s4-plan.md): a granulator on a live ring. The
+        // LIVE (mode 6, doc/dev/s4-plan.md): a granulator on a live ring. The
         // track's writer (\four_live_w) writes the line input round and round
         // the track's window, and this drone reads grains behind its head.
         // The read head lies `delay + drift` behind the write head:
@@ -2159,7 +2159,7 @@ Engine_Four : CroneEngine {
         // third harmonic 37dB under a -6dBFS tone, 24dB under a 0dBFS one.
         // The stock path is worse: RLPF at 20kHz and resonance 0 is 10dB down
         // at 10kHz and 21dB down at 19kHz (measured offline). DFM1's HP is 6dB
-        // an octave, RHPF's 12. doc/measurements/2026-11-15/README.md.
+        // an octave, RHPF's 12. doc/dev/measurements/2026-11-15/README.md.
         [\four_filt_lo, \four_filt_hi].do({ arg name, hi;
             SynthDef(name, {
                 arg sbus, pbus, cutoff = 20000, resonance = 0, filt_type = 0, gate = 1,
@@ -2238,7 +2238,7 @@ Engine_Four : CroneEngine {
                 // filtered output goes for the others to read
                 snd2 = 0, snd3 = 0, snd4 = 0, ob2 = 0, ob3 = 0, ob4 = 0, own_out = 0,
                 lane_bus = 0,
-                // RELAY (C13 of doc/signature-workflow.md): what a take
+                // RELAY (C13 of doc/dev/signature-workflow.md): what a take
                 // records from. 0 the line input, 1 track 1 after its lane,
                 // 2 the bus `src_bus` (track 2, 3 or 4 after its lane), 3 the
                 // mix before the limiter. rec_track sets both.
@@ -2276,7 +2276,7 @@ Engine_Four : CroneEngine {
             Out.ar(dly_send, (wet * gl.(fx_dly, fx_dly_t)) + In.ar(lanes_dly, 2));
             dlyRet = InFeedback.ar(dly_ret, 2) * dm.sqrt;
 
-            // SPACE is two SENDS (doc/space-plan.md, section 3). A track goes
+            // SPACE is two SENDS (doc/dev/space-plan.md, section 3). A track goes
             // to the delay by its fx_dly and to the reverb by its fx_rev, both
             // 0 at the start, and the two returns are ADDED to the dry sum.
             // The dry sum never ducks: delay_mix is the level of the echoes,
@@ -2332,7 +2332,7 @@ Engine_Four : CroneEngine {
             // walked the real head while rec_phase stayed parked, so the next
             // take's window snapped to stale positions.
             // EACH PART STARTS AT THE START OF ITS OWN BUFFER (C4 of
-            // doc/signature-workflow.md, the forty-ninth change). The head
+            // doc/dev/signature-workflow.md, the forty-ninth change). The head
             // stopped where a pass ended and the next pass went on from
             // there, on any track: four parts of 20 s did not fit, and the one
             // that crossed the end became a 60 s loop with silence in it.
@@ -2466,7 +2466,7 @@ Engine_Four : CroneEngine {
             Out.kr(w_bus, [A2K.kr(idx / frames), A2K.kr(env)]);
         }).add;
 
-        // ---- THE TRACKS' METERS (the seventy-fourth change, doc/mix-plan.md):
+        // ---- THE TRACKS' METERS (the seventy-fourth change, doc/dev/mix-plan.md):
         // how loud each track is after its lane and its level, the louder
         // side, as four polls. A paused strip writes no bus, and reads 0.
         SynthDef(\four_meter, {
@@ -2561,7 +2561,7 @@ Engine_Four : CroneEngine {
             sig = In.ar(in_bus, 2) * EnvGen.ar(Env([0, 1], [0.01], \sin));
             delay_fb = gl.(delay_fb, delay_fb_t);   // CC steps zipper without this
             // With the plugin the delay is THE BUCKET BRIGADE (FourBBD,
-            // doc/space-plan.md): a chain of 8192 cells and a clock. TIME
+            // doc/dev/space-plan.md): a chain of 8192 cells and a clock. TIME
             // moves the clock, so a turn bends the pitch as before, and a long
             // time is a slow clock and a dark echo: the corner is 5.7 kHz at
             // 0.5 s, 2.9 kHz at 1 s and 1.4 kHz at 2 s. Its loop is inside
@@ -2635,7 +2635,7 @@ Engine_Four : CroneEngine {
             // shimmer. With no shimmer synth the bus reads 0 and revIn == wet.
             revIn = wet + (InFeedback.ar(shim_bus, 2) * shim_on);
             jpClass = "JPverb".asSymbol.asClass;
-            // With the plugin the reverb is THE ROOM (doc/space-plan.md): four
+            // With the plugin the reverb is THE ROOM (doc/dev/space-plan.md): four
             // unitary diffusion steps and eight late lines. It takes 4% of
             // the audio thread where JPverb took 13.5%. rev_decay is its T60.
             // rev_damp makes it dark: the top keeps 1 down to 0.15 of the
@@ -2863,7 +2863,7 @@ Engine_Four : CroneEngine {
         });
         // HEAD SYNC (the sixty-seventh change): track 1 to 4's read head goes
         // to its window's start. The script sends it on the clock, so the
-        // loops of the locked tracks start together (doc/clock-plan.md).
+        // loops of the locked tracks start together (doc/dev/clock-plan.md).
         // \four_sync decides on the server (the seventy-first change).
         this.addCommand(\head_sync, "i", { arg msg;
             var i = (msg[1].asInteger - 1).clip(0, 3);

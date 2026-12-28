@@ -8,7 +8,7 @@ methods, open a master connection and set NORNS_CTL to its control socket:
     export NORNS_CTL=<short dir>/ctl
 
 Keep that session open. The last SSH logout deletes the JACK sockets
-(doc/norns-platform.md), so a session must span a restart and the JACK work.
+(doc/dev/norns-platform.md), so a session must span a restart and the JACK work.
 
 Command line:
     norns.py lua 'print(params:get("cutoff"))'

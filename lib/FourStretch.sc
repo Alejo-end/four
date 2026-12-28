@@ -69,7 +69,7 @@ FourGrain : MultiOutUGen {
 }
 
 // THE ROOM: the reverb. Four unitary diffusion steps and eight late lines
-// (doc/space-plan.md). The wet sound only. decay is T60 in seconds, colour is
+// (doc/dev/space-plan.md). The wet sound only. decay is T60 in seconds, colour is
 // the share of it that the top keeps (1 bright, 0.15 dark), size is the base
 // time of the diffusion in seconds (0.002 to 0.0105), read at the start.
 FourRoom : MultiOutUGen {
@@ -82,7 +82,7 @@ FourRoom : MultiOutUGen {
     }
 }
 
-// THE BUCKET BRIGADE: the delay (doc/space-plan.md, section 4). One channel,
+// THE BUCKET BRIGADE: the delay (doc/dev/space-plan.md, section 4). One channel,
 // with its own feedback loop. time is in seconds, tone is the filters' corner
 // as a share of the clock (0.2 to 0.45), age is 0 (clean) to 1 (noise and the
 // compander of an old unit).

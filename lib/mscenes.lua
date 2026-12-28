@@ -360,7 +360,7 @@ local morph_from = nil
 local morph_a = nil
 local morph_a_n = 0      -- the latched A's number, for the screen (0 = LIVE)
 local morph_b_n = 0      -- the B the fade last aimed at (a clear refuses it)
--- A HAND KEEPS WHAT IT MOVES DURING A FADE (C7 of doc/signature-workflow.md).
+-- A HAND KEEPS WHAT IT MOVES DURING A FADE (C7 of doc/dev/signature-workflow.md).
 -- fade_val holds the value the fade last wrote for each id. A param that no
 -- longer holds it (or, before the first write, no longer holds the origin)
 -- was moved by something else: a hand, MIDI, a motion lane, the rec stop.
@@ -507,7 +507,7 @@ M.EDGE_PAIRS = EDGE_PAIRS   -- the harness asserts every _start/_end pair joins
 -- so a loop that is merely a little longer than what was
 -- played into it is left alone; and a stored loop entirely elsewhere points
 -- at something we cannot know about, and stays exactly as stored.
--- each track's window, by its track (C10 of doc/signature-workflow.md): a
+-- each track's window, by its track (C10 of doc/dev/signature-workflow.md): a
 -- track's window is clamped against that track's own take (C.take_of)
 local WINDOW_IDS = { pos_start = 1, pos_end = 1,
   t2_pos_start = 2, t2_pos_end = 2, t3_pos_start = 3, t3_pos_end = 3,
@@ -620,7 +620,7 @@ local orbit = { on = false, live = false, leg_start = 0, leg_len = 1,
                 wrote = nil, hand_at = nil }
 
 -- ===========================================================================
--- SCENES THAT CHAIN (the 106th change, doc/s4-build-plan.md section 5)
+-- SCENES THAT CHAIN (the 106th change, doc/dev/s4-build-plan.md section 5)
 -- ===========================================================================
 -- A scene lands and `scene_rule` is not STAY: one clock coroutine counts
 -- `scene_bars` bar lines and draws once (`scene_chance`). On a yes it picks
@@ -851,7 +851,7 @@ function M.clear(slot)
   end
   slot = slot_idx(slot)
   -- an engaged fade departed from its A slot and aims at its B: clearing
-  -- either strands the way home (C9 of doc/signature-workflow.md)
+  -- either strands the way home (C9 of doc/dev/signature-workflow.md)
   if morph_from and (slot == morph_a_n or slot == morph_b_n) then
     say("FADE ON " .. slot .. ": HOME FIRST", "scene " .. slot .. " is an end of the"
       .. " fade that is up: bring the fade home (K1+E3 to 0), then clear it", slot)
@@ -1275,7 +1275,7 @@ function M.tick()
 end
 
 -- ===========================================================================
--- COPY A TRACK (the 107th change, doc/s4-build-plan.md section 6)
+-- COPY A TRACK (the 107th change, doc/dev/s4-build-plan.md section 6)
 -- ===========================================================================
 -- Every knob of a track that a scene holds goes onto the same knob of
 -- another track, in the lists' order (so the voice changes last). Left out:

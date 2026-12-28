@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What a preset load costs (doc/plan.md, Phase 3): xruns, and holes in the output.
+"""What a preset load costs (doc/dev/plan.md, Phase 3): xruns, and holes in the output.
 
     export NORNS_CTL=<control socket>            # see norns.py
     python3 test/device/preset_load.py [rounds]  # 3 rounds by default
@@ -8,7 +8,7 @@
 It READS slots 1 to 12 and writes none. The partial loads are copies of a slot in
 /tmp on the norns with lines left out. It puts pset-last.txt and the system
 parameters back, and checksums the slots' files before and after. Results go to
-doc/measurements/<date>/preset_load.jsonl.
+doc/dev/measurements/<date>/preset_load.jsonl.
 """
 import json
 import os
@@ -23,7 +23,7 @@ from norns import Norns, num  # noqa: E402
 
 DATE = os.environ.get("GATE_DATE") or time.strftime("%Y-%m-%d")
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-OUT = os.path.join(ROOT, "doc", "measurements", DATE)
+OUT = os.path.join(ROOT, "doc", "dev", "measurements", DATE)
 WAVS = os.path.join(os.path.dirname(ROOT), "four-device-recordings", DATE)
 ROUNDS = int(sys.argv[1]) if len(sys.argv) > 1 else 3
 COLD = os.environ.get("COLD") == "1"

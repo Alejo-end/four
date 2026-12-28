@@ -752,7 +752,7 @@ local function draw_footer()
 end
 
 -- ============================================================================
--- the dominant objects, one per page (doc/redesign.md §6)
+-- the dominant objects, one per page (doc/dev/redesign.md §6)
 -- ============================================================================
 -- one object per page, drawn from REAL state, brightness riding audibility.
 -- statics first: everything the 15fps hot path needs preallocated.
@@ -820,7 +820,7 @@ local function track_live(n)
 end
 
 -- ============================================================================
--- 1 · TAKE — the material (doc/ui-design.md, 3.1). The stage is the take,
+-- 1 · TAKE — the material (doc/dev/ui-design.md, 3.1). The stage is the take,
 --     not the buffer: the recorded material from its start, 8 s at least,
 --     so a first pass fills the stage from the left. Inside the window the
 --     wave is at VAL, outside at LAB. The window is two brackets. THE NEEDLE
@@ -1937,7 +1937,7 @@ function M.pick_rows(rows, p, P)
 end
 
 -- ============================================================================
--- TRACKS (four): the console, on THE ROW LAW (doc/ui-design.md, 2.6 and
+-- TRACKS (four): the console, on THE ROW LAW (doc/dev/ui-design.md, 2.6 and
 -- 3.3). A row for each track: the cell (white for the focus), the voice, the
 -- window on its take with the head, the mark of a modulator, the pan and the
 -- level bar (travel, meter, knob, 0 dB). With K1 held the same rows show the
@@ -1962,7 +1962,7 @@ for r = 1, 4 do
 end
 -- the left edge of a sends cell
 function M.TR.cx(c) return M.TR.SX0 + (c - 1) * M.TR.SCW + (c > 4 and 4 or 0) end
--- A SEND INTO A SILENT EFFECT (C11 of doc/signature-workflow.md): with the
+-- A SEND INTO A SILENT EFFECT (C11 of doc/dev/signature-workflow.md): with the
 -- delay's or the reverb's WET at 0 a send into it makes no sound, so its
 -- cell is drawn hollow, and opening one says why in THE SAY.
 M.RT_WET = { [5] = "delay_mix", [6] = "rev_mix" }
@@ -2090,7 +2090,7 @@ local function body_TRACKS(frame)
   end
 end
 
--- THE MIX POP (the ninety-fourth change; doc/ui-design.md 2.8, 3.5): K1
+-- THE MIX POP (the ninety-fourth change; doc/dev/ui-design.md 2.8, 3.5): K1
 -- held and E1 turned, on every page but TRACKS. The TRACKS rows over the
 -- page, a line at y 53. The strip shows what E2 turns: the pan (a handle
 -- off the middle), or on DELAY and REVERB the track's send into that effect.
@@ -2143,7 +2143,7 @@ function M.draw_mix_pop()
   end
   -- the floor: the column heads, or the value of E2 while it turns, named
   -- (PAN R12), under its own column: a value pop would cover track 4's bar
-  -- (doc/ui-design-review.md, 10)
+  -- (doc/dev/ui-design-review.md, 10)
   if t2 then
     ptext_c(send and fmt_value(e2) or U.pan(pget(M.TR.PAN[focus], 0)), SX + 15, 48, 1, U.HAND)
   else
@@ -2155,7 +2155,7 @@ end
 M.POP_BAR_X, M.POP_BAR_W, M.POP_PAN, M.POP_SEND, M.POP_DB = 80, 19, "PAN", "SEND", "DB"
 
 -- ============================================================================
--- 3 · TAPE — the second deck (doc/ui-design.md 3.4, the hundredth change).
+-- 3 · TAPE — the second deck (doc/dev/ui-design.md 3.4, the hundredth change).
 --     The stage is the tape between its two reels: the reels turn at the
 --     effective rate (reverse backward, STOP still) and the pack moves from
 --     the left reel to the right one as the loop goes round. The loop is the
@@ -3160,7 +3160,7 @@ local function body_EFFECT(frame)
 end
 
 -- ============================================================================
--- 6 · DELAY / REVERB — the two shared effects (doc/ui-design.md 3.5, the
+-- 6 · DELAY / REVERB — the two shared effects (doc/dev/ui-design.md 3.5, the
 --     ninety-ninth change). The title row: the time or the decay as a chip
 --     (a dim tag at wet 0), the throws as quiet words at HAND, THE CHAIN.
 --     The stage: the echoes, or four rooms as wide as the screen. The floor:
@@ -3261,7 +3261,7 @@ local function body_DELAY(frame)
 end
 
 -- REVERB: FOUR ROOMS as wide as the screen (the four squares of the 18th
--- change, doc/space-plan.md 12.2, on the screen's shape). The room spreads a
+-- change, doc/dev/space-plan.md 12.2, on the screen's shape). The room spreads a
 -- sound in four steps, and each step turns every echo into eight: each room
 -- is denser than the one inside it.
 --   SIZE   is the size of the rooms
@@ -3341,7 +3341,7 @@ end
 -- 8 · MASTER (the page MIX) — the console on THE ROW LAW: IN with its two
 --     ways out as words and a stereo meter, ENG and TAPE with what each
 --     holds and its REAL gain, the crossfade handle between their two bars,
---     OUT with a stereo meter and the level bar (doc/ui-design.md, 3.6).
+--     OUT with a stereo meter and the level bar (doc/dev/ui-design.md, 3.6).
 -- ============================================================================
 -- a stereo pair at the meter's law (sqrt), with its peak pips that fall
 -- slowly. k is the pair's first slot in vu_peak.
@@ -3357,7 +3357,7 @@ end
 
 -- MASTER with K1 held (the seventieth change; a diagram since the 116th): the
 -- input's two ways to the output. The user heard the input pass through and
--- could not tell how (doc/ux-feedback.md, item 35). MON is the norns's own
+-- could not tell how (doc/dev/ux-feedback.md, item 35). MON is the norns's own
 -- monitor: it runs with or without a script. DRY is four's dry/wet: the input
 -- as it comes, mixed with what four plays. IN branches into the two paths and
 -- they join at OUT; a path is lit while it is up, and its level is a bar on
@@ -3501,7 +3501,7 @@ local function body_MIX(frame)
 end
 
 -- ============================================================================
--- 9 · PADS — the take as eight tiles (doc/ui-design.md 3.7, the hundred and
+-- 9 · PADS — the take as eight tiles (doc/dev/ui-design.md 3.7, the hundred and
 --     first change). The title row: the chip PAD n with its sound lock, CHOP
 --     or AUTO, KEYS (a chip while the keys play the pads) and the voice pips.
 --     The tiles have the real edges (the cuts after a chop), a tile is at
@@ -3619,7 +3619,7 @@ local function body_PADS(frame)
 end
 
 -- ============================================================================
--- 10 · MOTION — the gesture loop (doc/ui-design.md 3.8, the hundred and
+-- 10 · MOTION — the gesture loop (doc/dev/ui-design.md 3.8, the hundred and
 --     second change). The title row: the loop's state as a chip (PLAY, REC,
 --     or a dim STOP), the pass length as a quiet word, the loop's length.
 --     Then three rows on THE ROW LAW, the lanes first and the eight
@@ -3885,7 +3885,7 @@ local function body_MOTION(frame)
 end
 
 -- ============================================================================
--- 11 · SCENE — states and the way back (doc/ui-design.md 3.9, the hundred
+-- 11 · SCENE — states and the way back (doc/dev/ui-design.md 3.9, the hundred
 --     and third change). The title row: the tempo and the recall's quantize
 --     word (the chip ORBIT while the orbit runs), `K1+E3 FADES` at rest while
 --     B is filled. The bank: the < cell (the way back) and eight tiles. B is
@@ -4052,7 +4052,7 @@ local function draw_body()
   if f then f(C.frame) end
 end
 
--- the purity mark ◇ (doc/redesign.md §4): lit ONLY when the output
+-- the purity mark ◇ (doc/dev/redesign.md §4): lit ONLY when the output
 -- is the take, verbatim. conservative — it may stay dark when technically
 -- pure, but it never lies pure.
 local function purity()

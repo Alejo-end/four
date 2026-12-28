@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The Phase E session on a connected norns (doc/signature-workflow.md, section 6;
-the sheets are doc/walkthrough.md). It measures what the people cannot.
+"""The Phase E session on a connected norns (doc/dev/signature-workflow.md, section 6;
+the sheets are doc/dev/walkthrough.md). It measures what the people cannot.
 
     export NORNS_CTL=<control socket>        # see norns.py
     python3 test/device/session.py prepare   # a fresh script, count 211, the takes empty
@@ -10,7 +10,7 @@ the sheets are doc/walkthrough.md). It measures what the people cannot.
     python3 test/device/session.py record 5  # Part 2: record the output for 5 minutes, read the
                                              # scsynth thread every 5 s, then scan the recording
 
-Results go to doc/measurements/<date>/session.jsonl; the recording goes outside the repo,
+Results go to doc/dev/measurements/<date>/session.jsonl; the recording goes outside the repo,
 to ../four-device-recordings/<date>/ (a deploy copies the repo to the norns).
 It writes no PSET. It never touches slots 1 to 12.
 """
@@ -26,7 +26,7 @@ from norns import Norns, num  # noqa: E402
 
 DATE = os.environ.get("GATE_DATE") or time.strftime("%Y-%m-%d")
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-OUT = os.path.join(ROOT, "doc", "measurements", DATE)
+OUT = os.path.join(ROOT, "doc", "dev", "measurements", DATE)
 WAVS = os.path.join(os.path.dirname(ROOT), "four-device-recordings", DATE)
 SNAP = os.path.join(WAVS, "session_fade_origin.json")
 for p in (OUT, WAVS):

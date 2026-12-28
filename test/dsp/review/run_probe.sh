@@ -1,5 +1,5 @@
 #!/bin/bash
-# like test/dsp/run_engine.sh, for the review probes of doc/measurements/2026-11-15
+# like test/dsp/run_engine.sh, for the review probes of doc/dev/measurements/2026-11-15
 # usage: test/dsp/review/run_probe.sh <work folder> <tag> <probe.scd>
 set -e
 REPO="$(cd "$(dirname "$0")/../../.." && pwd)"

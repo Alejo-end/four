@@ -7,7 +7,7 @@
 
 Each state settles, then reads over the same window: the main scsynth's average
 and peak CPU, xruns, screen frames per second, the system's idle share and the
-busiest threads. Results go to doc/measurements/<date>/performance.jsonl.
+busiest threads. Results go to doc/dev/measurements/<date>/performance.jsonl.
 """
 import json
 import os
@@ -381,7 +381,7 @@ def thread_poll(windows=4):
 def budget():
     """The dense set of gate row 19.27, built up one part at a time, so that
     each part's share of the scsynth thread shows (C5 of
-    doc/signature-workflow.md). The last state is the one row 19.27 scores.
+    doc/dev/signature-workflow.md). The last state is the one row 19.27 scores.
     Each state also reads the norns CPU poll, to see how far it lies from the
     thread."""
     n.load_script()

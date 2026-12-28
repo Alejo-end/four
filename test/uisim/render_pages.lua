@@ -305,7 +305,7 @@ elseif TRACK2 then
   redraw()
   export(pfx("TRACKS", "_SENDS"))
   -- the same sends with both effects' WET at 0: their D and R cells are
-  -- hollow (C11 of doc/signature-workflow.md)
+  -- hollow (C11 of doc/dev/signature-workflow.md)
   do
     local dm, rm = params:get("delay_mix"), params:get("rev_mix")
     params:set("delay_mix", 0); params:set("rev_mix", 0); params:set("t2_fx_dly", 0.5)
@@ -455,7 +455,7 @@ else
   export(pfx("REVERB", "_SHIMMER"))
   params:set("shimmer", 0)
   params:set("rev_mix", 0.28)
-  -- TAPE record SOURCE: WET is the default (doc/ux-feedback.md §25), and the
+  -- TAPE record SOURCE: WET is the default (doc/dev/ux-feedback.md §25), and the
   -- base shot shows its dim "SRC WET". At DRY the tape records the line input
   -- alone, and "SRC DRY" must read bright
   goto_page("TAPE")

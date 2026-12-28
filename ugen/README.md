@@ -167,7 +167,7 @@ Four PV tracks at pitch 2 took 64% that day. That figure is old: on
 the supported set (four PV at pitch 2 with every effect on) took 53.6% to
 62.2% over four runs, at the 60% limit. On
 2026-11-16, as SuperCollider's average load: four CLOUD tracks take 29.1%,
-and 38.7% in SPECTRAL. The figures are in `doc/measurements/`.
+and 38.7% in SPECTRAL. The figures are in `doc/dev/measurements/`.
 
 ## Files
 

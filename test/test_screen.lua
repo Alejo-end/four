@@ -1794,7 +1794,7 @@ do
 end
 
 -- ============================================================================
--- G · THE COST and NO GARBAGE (doc/ui-design.md 6.4): every body costs no
+-- G · THE COST and NO GARBAGE (doc/dev/ui-design.md 6.4): every body costs no
 -- more primitive calls than the heaviest, and 30 redraws of a page at rest
 -- allocate nothing
 -- ============================================================================

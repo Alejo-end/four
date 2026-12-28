@@ -3,7 +3,7 @@
 # real lib/Engine_Four.sc on the Mac with the stand-in CroneEngine, renders the
 # review probes (test/dsp/review) and engine.scd, and checks the fixes of the
 # twenty-second change and the rows of the acceptance checklist in
-# doc/dsp-plan.md. The rules and margins are in check_dsp.py.
+# doc/dev/dsp-plan.md. The rules and margins are in check_dsp.py.
 # usage: test/dsp/check_dsp.sh <work folder>
 #   FOUR_PLUGIN_DIR=<folder with FourStretch.scx> test/dsp/check_dsp.sh <work folder>
 # Needs SuperCollider.app, clang++, and numpy, scipy and soundfile (through uv

@@ -1,54 +1,27 @@
-# four: the documents
+# four: documents
 
-Start with the [README](../README.md). This page lists everything else.
+Start with the [README](../README.md).
 
 ## For players
 
 | Document | What it covers |
 |---|---|
-| [manual.md](manual.md) | The full guide: every page with pictures, the grid, MIDI, saving and troubleshooting. |
+| [manual.md](manual.md) | The full guide: every page, the grid, MIDI, saving and troubleshooting. |
 | [controls.md](controls.md) | Every key and encoder on every page. Generated from the code. |
-| [octatrack-midi.md](octatrack-midi.md) | An Octatrack as a MIDI controller for four. |
+| [octatrack-midi.md](octatrack-midi.md) | An Octatrack as a MIDI controller. |
+| [nanokontrol2-midi.md](nanokontrol2-midi.md) | A Korg nanoKONTROL2 as a MIDI controller. |
 | [../data/README.md](../data/README.md) | The MIDI maps that ship with four. |
 | [../ugen/README.md](../ugen/README.md) | The FourStretch plugin: what is in it, how it installs, how to build it. |
 | [../visuals/README.md](../visuals/README.md) | Live visuals in a browser that follow four over OSC. |
+| [signal-flow.svg](signal-flow.svg) | The signal flow in one picture. |
+| [../CHANGELOG.md](../CHANGELOG.md) | What changed in each release. |
 
 ## For developers
 
-| Document | What it covers |
-|---|---|
-| [../.claude/CLAUDE.md](../.claude/CLAUDE.md) | The working notes: the state of the test device, the hard rules and the lessons. |
-| [plan.md](plan.md) | The next work. |
-| [changelog.md](changelog.md) | Every change, oldest first. |
-| [device-gate.md](device-gate.md) | The walkthrough on the device, stage by stage. |
-| [norns-platform.md](norns-platform.md) | What the norns costs, its budgets and its traps. |
-| [measurements/](measurements/) | Dated records from the device. |
+[dev/](dev/) holds the working notes: plans, design reviews, the change by change log
+([dev/changelog.md](dev/changelog.md)), the device walkthrough and the measurements from
+the norns. Many of them describe work in progress or ideas that were dropped. The code is
+the reference.
 
-The checks run with `lua test/check.lua`. The offline DSP check runs with
-`test/dsp/check_dsp.sh`. [CLAUDE.md](../.claude/CLAUDE.md) explains both.
-
-## Design references
-
-These are partly built. Each one says at its top what is built.
-
-- [signature-workflow.md](signature-workflow.md): the plan for one loop of play: record
-  four parts, bend them, keep the sound and fade back to it. Changes C1 to C13, in phases.
-- [idea-relay.md](idea-relay.md): a proposal. One gesture captures a track's processed
-  sound as another track's new take. Nothing of it is built.
-- [space-plan.md](space-plan.md): the delay, the room, the sends and their screens.
-- [dsp-plan.md](dsp-plan.md): the voices and the effects, worked out from the math.
-- [engine-map.md](engine-map.md): why the engine has its shape. It was written for the
-  engine of mangler, four's one-track predecessor.
-- [signal-flow.svg](signal-flow.svg): the signal flow in one picture.
-
-## History
-
-These are kept for their reasoning. Each one has a note at its top.
-
-- [spec.md](spec.md): mangler's spec.
-- [redesign.md](redesign.md): mangler's screen redesign.
-- [tracks-plan.md](tracks-plan.md) and [layers.md](layers.md): the decks that became
-  tracks, and the layer decks that were removed.
-- [workflow-standalone.md](workflow-standalone.md) and
-  [workflow-grid.md](workflow-grid.md): mangler's walkthroughs.
-- [ux-feedback.md](ux-feedback.md): user feedback from July 2026.
+The checks run on a Mac or Linux computer with `lua test/check.lua`. The plugin's own
+test is described in [../ugen/README.md](../ugen/README.md).

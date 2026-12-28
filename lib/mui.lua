@@ -1,4 +1,4 @@
--- mui: THE KIT (doc/ui-design.md, section 2). The shared objects of every
+-- mui: THE KIT (doc/dev/ui-design.md, section 2). The shared objects of every
 -- page: the five greys, the chip, the tag and the quiet word of the title
 -- row, the say, the map, the needle, the flag, the level bar, the row law,
 -- the chain, the sends row, the picker, the ease tables and the string
@@ -16,7 +16,7 @@ local ptext, ptext_c, ptext_r, text_w
 local M = {}
 
 -- THE FIVE GREYS (2.2). RAIL is 3: at 2 it did not separate from HAIR in a
--- dark room (doc/ui-design-review.md, finding 9).
+-- dark room (doc/dev/ui-design-review.md, finding 9).
 local HAND, VAL, LAB, RAIL, HAIR = 15, 10, 5, 3, 1
 M.HAND, M.VAL, M.LAB, M.RAIL, M.HAIR = HAND, VAL, LAB, RAIL, HAIR
 
@@ -448,7 +448,7 @@ end
 -- ---- THE PICKER (2.8): K3 held ------------------------------------------
 -- The body becomes a wheel: the choice at 2x, two neighbours each way, and
 -- at the right what the choice is and the two knobs it brings (no encoder
--- names: doc/ui-design-review.md, finding 3).
+-- names: doc/dev/ui-design-review.md, finding 3).
 -- list: the words. sel: the choice. d1, d2: what it is. b1, b2: the knobs it
 -- brings (or nil). side, opts, at: a second choice on E2 (or nil).
 M.PICK_Y = { [-2] = 12, [-1] = 19, [1] = 41, [2] = 48 }

@@ -4,7 +4,7 @@
 --
 -- An earlier, percussive step sequencer was removed in the 49th change: the
 -- least used part, "not a percussive idea but a way to sequence the different
--- kinds of pad sounds / drones" (doc/ux-feedback.md §28). This one starts
+-- kinds of pad sounds / drones" (doc/dev/ux-feedback.md §28). This one starts
 -- from that note. By default it steps through four pads a bar each, legato,
 -- so the pads' own voices and pitches become a slow drone progression. The
 -- short divisions are there for rhythm when you want it.

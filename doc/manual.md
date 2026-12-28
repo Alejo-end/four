@@ -834,7 +834,7 @@ is off, an effect at zero and a reverb at zero do not run.
 
 ## Roadmap
 
-The plan for the effects is [doc/space-plan.md](space-plan.md). The room reverb, the
+The plan for the effects is [doc/dev/space-plan.md](dev/space-plan.md). The room reverb, the
 bucket brigade delay and the sends are built. Planned next:
 
 - Knobs for the delay's AGE (noise) and TONE, and for the room's COLOR.
@@ -866,12 +866,12 @@ The documents:
 
 - [.claude/CLAUDE.md](../.claude/CLAUDE.md): the status on the device, the hard rules, the lessons, and which
   documents are current.
-- [doc/plan.md](plan.md): the next work.
-- [doc/changelog.md](changelog.md): every change, oldest first.
-- [doc/device-gate.md](device-gate.md): the walkthrough on the device.
-- [doc/engine-map.md](engine-map.md): why the engine has its shape. It was written for
+- [doc/dev/plan.md](dev/plan.md): the next work.
+- [doc/dev/changelog.md](dev/changelog.md): every change, oldest first.
+- [doc/dev/device-gate.md](dev/device-gate.md): the walkthrough on the device.
+- [doc/dev/engine-map.md](dev/engine-map.md): why the engine has its shape. It was written for
   the engine of mangler, four's one-track predecessor.
-- [doc/norns-platform.md](norns-platform.md): costs, budgets and platform traps.
+- [doc/dev/norns-platform.md](dev/norns-platform.md): costs, budgets and platform traps.
 - `lua test/check.lua` runs every check. `python3 test/uisim/gallery.py` rebuilds the
   pictures of this page from the real redraw code, with no hardware.
 - `dist/four_single.lua` is a generated single file. Edit the modules in `lib/`.

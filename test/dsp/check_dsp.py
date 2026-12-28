@@ -2,10 +2,10 @@
 # Python with numpy, scipy and soundfile.
 # usage: python test/dsp/check_dsp.py <work folder>
 #
-# It renders the review probes of doc/measurements/2026-11-15 (test/dsp/review)
+# It renders the review probes of doc/dev/measurements/2026-11-15 (test/dsp/review)
 # and test/dsp/engine.scd with the real lib/Engine_Four.sc, reads them with the
 # review's own analysis scripts, and checks the numbers:
-#   PASS   a target of the checklist in doc/dsp-plan.md, or a fix, holds
+#   PASS   a target of the checklist in doc/dev/dsp-plan.md, or a fix, holds
 #   KNOWN  a row that fails by design today, within its stated margin
 #   FAIL   a target missed, or a KNOWN row worse than its margin
 #   SKIP   a checklist row that no Mac render measures; the line says where it is tested
@@ -163,7 +163,7 @@ def check(build):
     # The Mac's scsynth (3.14) frees a released synth one control step short of
     # 0, so the filter's 20 ms straight fade ends 1/15 above 0 here. The norns's
     # scsynth (3.13) runs the release to its end: rendered there, this step is
-    # 0.0005 (test/device/norns_nrt.sh, doc/measurements/2026-11-17). The row
+    # 0.0005 (test/device/norns_nrt.sh, doc/dev/measurements/2026-11-17). The row
     # is the Mac's alone.
     known(build, "a filter family swap ends on a step on the Mac's scsynth: LP to HP at 400 Hz under the tone",
           num(r'^FILTER LP to HP at 400 Hz: largest step ([\d.]+)', a6), 0.013, 0.004, '', fmt='.4f')
@@ -266,7 +266,7 @@ def check(build):
            num(r'^CLEAR with regen running: frames left in the buffer (\d+)', a8), 0, '', fmt='.0f')
 
     # AN ALIGNED OVERDUB AND A HEAD SYNC (the sixty-seventh change, probe10,
-    # doc/clock-plan.md). \four_dub starts where the track's read head is and
+    # doc/dev/clock-plan.md). \four_dub starts where the track's read head is and
     # loops in its window. io writes nothing for that pass. head_sync sends
     # the read head to the window's start.
     a10 = analyse(os.path.join(REV, 'an_probe10.py'), runs['p10'][0], 'p10')
@@ -297,7 +297,7 @@ def check(build):
     target(build, "the UGens of four_dub (one synth, only while an aligned pass runs)",
            num(r'^UGENS four_dub (\d+)', runs['p10'][3].replace('\r', '')), 49, '', fmt='.0f')
 
-    # LIVE (mode 6, doc/s4-plan.md, probe11). Grains read behind a live write
+    # LIVE (mode 6, doc/dev/s4-plan.md, probe11). Grains read behind a live write
     # head and never across the place where the newest sample meets the
     # oldest: a tone of 437 Hz whose ring holds no whole number of cycles
     # would print a step there. Pitch 2 reads -33 dB above 2.5 kHz anywhere in
@@ -443,7 +443,7 @@ def check(build):
         target(build, f"the UGens of {name} (five more than before, for the head's start)",
                num(rf'^UGENS {name} (\d+)', runs['p9'][3].replace('\r', '')), limit, '', fmt='.0f')
 
-    # THE CHECKLIST (doc/dsp-plan.md): the targets that hold
+    # THE CHECKLIST (doc/dev/dsp-plan.md): the targets that hold
     target(build, "PLAY is the take at pitch 1: 5 kHz tone 54 s in, noise", num(r'PLAY at 54 s, pitch 1\s+tone\s+[-\d.]+ dBFS\s+noise\s+([-\d.]+)', ae), -90, 'dB')
     if build == 'plugin':
         # THE CLOUD: FourCloud in each mode of Clouds sounds, and stays finite
