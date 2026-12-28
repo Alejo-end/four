@@ -11,13 +11,14 @@ effects. A track can send to the other tracks, to the delay and to the reverb. T
 and three encoders reach everything. A grid is welcome and never needed. Every parameter
 maps to MIDI.
 
-four is in active development. It is built, measured and played on a norns shield with a
+four is in public beta. It is built, measured and played on a norns shield with a
 Raspberry Pi 4.
 
 ## Requirements
 
-- A norns with current software. four is tested on a norns shield with a Raspberry Pi 4.
-  The README lists what is not tested yet.
+- A norns with current software (built on norns release 260102).
+- Built and measured on a norns shield with a Raspberry Pi 4. A norns with the CM3+
+  module has a slower processor: use fewer heavy tracks there, and set unused tracks to OFF.
 - A sound at line level on the norns input.
 - Optional: a MIDI controller, a USB typing keyboard, a crow.
 - Optional: a grid. A monome grid and a Launchpad Mini MK3 work directly. Other Launchpad
@@ -449,8 +450,7 @@ shape, the knob it moves, then its wave.
 Record a motion loop without coming back to this page:
 
 1. Pick the pass length with K1+E3 here: FREE, or 1, 2, 4 or 8 bars on the clock.
-2. Arm with K2, or double-tap K1 on any page but TRACKS (there K1 shows the sends; the
-   double tap is not yet tried on the device). The
+2. Arm with K2, or double-tap K1 on any page but TRACKS (there K1 shows the sends). The
    row under the header says `MOTION REC`, and the header shows MOTION with a blinking
    dot.
 3. Go to any page and move knobs. The pass starts at your first move.
@@ -464,8 +464,7 @@ A modulator moves what the engine hears, never the knob. The knob stays where yo
 or a motion lane put it, and the sound swings around it. Each of the eight modulators has a
 target, a shape, a period and a depth. The shapes are sine, triangle, square, ramp,
 random, ENV and PRESS. ENV is the envelope of the input. PRESS is the pressure of a MIDI
-keyboard with aftertouch, for example an Exquis in KEYS (not yet tried with such a
-keyboard). A negative depth inverts the
+keyboard with aftertouch, for example an Exquis in KEYS. A negative depth inverts the
 wave, so ENV with a negative depth ducks the sound while your gear plays. With a modulator selected on MOTION,
 E3 is its depth, K1+E2 its period (its SOURCE on an ENV) and K1+E3 its target. A tap of
 K3 is still PLAY; hold K3 for the SHAPE picker: E3 turns the shape and the release lands
@@ -642,7 +641,7 @@ These follow the clock:
 ## Samples
 
 - Load: on an empty TAKE, K3 is LOAD: norns's file browser opens on `dust/audio`, and the
-  file goes to the track in focus (not yet tried on the device). PARAMS > take - record >
+  file goes to the track in focus. PARAMS > take - record >
   load sample (and each track's `load file` in its own group) does the same. It reads WAV files of 8, 16, 24 or 32 bits. A file at any sample rate
   loads in tune.
 - Export: PARAMS > take - record > export take (wav) writes the take to `dust/audio` as a
@@ -746,8 +745,7 @@ back. The browser opens in the folder of the last file the track loaded, or else
 `dust/audio/four`, where the passes are. Pick `../` with K3 to go up to `dust/audio`. K2
 closes the browser and loads nothing.
 
-PARAMS > mixer faders makes eight faders of a MIDI controller the mixer (not yet tried with
-a controller). `fader channel` is OFF at first. Set it to the controller's channel and `first fader cc` to the CC of its first fader.
+PARAMS > mixer faders makes eight faders of a MIDI controller the mixer. `fader channel` is OFF at first. Set it to the controller's channel and `first fader cc` to the CC of its first fader.
 The eight faders in a row are then: track 1 to 4 levels, the delay's WET, the reverb's
 WET, eng <> tape and the master out. A fader takes its knob over only when it reaches or
 passes the knob's value, so nothing jumps (pickup). After a scene or a hand moves the

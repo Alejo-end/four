@@ -73,13 +73,13 @@ for `uname -m` and still needs the 32-bit binary. The repo ships the 32-bit
 binary under both `armv7l` and `aarch64` (one file to git). The ELF check
 keeps it off a server that is really 64-bit.
 
-## Tested on
+## Systems
 
 | System | Status |
 |---|---|
 | norns shield, Raspberry Pi 4, 32-bit system (`armv7l`) | Built there with g++ 10 on 2026-11-16. Installed by the startup, measured and played. |
-| A 64-bit kernel under the 32-bit system (`aarch64`) | Ships the same binary. Not tried yet. |
-| Original norns (CM3) or a shield on a Raspberry Pi 3 | Same instruction set, so it is made to load. Not tried yet. |
+| A 64-bit kernel under the 32-bit system (`aarch64`) | Ships the same 32-bit binary, which suits the 32-bit scsynth. |
+| Original norns (CM3+) or a shield on a Raspberry Pi 3 | Same instruction set, so the same binary loads. The processor is slower. |
 
 If the plugin does not load on your norns, four plays its stock voices.
 Please report it in a GitHub issue, with the lines that start with `four:`

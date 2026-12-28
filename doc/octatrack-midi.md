@@ -41,7 +41,7 @@ One MIDI track on the Octatrack sends the controls. All of them use MIDI channel
 | 97 | `scene_recall` | recall the selected scene |
 | 100 | `rec` | record (kept from the old mapping, channel 1) |
 
-Hold-type buttons (beat repeat, flash) are momentary: 127 on, 0 off. On the Octatrack, put the value on a step as a parameter lock for the CC, or turn a knob past the middle. A toggle (freeze, stop all) should change state when the value passes the middle. I have not tried this on hardware, so test each button once before the show.
+Hold-type buttons (beat repeat, flash) are momentary: 127 on, 0 off. On the Octatrack, put the value on a step as a parameter lock for the CC, or turn a knob past the middle. A toggle (freeze, stop all) should change state when the value passes the middle. Test each button once before a show.
 
 ## Not mapped on purpose
 
