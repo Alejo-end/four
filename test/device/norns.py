@@ -275,7 +275,7 @@ class Norns:
         """Wait until both REPLs answer: after a RESTART they can be a while.
 
         The last error goes up if they never do (the norns is off, or sclang
-        floods after a jump of the clock: CLAUDE.md)."""
+        floods after a jump of the clock)."""
         end = time.time() + wait
         while True:
             try:

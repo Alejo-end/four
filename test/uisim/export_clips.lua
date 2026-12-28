@@ -407,7 +407,7 @@ local function page_clip(c)
   add_clip(c.id, c.page, frames, pop + 1, c.caption)
 end
 
--- VOICE in each mode: its machine (the 134th change). The heads run a whole
+-- VOICE in each mode: its machine. The heads run a whole
 -- number of passes in a loop (drive_base), so a machine that follows its
 -- head loops with it. CLOUD's puffs live 75 frames at SIZE 100MS and are
 -- born again in their places, so its loop is one life.

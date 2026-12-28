@@ -26,7 +26,7 @@
 -- note's own attack. The same scan counts the notes that came back silent,
 -- so the pass says when the MIDI or the audio is not wired.
 --
--- ON DISK (the 138th change). When the scan has moved the cuts, the pass is
+-- ON DISK. When the scan has moved the cuts, the pass is
 -- written to the card by itself (`as_save`): a folder for the instrument in
 -- dust/audio/four, one stereo wav for each note that sounded
 -- (<name>_<midi note>_<note name>.wav), the whole take (<name>.wav) and its
@@ -407,7 +407,7 @@ function M.start()
   local notes = M.notes()
   local secs = M.length()
   -- the room is what is left of the buffer after the take's start: 0 where a
-  -- new take puts the head at 0 (the forty-ninth change), else the head
+  -- new take puts the head at 0, else the head
   local at = (C.head_resets and C.head_resets()) and 0 or (C.rec_phase or 0)
   local room = (1 - at) * C.BUF_SECS - MARGIN
   if secs > room then

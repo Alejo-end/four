@@ -202,7 +202,7 @@ function M.tick()
   end
 end
 
--- CONTROL FROM THE COMPUTER (the sixtieth change). visuals/bridge.js sends
+-- CONTROL FROM THE COMPUTER. visuals/bridge.js sends
 -- what the control page moves to the norns's OSC port (10111):
 --   /four/set   <id> <value>    the param's own value (a mode, a switch)
 --   /four/norm  <id> <0..1>     a position on the knob (a fader)
@@ -368,6 +368,7 @@ function M.add_params()
   -- the action_read hook restores the file's values afterwards
   local read = params.read
   if read then
+    M.prev_read = rawget(params, "read")   -- nil when read is the class method
     params.read = function(self, ...)
       reading = true
       local ok, err = pcall(read, self, ...)
@@ -376,6 +377,13 @@ function M.add_params()
     end
   end
   cfg_load()
+end
+
+-- put back the norns params.read that add_params wrapped, so the wrapper
+-- does not outlive four or stack up when four loads again
+function M.cleanup()
+  params.read = M.prev_read
+  M.prev_read = nil
 end
 
 return M

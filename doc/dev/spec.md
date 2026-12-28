@@ -471,8 +471,8 @@ exactly as before with `pad input` OFF; (b) a pad press (screen K1+K2, or MIDI/g
 differ (cloud vs clean slice); (d) holding more than `voices` pads steals the oldest. No
 xruns with the drone + several voices + FX.
 
-**MiClouds granular (§11 item 3) — user chose to go for it (S11).** See the approved plan
-`~/.claude/plans/bright-shimmying-pearl.md`: the instrument grows into a maximally-capable
+**MiClouds granular (§11 item 3) — user chose to go for it (S11).** The plan:
+the instrument grows into a maximally-capable
 sampler in gated stages — S9 (headroom + HOME, below), S10 (full-API JPverb + REVERB editor),
 S11 (MiClouds granular + GRAIN editor), S12 (PADS rework + optional DFM1). All plugin UGens
 **fully guarded** (`.asClass` build-time detect → stock fallback), so nothing can brick

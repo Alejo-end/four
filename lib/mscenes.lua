@@ -77,7 +77,7 @@ local TIMBRE_IDS = {
   -- grain + clouds (the granular character)
   "size", "density", "pitch", "spread", "pan", "grain_level",
   "grain_jitter", "grain_pitch_spread",
-  "grain_rev", "grain_amp",   -- the grain randoms (the 108th change)
+  "grain_rev", "grain_amp",   -- the grain randoms
   "clouds_pos", "clouds_tex", "clouds_fb", "clouds_lofi",
   -- stretch shape (mode itself is a SWITCH, below)
   "warp_window", "warp_overlaps", "warp_rand",
@@ -122,7 +122,7 @@ local SPACE_IDS = {
 local SWITCH_IDS = {
   "filt_type", "clouds_mode", "grain_shape", "grain_scale",
   "delay_sync",   -- a scene remembers whether the delay follows the clock
-  "live_sync", "t2_live_sync",   -- ...and whether LIVE's delay does (the 109th change)
+  "live_sync", "t2_live_sync",   -- ...and whether LIVE's delay does
   "win_beats",    -- ...and whether the window's length does
   "freeze", "pv_freeze", "tape_freeze", "pad_input",
   "tape_reverse",   -- tape direction is a LATCHING state under the punch law
@@ -284,7 +284,7 @@ local SCENE_EXCLUDE = {
   "step_chance", "step_gate",
   -- the beat repeat: a hold you play, not a sound a scene keeps
   "beat_repeat", "repeat_div",
-  -- the throws (the 104th change): a hold you play, and the param is only a
+  -- the throws: a hold you play, and the param is only a
   -- view of its snapshot
   "throw_open_1", "throw_open_2", "throw_open_3", "throw_open_4",
   "throw_inf", "throw_kill", "throw_wash", "throw_bloom", "throw_eng",
@@ -306,12 +306,12 @@ local SCENE_EXCLUDE = {
   "scene_capture",
   "scene_recall", "scene_next", "scene_clear", "scene_safe_capture",
   "scene_safe_restore", "chaos_throw",
-  -- the chain (the 106th change): how the bank walks, not a sound
+  -- the chain: how the bank walks, not a sound
   "scene_rule", "scene_chance", "scene_hold", "scene_pc",
-  -- copy a track (the 107th change): a gesture, not a sound
+  -- copy a track: a gesture, not a sound
   "copy_from", "copy_track",
 }
--- modulators 5 to 8 (the 118th change), machines like the first four
+-- modulators 5 to 8, machines like the first four
 for i = 5, 8 do
   for _, w in ipairs({ "target", "shape", "period", "rate", "depth", "track", "src", "rise", "fall" }) do
     SCENE_EXCLUDE[#SCENE_EXCLUDE + 1] = "lfo" .. i .. "_" .. w
@@ -447,7 +447,7 @@ local function say(msg, detail, slot)
 end
 
 local function say_recall(slot, n, moved)
-  M.plays = slot   -- SCENE rings the scene that plays (the 103rd change)
+  M.plays = slot   -- SCENE rings the scene that plays
   if moved == 0 then
     say("RECALL " .. slot .. " - SAME",
       "scene " .. slot .. " recalled — " .. n .. " params set, NONE moved: the"
@@ -620,7 +620,7 @@ local orbit = { on = false, live = false, leg_start = 0, leg_len = 1,
                 wrote = nil, hand_at = nil }
 
 -- ===========================================================================
--- SCENES THAT CHAIN (the 106th change, doc/dev/changelog.md)
+-- SCENES THAT CHAIN (doc/dev/changelog.md)
 -- ===========================================================================
 -- A scene lands and `scene_rule` is not STAY: one clock coroutine counts
 -- `scene_bars` bar lines and draws once (`scene_chance`). On a yes it picks
@@ -1275,7 +1275,7 @@ function M.tick()
 end
 
 -- ===========================================================================
--- COPY A TRACK (the 107th change, doc/dev/changelog.md)
+-- COPY A TRACK (doc/dev/changelog.md)
 -- ===========================================================================
 -- Every knob of a track that a scene holds goes onto the same knob of
 -- another track, in the lists' order (so the voice changes last). Left out:

@@ -92,7 +92,7 @@ do
   _h.run_ticks(1)
   while CTX.frame % 4 >= 2 do _h.run_ticks(1) end
   redraw()
-  -- THE FLAGS (the 111th change): at most two words, the rest a +N, and a
+  -- THE FLAGS: at most two words, the rest a +N, and a
   -- writer behind the +N keeps its blinking dot
   local words, lit, prev, last = 0, 0, -1, 0
   for _, f in ipairs(Mp.HFLAGS) do
@@ -252,7 +252,7 @@ do
   local _, _, y0, y1 = (function() set({ spread = 0 }); return cloud() end)()
   ok(y1 - y0 >= 20, "GRAIN at SPREAD 0 keeps the take's stereo: grains at both edges (rows "
     .. y0 .. ".." .. y1 .. ")")
-  -- CLOUD's puffs (the 135th change) sit round the pan: at SPREAD 0 every
+  -- CLOUD's puffs sit round the pan: at SPREAD 0 every
   -- puff is centred on the middle row of the matrix, so the cloud is too
   BASE.mode = 6
   _, _, y0, y1 = (function() set({ spread = 0 }); return cloud() end)()
@@ -800,7 +800,7 @@ do
 end
 
 -- ============================================================================
--- A · TAKE (the ninety-fifth change): the stage is the take, not the buffer
+-- A · TAKE: the stage is the take, not the buffer
 -- ============================================================================
 do
   local U = CTX.ui
@@ -1021,7 +1021,7 @@ end
 
 -- ============================================================================
 -- 14 · TAPE says what a pass records, and says when a pass hears nothing
---      (the hundredth change: the source is a tag in every state, and the
+--      (the source is a tag in every state, and the
 --      message is THE SAY's band, held as long as its cause)
 -- ============================================================================
 do
@@ -1121,7 +1121,7 @@ do
 end
 
 -- ============================================================================
--- T · TRACKS and MASTER on THE ROW LAW (the ninety-third change)
+-- T · TRACKS and MASTER on THE ROW LAW
 -- ============================================================================
 do
   local U = CTX.ui
@@ -1155,7 +1155,7 @@ do
   params:set("mute_1", 0); redraw()
   -- MASTER: four rows, the crossfade handle between the two gain bars
   T.goto_page("MIX"); CTX.page_flash = nil
-  -- (the 116th change) the crossfade is one upright fader in the pan's
+  -- the crossfade is one upright fader in the pan's
   -- column between ENG and TAPE: up is the engine, down the tape
   local fx = U.COL.PAN + 3
   params:set("mix", 0); redraw()
@@ -1252,7 +1252,7 @@ do
 end
 
 -- ============================================================================
--- H · THE CHROME (the ninety-second change): MASTER, the say, the two pops,
+-- H · THE CHROME: MASTER, the say, the two pops,
 -- the opening's flight
 -- ============================================================================
 do
@@ -1325,7 +1325,7 @@ do
 end
 
 -- ============================================================================
--- P · THE MIX POP (the ninety-fourth change): the TRACKS rows over the page
+-- P · THE MIX POP: the TRACKS rows over the page
 -- ============================================================================
 do
   local U = CTX.ui
@@ -1372,7 +1372,7 @@ do
 end
 
 -- ============================================================================
--- V · VOICE and THE PICKER (the ninety-sixth change)
+-- V · VOICE and THE PICKER
 -- ============================================================================
 do
   local U = CTX.ui
@@ -1387,7 +1387,7 @@ do
   params:set("mode", 5); params:set("pos_start", 0.02); params:set("pos_end", 0.1)
   _h.run_ticks(8); Mp.VO.AT[1] = -99; redraw()
   ok(px(2, 11) == 15, "VOICE's chip is white while the voice sounds")
-  -- PLAY (the 135th change): the playhead. The take is a comb across the
+  -- PLAY: the playhead. The take is a comb across the
   -- stage, a bar every second column and nothing between, the head a white
   -- hairline at x 64 with a cap at each end, the comet behind it
   local ink, gaps = 0, 0
@@ -1470,7 +1470,7 @@ do
     seen[#seen + 1] = st
   end
   ok(not same, "GRAIN, WARP, PV, PLAY, CLOUD and LIVE draw six different machines")
-  -- CLOUD (the 135th change): light on a matrix of dots five pixels apart.
+  -- CLOUD: light on a matrix of dots five pixels apart.
   -- Nothing is lit off the matrix: every lit pixel is a dot's, or touches one
   params:set("mode", 6); _h.run_ticks(2); Mp.VO.AT[1] = -99; redraw()
   local off, on = 0, 0
@@ -1609,7 +1609,7 @@ do
 end
 
 -- ============================================================================
--- F · FILTER and THE CHAIN (the ninety-eighth change)
+-- F · FILTER and THE CHAIN
 -- ============================================================================
 do
   local U = CTX.ui
@@ -1638,7 +1638,7 @@ do
   e1 = 0
   for y = 13, 17 do for x = U.CH_X[2], U.CH_X[2] + 3 do e1 = math.max(e1, px(x, y)) end end
   ok(e1 == U.VAL, "...and on, at VAL")
-  -- (the 115th change) EFFECT has no chain: its two halves are its two
+  -- EFFECT has no chain: its two halves are its two
   -- stages, each labelled in the title row above it
   T.goto_page("EFFECT"); CTX.page_flash = nil; redraw()
   ok(px(Mp.FX.X0[2], 11) > 0 and px(Mp.FX.X0[2], 19) > 0, "EFFECT: slot 2's type stands above its half")
@@ -1665,7 +1665,7 @@ do
 end
 
 -- ============================================================================
--- D · DELAY and REVERB (the ninety-ninth change)
+-- D · DELAY and REVERB
 -- ============================================================================
 do
   local U = CTX.ui
@@ -1891,7 +1891,7 @@ do
 end
 
 -- ============================================================================
--- TAPE's map zooms onto the loop (the 117th change)
+-- TAPE's map zooms onto the loop
 -- ============================================================================
 do
   local U = CTX.ui
@@ -1908,7 +1908,7 @@ do
 end
 
 -- ============================================================================
--- F · THE FADE and THE SIGNAL (the 121st change): a thing that starts,
+-- F · THE FADE and THE SIGNAL: a thing that starts,
 -- stops, appears or leaves climbs or falls over the greys in four frames; a
 -- light runs the chain on the beat; the sends flow; the bar under the tempo
 -- ============================================================================
@@ -2013,7 +2013,7 @@ do
 end
 
 -- ============================================================================
--- THE SEND drawn (the 122nd change): the invitation names K3+E2; with K3
+-- THE SEND drawn: the invitation names K3+E2; with K3
 -- held the floor's row holds the track in the hand (a white cell, its bar
 -- at HAND as E2 turns it) and the title row says what is sent
 -- ============================================================================
@@ -2052,7 +2052,7 @@ do
 end
 
 -- ============================================================================
--- THE LIVE DOTS (the 123rd change): a page's dot is at LAB while its part
+-- THE LIVE DOTS: a page's dot is at LAB while its part
 -- works, at 2 while it rests; STOP rests them all
 -- ============================================================================
 do
@@ -2087,7 +2087,7 @@ do
   T.goto_page("TAKE")
 end
 
--- (the 125th change) the idle dim comes on THE FADE and a touch wakes it
+-- the idle dim comes on THE FADE and a touch wakes it
 -- at once: the white chip falls over four frames to 6, and back to 15
 do
   local U = CTX.ui
@@ -2111,7 +2111,7 @@ do
 end
 
 -- ============================================================================
--- (the 126th change) the 125th change's review, one promise each
+-- the 125th change's review, one promise each
 -- ============================================================================
 do
   local U, F = CTX.ui, Mp.FX

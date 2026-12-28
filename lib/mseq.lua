@@ -2,10 +2,8 @@
 -- same voice path a hand does (ctx.pad_trigger), so the sound-locks, the
 -- voice cap and the PADS picture all apply to it.
 --
--- An earlier, percussive step sequencer was removed in the 49th change: the
--- least used part, "not a percussive idea but a way to sequence the different
--- kinds of pad sounds / drones" (doc/dev/ux-feedback.md §28). This one starts
--- from that note. By default it steps through four pads a bar each, legato,
+-- It is "not a percussive idea but a way to sequence the different kinds of
+-- pad sounds / drones" (doc/dev/ux-feedback.md §28). By default it steps through four pads a bar each, legato,
 -- so the pads' own voices and pitches become a slow drone progression. The
 -- short divisions are there for rhythm when you want it.
 --
@@ -19,7 +17,7 @@
 -- else, so a pattern can never strand a voice, whatever is cancelled when.
 -- The step is read off the clock's beat count, so a start, a tempo change or
 -- MIDI clock keeps the pattern on the bar. One clock coroutine, cancelled on
--- stop and in cleanup (the norns clock-race gotcha in CLAUDE.md). An external
+-- stop and in cleanup, so no norns clock timer can wake a dead one. An external
 -- clock that stops stops the steps with it: a legato hit then holds until the
 -- clock moves, STOP, or the run is turned off.
 

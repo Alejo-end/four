@@ -178,7 +178,7 @@ static void FourDelay_Dtor(FourDelay* unit) {
 // FourGrain.ar(bufL, bufR, trig, dur, rate, pos, panL, panR, envbuf, maxGrains, amp)
 // See Grains in four_core.h. Every input from trig to panR, and amp, is read
 // at the sample of its trigger, whatever rate it runs at. amp is the eleventh
-// input (the 108th change): a class file older than it gives ten, and then
+// input: a class file older than it gives ten, and then
 // no gain is read (a new binary never reads past its inputs).
 struct FourGrain : public Unit { four::Grains* core; };
 static void FourGrain_next(FourGrain* unit, int inNumSamples) {
@@ -211,7 +211,7 @@ static void FourGrain_next(FourGrain* unit, int inNumSamples) {
     }
 }
 // The word that tells Engine_Four.plugHas that this binary reads each grain's
-// gain (the 108th change). `used` keeps it in the binary although no code reads it.
+// gain. `used` keeps it in the binary although no code reads it.
 extern "C" __attribute__((used)) const char four_grain_amp_mark[] = "FourGrainAmp";
 static void FourGrain_Ctor(FourGrain* unit) {
     unit->core = (four::Grains*)RTAlloc(unit->mWorld, sizeof(four::Grains));

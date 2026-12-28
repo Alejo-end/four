@@ -75,7 +75,7 @@ if EMPTY then
 else
   SCENARIO = function(t)
     -- a take: rec from t=10 to t=150. A new take starts at the start of its
-    -- buffer (the forty-ninth change): the write head walks 0 -> 0.50
+    -- buffer: the write head walks 0 -> 0.50
     if t == 10 then params:set("rec", 1) end
     if t == 150 then params:set("rec", 0) end
     if t == 20 then params:set("tape_rec", 1) end
@@ -118,7 +118,7 @@ else
       if th < tl then tl, th = th, tl end
       local tp = tl + ((t * 0.009) % 1) * (th - tl)
       -- the tape pass of ticks 20 to 140: a pass starts at the tape's start
-      -- (the forty-eighth change), and this one walks 4.8 s of tape
+      --, and this one walks 4.8 s of tape
       if t >= 20 and t < 140 then tp = (t - 20) * 0.08 / 120 end
       _h.phase(1, tp * 60)
     end
@@ -161,7 +161,7 @@ local function script_ctx()
     if n == "ctx" then return v end
   end
 end
--- the shots show settled states: THE FADE (the 121st change) stands at its
+-- the shots show settled states: THE FADE stands at its
 -- end here, unless FOUR_FADE is set (then a shot can catch a fade halfway)
 if not os.getenv("FOUR_FADE") then script_ctx().ui.still = true end
 local function pfx(name, suffix)
@@ -195,7 +195,7 @@ elseif GRAINX then
     { "JIT_1", { pos_jitter = 1 } },
     { "PAN_L", { pan = -1 } },
     { "MODE_OFF", { mode = 1 } },
-    { "CLOUD", { mode = 6 } },      -- (the 135th change: CLOUD's matrix of dots)
+    { "CLOUD", { mode = 6 } },      -- (CLOUD's matrix of dots)
   }
   goto_page("VOICE")
   for _, c in ipairs(CASES) do
@@ -215,18 +215,18 @@ elseif GRAINX then
   run_ticks(60)
   redraw()
   export(pfx("VOICE", "_LIVE_OPEN"))
-  -- the shift layer on LIVE: FEED and PITCH in full words (the 129th change)
+  -- the shift layer on LIVE: FEED and PITCH in full words
   key(1, 1)
   run_ticks(3)
   redraw()
   export(pfx("VOICE", "_LIVE_SHIFT"))
   key(1, 0)
-  -- the grain randoms (the 108th change): their words in the title row,
+  -- the grain randoms: their words in the title row,
   -- on LIVE (the widest row: GRAIN, LIVE, WRITING) and on GRAIN
   params:set("grain_rev", 0.5); params:set("grain_scale", 4); params:set("grain_amp", 0.5)
   redraw()
   export(pfx("VOICE", "_LIVE_RAND"))
-  -- LIVE's feedback and its delay on the clock (the 109th change): WRITING FB 1/4
+  -- LIVE's feedback and its delay on the clock: WRITING FB 1/4
   params:set("grain_rev", 0); params:set("grain_scale", 1); params:set("grain_amp", 0)
   params:set("clouds_fb", 0.5); params:set("live_sync", 5, true)
   redraw()
@@ -236,7 +236,7 @@ elseif GRAINX then
   params:set("mode", 2)
   redraw()
   export(pfx("VOICE", "_RAND"))
-  -- the shift layer on GRAIN: JITTER and DETUNE in full words (the 129th change)
+  -- the shift layer on GRAIN: JITTER and DETUNE in full words
   key(1, 1)
   run_ticks(3)
   redraw()
@@ -314,7 +314,7 @@ elseif TRACK2 then
     params:set("delay_mix", dm); params:set("rev_mix", rm); params:set("t2_fx_dly", 0)
   end
   key(1, 0)
-  -- COPY (the 107th change): the first K1+K3 arc picked track 1 as the source
+  -- COPY: the first K1+K3 arc picked track 1 as the source
   -- (its cell reads C), and the focus is on track 3. Set by hand: the arc
   -- would take frames from the later shots.
   do
@@ -420,7 +420,7 @@ else
   run_ticks(5)
   redraw()
   export(pfx("DELAY", "_DRY"))
-  -- THE FIRST SEND (the 112th change): E2 from 0 with no send gives the
+  -- THE FIRST SEND: E2 from 0 with no send gives the
   -- focus one, and the say reads T1 SENDS 50%
   local fs = params:get("fx_dly")
   for _, id in ipairs({ "fx_dly", "t2_fx_dly", "t3_fx_dly", "t4_fx_dly" }) do params:set(id, 0) end
@@ -428,7 +428,7 @@ else
   run_ticks(2)
   redraw()
   export(pfx("DELAY", "_FIRST_SEND"))
-  -- NO SEND, then THE SEND (the 122nd change): K3 held, E2 sends the focus
+  -- NO SEND, then THE SEND: K3 held, E2 sends the focus
   params:set("fx_dly", 0)
   run_ticks(2)
   redraw()
@@ -662,7 +662,7 @@ else
   run_ticks(6)
   redraw()
   export(pfx("MOTION", "_LFO"))
-  -- FOLLOW (the 105th change): LFO 2 follows track 1's meter, and says T1
+  -- FOLLOW: LFO 2 follows track 1's meter, and says T1
   params:set("lfo2_src", 2); params:set("out_src", 1); params:set("mod_focus", 3)
   ctx.amp_t[1] = 0.3
   for _ = 1, 6 do ctx.lfo.tick(0) end   -- (not run_ticks: the later shots keep their frames)
@@ -786,7 +786,7 @@ else
   params:set("scene_morph_amt", 0)
   run_ticks(2)
   params:set("scene_slot_a", 0)
-  -- a chain that runs (the 106th change): its rule and the bars left take the
+  -- a chain that runs: its rule and the bars left take the
   -- quantize word's place. Set by hand: the chain's coroutine would take the
   -- stub's one clock.
   do
@@ -871,7 +871,7 @@ if not VARIANT then
   export(string.format("%s_00_MIX_POP_SEND", PREFIX))
   enc(2, -4); key(1, 0)
   run_ticks(2)
-  -- THE FLAGS (the 111th change): two words and +N, and K1's list
+  -- THE FLAGS: two words and +N, and K1's list
   do
     local real_run, real_cancel = clock.run, clock.cancel
     clock.run = function() return {} end

@@ -37,7 +37,7 @@
 -- any track. A knob track n does not have (the erosion's wear) moves
 -- nothing there. MOTION sets the track to the focus when you pick a target.
 --
--- FOLLOW (the 105th change): an ENV modulator follows a source,
+-- FOLLOW: an ENV modulator follows a source,
 -- `lfo<i>_src`: IN (the line input) or a track's meter (T1 to T4), with its
 -- own rise and fall (`lfo<i>_rise`, `lfo<i>_fall`, in seconds). The defaults
 -- are the old fixed steps of 0.6 and 0.15 a frame at 15 frames a second, so
@@ -80,7 +80,7 @@ local ENV_SHAPE, PRESS_SHAPE = 6, 7
 -- beats per cycle, matching the lfoN_period option names (false = FREE)
 local PERIODS = { false, 1, 2, 4, 8, 16, 32 }
 local PERIOD_NAMES = { "FREE", "1 BEAT", "2 BEAT", "1 BAR", "2 BAR", "4 BAR", "8 BAR" }
-local N = 8   -- (the 118th change: eight, grouped by track on MOTION)
+local N = 8   -- (eight, grouped by track on MOTION)
 -- what an ENV modulator follows (APPEND-ONLY: a PSET stores the index)
 local SRC = { "IN", "T1", "T2", "T3", "T4" }
 
@@ -279,7 +279,7 @@ function M.swung(id, v)
 end
 
 
--- MOTION's order (the 118th change): the modulators grouped by their track,
+-- MOTION's order: the modulators grouped by their track,
 -- each group in its own order. M.ORD[k] is the modulator at place k and
 -- M.POS[i] the place of modulator i. Two tables reused, no allocation.
 M.ORD, M.POS = {}, {}

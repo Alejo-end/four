@@ -861,9 +861,6 @@ Then do SYSTEM > RESTART on the norns, and pick four in SELECT. Three rules:
 The documents:
 
 - [doc/README.md](README.md): every document, for players and for developers.
-
-- [.claude/CLAUDE.md](../.claude/CLAUDE.md): the status on the device, the hard rules, the lessons, and which
-  documents are current.
 - [doc/dev/plan.md](dev/plan.md): the next work.
 - [doc/dev/changelog.md](dev/changelog.md): every change, oldest first.
 - [doc/dev/device-gate.md](dev/device-gate.md): the walkthrough on the device.

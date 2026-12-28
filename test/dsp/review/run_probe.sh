@@ -5,7 +5,7 @@ set -e
 REPO="$(cd "$(dirname "$0")/../../.." && pwd)"
 WORK="$(cd "$1" && pwd)"; TAG="$2"; PROBE="$3"
 # The work folder must be outside the repo: it holds a stand-in CroneEngine .sc
-# file, and the deploy rsync would copy it to the norns (CLAUDE.md, invariant 1).
+# file, and the deploy rsync would copy it to the norns.
 case "$WORK/" in "$REPO"/*) echo "refused: the work folder $WORK is inside the repo $REPO" >&2; exit 2;; esac
 SCLANG=/Applications/SuperCollider.app/Contents/MacOS/sclang
 mkdir -p "$WORK/stub" && cp "$REPO/test/dsp/CroneStub.sc.txt" "$WORK/stub/CroneStub.sc"

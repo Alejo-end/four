@@ -289,7 +289,7 @@ function M.arm_loop(d)
   -- frame, and without this it left the deck looping the whole 60 seconds.
   d.arm_was = { clamp(get(d, "start", 0), 0, 1), clamp(get(d, "end", 1), 0, 1) }
   set_bounds(d, 0, 1)
-  -- A NEW LOOP STARTS AT THE START OF THE REGION (the forty-eighth change).
+  -- A NEW LOOP STARTS AT THE START OF THE REGION.
   -- The head runs on while nothing records, so a pass began anywhere in the
   -- region, and one that crossed its end could not become a loop: the whole
   -- region stayed open, and the pass came back once a minute. A deck that

@@ -190,7 +190,7 @@ do
       params:set("track_sel", 1)
     end
   end
-  -- (the 112th change: DELAY's and REVERB's first WET gave track 1 a send;
+  -- (DELAY's and REVERB's first WET gave track 1 a send;
   -- the rest of the file expects the sends at their default)
   params:set("fx_dly", 0); params:set("fx_rev", 0)
 end
@@ -407,7 +407,7 @@ end
 -- ============================================================================
 -- 8 · the grid traps this project learned the hard way
 -- ============================================================================
--- Each of these is a fix CLAUDE.md records as a device lesson, and none had ever
+-- Each of these is a fix learned on the device, and none had ever
 -- been verified offscreen because the grid was thought untestable. A regression
 -- in any of them strands a voice or latches a param with no way back.
 do
@@ -931,7 +931,7 @@ do
   params:set("pos_jitter", j0); params:set("grain_pitch_spread", s0)
   key(1, 0)
   -- the K3 cycle: PLAY > GRAIN > WARP > PV > CLOUD > PLAY, OFF skipped, and
-  -- LIVE too: it is GRAIN on LIVE, on the picker (the ninety-seventh change)
+  -- LIVE too: it is GRAIN on LIVE, on the picker
   params:set("mode", 5)
   local seen = {}
   for _ = 1, 6 do
@@ -1021,7 +1021,7 @@ do
   audio.level_adc_cut = function(v) adc = v end
   audio.level_eng_cut = function(v) eng = v end
   -- a pass records what four plays unless the knob says otherwise: at DRY,
-  -- REC over four playing tracks gave an empty tape (the forty-sixth change)
+  -- REC over four playing tracks gave an empty tape
   near(params:lookup_param("cut_source").controlspec.default, 1, 1e-9,
     "the tape's source starts at WET: a pass records what four plays")
   near(params:get("cut_source"), 1, 1e-9, "...and a fresh script holds that value")
@@ -1163,7 +1163,7 @@ do
   params:set("tape_pre", 0)
 
   -- REPLACE still defines the take: the arm opens the loop and puts the head
-  -- at the tape's start (the forty-eighth change), the disarm closes on the take
+  -- at the tape's start, the disarm closes on the take
   params:set("loop_start", 0.2); params:set("loop_end", 0.3)
   _h.phase(1, 0.10 * 60)
   sc_calls = {}
@@ -1615,7 +1615,7 @@ do
   for id in sc:gmatch("addCommand%(\\([%w_]+)") do add(id) end
   four_cmds(sc, add)
   ok(n == 211, "the engine command count is 211, the expected fingerprint (got " .. n .. ")")
-  -- (the 108th change: the three grain randoms and their nine twins)
+  -- (the three grain randoms and their nine twins)
   for _, k in ipairs({ "grain_rev", "grain_scale", "grain_amp" }) do
     for _, pre in ipairs({ "", "t2_", "t3_", "t4_" }) do
       ok(params.lookup[pre .. k] ~= nil and (pre == "" and cmds[k] or sc:find("playParams", 1, true)),
@@ -3377,7 +3377,7 @@ do
   key(3, 1); _h.run_ticks(1); key(3, 0)
   ok(params:get("mode") == 3 and params:get("t2_mode") == 1,
     "VOICE K3 tapped cycles track 1's mode, not track 2's")
-  -- a hold is THE PICKER now (the ninety-sixth change): with the wheel
+  -- a hold is THE PICKER now: with the wheel
   -- left where it was, the release changes nothing. K1+E1 picks the track.
   key(3, 1); _h.run_ticks(20); key(3, 0)
   ok(params:get("track_sel") == 1 and params:get("mode") == 3,
@@ -3402,7 +3402,7 @@ do
   enc(2, 5)
   ok(params:get("t2_size") > ts0 and params:get("size") == s0,
     "track 2's GRAIN face moves t2_size, not track 1's size")
-  -- (the 114th change: an empty VOICE's K2 is REC; FRZ needs material)
+  -- (an empty VOICE's K2 is REC; FRZ needs material)
   local wa2 = CTX.wave_any
   CTX.wave_any = true
   ok(CTX.key_def(2).label == "FRZ", "K2 on track 2 is its FRZ")
@@ -3432,7 +3432,7 @@ do
     "OPEN on track 2 opens track 2's filter only")
   key(2, 1); key(2, 0)
   ok(params:get("t2_cutoff") == 500, "...and a second tap puts it back")
-  -- K3 held on FILTER is THE PICKER now (the ninety-eighth change): it picks
+  -- K3 held on FILTER is THE PICKER now: it picks
   -- the focused track's type once, at the release, and leaves the focus
   key(3, 1); _h.run_ticks(20); enc(3, 2); key(3, 0)
   ok(params:get("t2_filt_type") == 3 and params:get("filt_type") == ft0 and params:get("track_sel") == 2,
@@ -3521,7 +3521,7 @@ do
   key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1); enc(3, -10); key(3, 0)
   key(2, 1); _h.run_ticks(10); key(2, 0)
   ok(params:get("t2_mode") == 1, "K2 held on a track that is off plays it only while held")
-  -- MUTE AND SOLO (the seventy-third change)
+  -- MUTE AND SOLO
   do
     key(2, 1); key(2, 0)
     ok(params:get("t2_mode") == 2 and CTX.key_def(2).label == "MUTE", "on a track that is on K2 is MUTE")
@@ -3659,7 +3659,7 @@ do
   -- SNAP on track 2: onto track 1's window, and back
   params:set("pos_start", 0.1); params:set("pos_end", 0.4)
   local s0, e0 = params:get("t2_pos_start"), params:get("t2_pos_end")
-  -- (the 113th change: K3 on an EMPTY take is LOAD; SNAP needs material)
+  -- (K3 on an EMPTY take is LOAD; SNAP needs material)
   local wa = CTX.wave_any
   CTX.wave_any = true
   key(3, 1); _h.run_ticks(1); key(3, 0)
@@ -3937,7 +3937,7 @@ do
 end
 
 -- ============================================================================
--- THE MIX POP (the ninety-fourth change): K1 held, E1 turned, on every page
+-- THE MIX POP: K1 held, E1 turned, on every page
 -- but TRACKS. E3 the focused track's level, E2 its pan, or its send on DELAY
 -- and REVERB. K1's release closes it.
 -- ============================================================================
@@ -3998,7 +3998,7 @@ do
 end
 
 -- ============================================================================
--- THE PICKER (the ninety-sixth change): K3 held on VOICE and TRACKS
+-- THE PICKER: K3 held on VOICE and TRACKS
 -- ============================================================================
 do
   params:set("track_sel", 1)
@@ -4037,7 +4037,7 @@ do
   key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1); enc(3, 3); key(3, 0)
   ok(params:get("t2_mode") == 3 and params:get("mode") == 2, "on track 2 it picks track 2's voice (OFF to WARP)")
   params:set("t2_mode", 1); params:set("track_sel", 1); params:set("mode", 5)
-  -- THE FOLD (the ninety-seventh change): GRAIN's source on E2 of the picker
+  -- THE FOLD: GRAIN's source on E2 of the picker
   T.goto_page("VOICE"); calls = 0
   key(3, 1); _h.run_ticks(CTX.TAP_FRAMES + 1); enc(3, 1)
   ok(CTX.enc_param(2) == "@pick_row" and CTX.pick.row == 1 and CTX.pick.src == 1, "on GRAIN the picker's E2 is its first row, the source, TAKE first")
@@ -4066,7 +4066,7 @@ do
   params:set("pv_freeze", 0)
   engine.mode = real
   _h.run_ticks(2)
-  -- FILTER and EFFECT (the ninety-eighth change): the same picker
+  -- FILTER and EFFECT: the same picker
   T.goto_page("FILTER")
   params:set("filt_type", 1)
   key(3, 1); _h.run_ticks(1); key(3, 0)
@@ -4567,7 +4567,7 @@ do
   ok(CTX.pad_cuts[#CTX.pad_cuts] <= 1, "...inside the buffer")
   CTX.rec_amp = 0
 
-  -- (h) ON DISK (the 138th change): the pass is saved by itself when the scan
+  -- (h) ON DISK: the pass is saved by itself when the scan
   -- has moved the cuts. A folder for the instrument, a wav for each note that
   -- sounded, the whole take and its notes. TAKE says MEM ONLY or DISK.
   do
@@ -4934,7 +4934,7 @@ do
 end
 
 -- ============================================================================
--- 37 · motion: arm, then forget it (the sixtieth change)
+-- 37 · motion: arm, then forget it
 -- ============================================================================
 do
   local mo = CTX.motion
@@ -5063,7 +5063,7 @@ do
 end
 
 -- ============================================================================
--- 40 · the review of 2026-11-20 (the sixty-second change)
+-- 40 · the review of 2026-11-20
 -- ============================================================================
 do
   local mo, pulse = CTX.motion, T.pulse
@@ -5427,7 +5427,7 @@ do
   local mon = params:get("monitor_level")
   key(1, 1); enc(2, 5); _h.run_ticks(1)
   ok(params:get("monitor_level") > mon, "MIX K1+E2 is the norns's MONITOR")
-  -- (the 116th change: a diagram, IN branching into the two paths)
+  -- (a diagram, IN branching into the two paths)
   local MI
   for i = 1, 255 do
     local n, v = debug.getupvalue(redraw, i)
@@ -5569,7 +5569,7 @@ end
 
 
 -- ============================================================================
--- THE THROWS AS PARAMS (the 104th change)
+-- THE THROWS AS PARAMS
 -- ============================================================================
 -- Every throw a key holds is a momentary param that reads 1 exactly while its
 -- snapshot exists: MIDI and PARAMS reach it from any page, and the key, the
@@ -5686,7 +5686,7 @@ end
 
 
 -- ============================================================================
--- FOLLOW from any track (the 105th change)
+-- FOLLOW from any track
 -- ============================================================================
 -- An ENV modulator follows IN or a track's meter, with its own rise and fall.
 -- The defaults are the old fixed law. The frames are run on the script's own
@@ -5778,7 +5778,7 @@ end
 
 
 -- ============================================================================
--- SCENES THAT CHAIN, and Program Change (the 106th change)
+-- SCENES THAT CHAIN, and Program Change
 -- ============================================================================
 -- The clock is stubbed: clock.run keeps the job, clock.sync yields a bar,
 -- clock.cancel is counted. math.random is stubbed where a rule draws.
@@ -5928,7 +5928,7 @@ end
 
 
 -- ============================================================================
--- COPY A TRACK (the 107th change)
+-- COPY A TRACK
 -- ============================================================================
 do
   local sc = CTX.scene
@@ -6049,7 +6049,7 @@ end
 
 
 -- ============================================================================
--- THE THREE GRAIN RANDOMS (the 108th change)
+-- THE THREE GRAIN RANDOMS
 -- ============================================================================
 do
   local got = {}
@@ -6114,7 +6114,7 @@ end
 
 
 -- ============================================================================
--- LIVE, SECOND VERSION: the feedback and the delay in beats (the 109th change)
+-- LIVE, SECOND VERSION: the feedback and the delay in beats
 -- ============================================================================
 do
   local real_tempo = CTX.tempo
@@ -6175,7 +6175,7 @@ do
 end
 
 -- ============================================================================
--- THE FIRST SEND (the 112th change): E2 raising WET from 0 with no send
+-- THE FIRST SEND: E2 raising WET from 0 with no send
 -- gives the focused track a send of half, and says so
 -- ============================================================================
 do
@@ -6218,7 +6218,7 @@ do
 end
 
 -- ============================================================================
--- LOAD (the 113th change): K3 on an empty TAKE opens norns's file browser,
+-- LOAD: K3 on an empty TAKE opens norns's file browser,
 -- and the file it picks goes to the focused track's file param
 -- ============================================================================
 do
@@ -6260,7 +6260,7 @@ do
   ok(set_id == "/home/we/dust/audio/x.wav", "...a file goes to the focused track's file param (t3_file)")
   CTX.wave_any = true
   ok(CTX.key_def(3) ~= CTX.TAKE_LOAD, "a TAKE with material keeps SNAP on K3")
-  -- LOAD OVER A TAKE (the 138th change): one step past MIX the source wheel
+  -- LOAD OVER A TAKE: one step past MIX the source wheel
   -- (K1+E3) reads FILE, and K1's release opens the browser
   local src0 = params:get("rec_source")
   params:set("rec_source", 1)
@@ -6348,7 +6348,7 @@ do
 end
 
 -- ============================================================================
--- THE PICKER'S ROWS and the same keys on every track (the 114th change)
+-- THE PICKER'S ROWS and the same keys on every track
 -- ============================================================================
 do
   -- (the frame clock does not run this late in the file: frames by hand)
@@ -6402,7 +6402,7 @@ do
 end
 
 -- ============================================================================
--- MOTION: the SHAPE picker and an ENV's SOURCE (the 118th change)
+-- MOTION: the SHAPE picker and an ENV's SOURCE
 -- ============================================================================
 do
   local function hold3() key(3, 1); CTX.frame = CTX.frame + CTX.TAP_FRAMES + 1; CTX.tick_keys() end
@@ -6435,7 +6435,7 @@ do
   -- lanes selected: K3 is PLAY as before
   params:set("mod_focus", 1)
   ok(CTX.key_def(3) ~= CTX.MOTION_K3, "on the lanes K3 is PLAY as before")
-  -- SCENE: K3 tapped captures, held is the CHAIN picker (the 119th change)
+  -- SCENE: K3 tapped captures, held is the CHAIN picker
   T.goto_page("SCENE")
   local r0, c0, h0 = params:get("scene_rule"), params:get("scene_chance"), params:get("scene_hold")
   params:set("scene_rule", 1)
@@ -6458,7 +6458,7 @@ do
 end
 
 -- ============================================================================
--- THE SEND (the 122nd change): K3 held on DELAY and REVERB. E3 the track,
+-- THE SEND: K3 held on DELAY and REVERB. E3 the track,
 -- E2 its send into the page's effect at once, the focus lands at the release;
 -- K1 puts the sends back; a tap is still KILL or BLOOM; a turn while K3 is
 -- down opens it at once

@@ -57,7 +57,7 @@ do
   -- preferred over it at connect time (real per-pad colour vs midigrid's
   -- monochrome emulation).
   if no_monome and util.file_exists(_path.code .. "midigrid") then
-    -- pcall: a broken midigrid install must not take mangler down with it
+    -- pcall: a broken midigrid install must not take four down with it
     local ok, mg = pcall(include, "midigrid/lib/midigrid")
     if ok and mg then
       grid_mod = mg
@@ -92,7 +92,7 @@ local LP_RGB_HDR = { 0xF0, 0x00, 0x20, 0x29, 0x02, 0x0D, 0x03 }
 --    4th arg of gg:led (red = recording, green = playing, purple = destructive,
 --    …). A pad's brightness (0-15) scales the hue's intensity, so a blink or a
 --    pulse still reads — and the monome/midigrid path, which ignores the hue
---    arg, still gets sensible brightness. Chosen with the user; tweak freely.
+--    arg, still gets sensible brightness. Tweak freely.
 --  * LP_RGB — the fallback for pads drawn with NO hue (spatial things: piano
 --    keys, octave pads), coloured by plain brightness.
 local LP_HUE = {              -- indexed by LP_HUE_ID
@@ -330,7 +330,7 @@ local function scene_row_key(x, z)
       C.scene.clear(x)
       srow_frame[x] = nil
     elseif C.scene.slots[x] then
-      -- begin the PEEK: the ramp in mangler's tick drives the morph param.
+      -- begin the PEEK: the ramp in four's frame tick drives the morph param.
       -- this pad becomes the owner (a later pad press takes over) so releasing
       -- the FIRST of two held pads can't cancel the second's peek.
       C.peek_on, C.peek_back, C.peek_at = true, false, C.frame

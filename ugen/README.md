@@ -14,7 +14,7 @@ anyone who wants to know what is in it, or to build it.
 | `FourWarp` | WARP | WSOLA: each grain starts where it continues the last one. |
 | `FourRead` | PLAY | A windowed sinc read in place of the cubic. |
 | `FourTanh` | every `tanh` of the engine | The same curve to 2e-7, about ten times as fast on the norns. |
-| `FourGrain` | GRAIN | The pair of stock `GrainBuf` as one UGen, with the same laws and an exact start place. Since the 108th change an eleventh input, each grain's gain, read at its trigger (`FourGrainAmp` in the binary says it has it). |
+| `FourGrain` | GRAIN | The pair of stock `GrainBuf` as one UGen, with the same laws and an exact start place. An eleventh input is each grain's gain, read at its trigger (`FourGrainAmp` in the binary says it has it). |
 | `FourDelay` | FLANGE, ECHO | A delay with a low-pass and a soft clip in its feedback path. |
 | `FourRoom` | the reverb | Four diffusion steps and eight late lines, run a block at a time (`Room::process`). |
 | `FourBBD` | the delay | A bucket brigade with its clock, filters and compander. |
@@ -102,8 +102,8 @@ The SuperCollider headers are in `/usr/local/include/SuperCollider`.
    to `~/dust/code/four/ignore/plugins/$(uname -m)/FourStretch.so`.
 2. Restart with the engine ritual: the startup installs the new binary.
 3. Load four. The SuperCollider log must say
-   `four: FourStretch on` and `four: CLOUD is FourCloud`, and the count must
-   stay 198.
+   `four: FourStretch on` and `four: CLOUD is FourCloud`, and the command
+   count must read 211.
 4. Copy the binary back into the repo on the Mac and commit it:
    `scp we@norns.local:dust/code/four/ignore/plugins/armv7l/FourStretch.so ignore/plugins/armv7l/`
    (with the folder `uname -m` named). The deploy runs `rsync --delete`,

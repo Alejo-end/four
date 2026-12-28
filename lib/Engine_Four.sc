@@ -1,7 +1,7 @@
 // Engine_Four.sc — THE ONLY engine file for the `four` norns script.
 //
-// four is mangler with FOUR engine tracks. Tracks 2 to 4 are more drones
-// (any mode) on the same take, each with its own window, pitch, grain knobs,
+// Four engine tracks. Tracks 2 to 4 are more drones (any mode), each on its
+// own buffer pair (OWN MATERIAL PER TRACK below), with its own window, pitch, grain knobs,
 // its own filter (\four_strip) and its own level. They join track 1
 // after io's filter, so the delay and reverb are shared. Their commands
 // are the drone's own names with a `t2_`, `t3_` or `t4_` prefix, plus the
@@ -21,9 +21,10 @@
 // in series after its COLOR (`effect` and `effect2` pick OFF, CHORUS, FLANGE,
 // WOBBLE, RESON, RING, ECHO, PITCH, SHIFT or VOWEL; `_amt` and `_rate` are
 // each slot's knobs).
-// Count: 199 (CLAUDE.md has the sum; test/test_control.lua checks it).
+// Command count: 211, the number the load log prints (test/test_control.lua
+// checks it).
 //
-// HARD RULE: exactly one `Engine_Four` class under dust/code (and mangler's `Engine_Mangler` is a different class). A duplicate
+// HARD RULE: exactly one `Engine_Four` class under dust/code. A duplicate
 // hangs every norns script forever on "LOADING".
 //
 // Architecture: one persistent `io` synth (input, record head, dry/wet mix,
@@ -504,7 +505,7 @@ Engine_Four : CroneEngine {
                     \in1, context.in_b[0].index, \in2, context.in_b[1].index,
                     \w_bus, liveBus.index + (2 * i),
                     \pos_start, p[\pos_start] ? 0, \pos_end, p[\pos_end] ? 1,
-                    // the feedback (the 109th change): the track's own grains
+                    // the feedback: the track's own grains
                     // from its drone's bus, before its filter
                     \fb_bus, (i == 0).if({ playBus.index }, { extra[i - 1][\bus].index }),
                     \clouds_fb, p[\clouds_fb] ? 0,
@@ -962,7 +963,7 @@ Engine_Four : CroneEngine {
         grainEnv2 = Buffer.alloc(s, 2048, 1);
         grainEnv1.loadCollection(Env([0, 1, 0], [0.5, 0.5], \welch).asSignal(2048));
         grainEnv2.loadCollection(Env([0, 1, 0], [0.02, 0.98], [4, -4]).asSignal(2048));
-        // THE PITCH SCALES of GRAIN and LIVE (the 108th change): five rows of
+        // THE PITCH SCALES of GRAIN and LIVE: five rows of
         // nine, the semitones of the steps -4 to 4. Row 0 is FREE (zeros: the
         // detune as it was). Filled before the s.sync below, like the
         // envelopes, so the first grain drone reads it whole.
@@ -1018,7 +1019,7 @@ Engine_Four : CroneEngine {
             \pos_start -> 0.0, \pos_end -> 1.0, \scan -> 1.0, \pos_jitter -> 0.0,
             \size -> 0.1, \density -> 20, \pitch -> 1.0, \spread -> 0.5, \pan -> 0.0,
             \grain_jitter -> 0.0, \grain_pitch_spread -> 0.0, \grain_shape -> 0,
-            // the three grain randoms (the 108th change): read at a grain's
+            // the three grain randoms: read at a grain's
             // trigger, so no glide. 12 commands: 3 here, 9 for tracks 2 to 4
             \grain_rev -> 0.0, \grain_scale -> 0, \grain_amp -> 0.0,
             \warp_window -> 0.25, \warp_overlaps -> 4, \warp_rand -> 0.0, \pv_freeze -> 0,
@@ -1182,10 +1183,11 @@ Engine_Four : CroneEngine {
             spanF = (span * frames).round.max(64);
             rate = gl.(scan, scan_t) * pitchMul * (gl.(run, run_t) > 0.001)
                 * BufRateScale.kr(buf);
-            // HEAD SYNC (the sixty-seventh change): `sync` going above 0
+            // HEAD SYNC: `sync` going above 0
             // sends the head to the window's start. It is mapped to a control
-            // bus that \four_sync pulses (the seventy-first change). A plain
-            // control (never t_, see CLAUDE.md), straight into the Phasors:
+            // bus that \four_sync pulses. A plain
+            // control (not a t_ trigger, which falls to 0 after one block),
+            // straight into the Phasors:
             // no UGen more. The bus is 0 at rest, so a drone does not jump
             // at its start. The head lands 384 frames (8 ms) into the window:
             // the time \four_sync takes to fade out and jump, so the loop is
@@ -1296,7 +1298,7 @@ Engine_Four : CroneEngine {
         // a track now leaves the filter at the level of its take.
         dfmTrim = 0.891;
 
-        // THE THREE GRAIN RANDOMS of GRAIN and LIVE (the 108th change), read
+        // THE THREE GRAIN RANDOMS of GRAIN and LIVE, read
         // at each grain's trigger. Returns [the grain's pitch ratio, 1 for a
         // reversed grain, its gain].
         //   SCALE: the detune that was (`free`) snaps to a row of grainScale,
@@ -1361,7 +1363,7 @@ Engine_Four : CroneEngine {
                 + Dust.ar(density * grain_jitter.clip(0, 1)) + Impulse.ar(0);
             dur = (size * (1 + TRand.ar(grain_jitter.neg, grain_jitter, trig))).max(0.005);
             // midiratio is already 2^(st/12): no /12 before it. SCALE and
-            // REVERSE (the 108th change): grainRandoms
+            // REVERSE: grainRandoms
             #pch, dirn, amp = grainRandoms.(trig, pitch, grain_pitch_spread,
                 grain_scale, scale_buf, grain_rev, grain_amp);
             readLen = (dur * pch / bufDur).min(span);
@@ -1469,7 +1471,7 @@ Engine_Four : CroneEngine {
             centre = w - delay - drift;
             start = centre + off - (readLen * 0.5);
             behind = (w - start).wrap(0, span);
-            // the seam with a reversed grain (the 108th change): it reads its
+            // the seam with a reversed grain: it reads its
             // stretch from the top end down, so its top must start a margin
             // behind the head, and its low end, which it reads last, must
             // stay clear of the head that comes round the ring meanwhile
@@ -1918,14 +1920,14 @@ Engine_Four : CroneEngine {
             }).add;
         };
         // CHORUS, FLANGE (without the plugin) and WOBBLE: ONE DEF FOR EACH TYPE
-        // (the eighty-third change). They were one def, \four_fx_mod, that ran all
+        //. They were one def, \four_fx_mod, that ran all
         // three laws and picked one, so a change between them glided for 100 ms.
         // Each slot paid for three sets of LFOs and gains. Now a slot runs its own
         // type only, and a change between any two types is the S-curve crossfade
         // that every other change already was, as on a hardware unit with one
         // algorithm in each slot. The laws, and so the sound of each type, are the
         // old ones: each def is the old def with the other two branches taken out.
-            // THE AMOUNT KNOB RISES FAST AT FIRST (the forty-fifth change).
+            // THE AMOUNT KNOB RISES FAST AT FIRST.
             // The user on the device, 2026-11-17: the effects were "a bit too
             // bland". Measured (test/dsp/review/probe7.scd), CHORUS and FLANGE
             // moved the sound least at 0.5, where a slot starts, and RESON
@@ -2023,7 +2025,7 @@ Engine_Four : CroneEngine {
         //     middle of the sweep, so the wet one passes THROUGH it: the
         //     notches run up out of hearing and come back, as on two tapes
         // amt is the feedback and the mix, rate is the sweep speed. Both rise
-        // fast at first (the forty-fifth change): at the knob's middle the
+        // fast at first: at the knob's middle the
         // wet sound is at 0.71 of the dry one and the feedback at 0.64. The
         // gain holds the level: the loop's ring adds to the sound, and the
         // top came out 7 dB over a chord.
@@ -2042,7 +2044,7 @@ Engine_Four : CroneEngine {
         // ECHO: a delay of the track's own, 30ms to 1.2s. rate is the time
         // (it glides like tape when turned), amt is the feedback and the
         // level of the echoes. The loop darkens and saturates softly. Both
-        // rise fast at first (the forty-fifth change): at the knob's middle
+        // rise fast at first: at the knob's middle
         // the echoes are at 0.71 of the sound and the feedback at 0.57. The
         // top is where it was: the echoes at the level of the sound, and the
         // feedback at 0.8.
@@ -2386,7 +2388,7 @@ Engine_Four : CroneEngine {
             Out.ar(out, sig);
         }).add;
 
-        // ---- AN ALIGNED OVERDUB (the sixty-seventh change). io's write head
+        // ---- AN ALIGNED OVERDUB. io's write head
         // is one for the four tracks, and an overdub went on from where the
         // last pass stopped: not where the track plays. This synth writes the
         // pass instead of io (io's `dub` holds its own write shut). It starts
@@ -2394,7 +2396,7 @@ Engine_Four : CroneEngine {
         // on the read head's own law: winBounds, whole frames, and the place
         // for the first block only (Trig.kr, as winRead does). The head reads
         // the phase bus on the server at its first block: what sclang reads
-        // is already old (CLAUDE.md, the lessons). The bus holds where the
+        // is already old. The bus holds where the
         // drone was one block ago, so the write starts one block ahead.
         // It lives only while `rec` is up and frees itself 10 ms after it
         // falls: a writer that stays parked writes back what it read, and that
@@ -2436,7 +2438,7 @@ Engine_Four : CroneEngine {
         // open, fades in and out over 10 ms, and frees itself when its `rec`
         // falls: a writer that stays parked still writes. It leaves its place
         // and its gate on w_bus for the drone.
-        // THE FEEDBACK (the 109th change): `clouds_fb` of the track's own
+        // THE FEEDBACK: `clouds_fb` of the track's own
         // grains go back into the ring, read from the drone's bus (`fb_bus`)
         // a block late (the writer runs before the drone). The grains before
         // the filter and the effects: the loop does not die with the level
@@ -2466,7 +2468,7 @@ Engine_Four : CroneEngine {
             Out.kr(w_bus, [A2K.kr(idx / frames), A2K.kr(env)]);
         }).add;
 
-        // ---- THE TRACKS' METERS (the seventy-fourth change, doc/dev/mix-plan.md):
+        // ---- THE TRACKS' METERS (doc/dev/mix-plan.md):
         // how loud each track is after its lane and its level, the louder
         // side, as four polls. A paused strip writes no bus, and reads 0.
         SynthDef(\four_meter, {
@@ -2835,7 +2837,7 @@ Engine_Four : CroneEngine {
         // The third argument, since the fifty-ninth change ("iii"), is the
         // take's SOURCE (RELAY): 0 the line input, 1 to 4 a track after its
         // lane, 5 the mix. io's rec_src and src_bus follow it.
-        // The second argument 2 (the sixty-seventh change) is an ALIGNED
+        // The second argument 2 is an ALIGNED
         // overdub: the passes go to \four_dub (updateDub), which starts at
         // the track's read head and loops in its window. An older engine
         // reads 2 as 1, so the script sends 2 only to an engine that has
@@ -2861,10 +2863,10 @@ Engine_Four : CroneEngine {
         this.addCommand(\buf_track, "i", { arg msg;
             opIdx = msg[1].asInteger.clip(0, 3);
         });
-        // HEAD SYNC (the sixty-seventh change): track 1 to 4's read head goes
+        // HEAD SYNC: track 1 to 4's read head goes
         // to its window's start. The script sends it on the clock, so the
         // loops of the locked tracks start together (doc/dev/clock-plan.md).
-        // \four_sync decides on the server (the seventy-first change).
+        // \four_sync decides on the server.
         this.addCommand(\head_sync, "i", { arg msg;
             var i = (msg[1].asInteger - 1).clip(0, 3);
             var syn = (i == 0).if({ playSynth }, { extra[i - 1][\synth] });

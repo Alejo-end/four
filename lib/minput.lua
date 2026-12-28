@@ -35,7 +35,7 @@ local function is_grid_vport(i)
   return dev == gg.device or dev.name == gg.device.name
 end
 
--- THE FADER BLOCK (the sixtieth change): eight faders of a MIDI controller
+-- THE FADER BLOCK: eight faders of a MIDI controller
 -- in a row, on `fader_ch`, from CC `fader_cc` up, are the mixer: the four
 -- track levels, the delay's and the reverb's WET, eng <> tape and the master.
 -- PICKUP: a fader takes its knob over only when it reaches or passes the
@@ -107,7 +107,7 @@ local function midi_event(data, vport)
     C.lfo.press_in((msg.ch or 1) * 256 + (msg.note or 0), (msg.val or 0) / 127)
     return
   end
-  -- PROGRAM CHANGE recalls a scene (the 106th change): with `program change`
+  -- PROGRAM CHANGE recalls a scene: with `program change`
   -- on and a channel that passes, program 0 to 7 is slot 1 to 8, landing by
   -- the recall quantize. An empty slot says so; a higher program does nothing.
   if msg.type == "program_change" then

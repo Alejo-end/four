@@ -8,7 +8,7 @@ Title: four: a live sampler with time stretch
 
 four records what you play onto four stereo tracks. Each take loops, and you reshape it while it plays.
 
-Each track holds up to 60 seconds and plays it through one of five voices: PLAY (varispeed), GRAIN, WARP (time stretch at the same pitch), PV (a phase vocoder that can hold one moment as a drone) and CLOUD (Mutable Instruments Clouds). GRAIN can also read the live input. Then a diode ladder filter, drive and crush, two effect slots and sends to a shared delay and reverb.
+Each track holds up to 60 seconds and plays it through one of five voices. They are PLAY (varispeed), GRAIN, WARP, PV and CLOUD. WARP is a time stretch at the same pitch. PV is a phase vocoder that can hold one moment as a drone. CLOUD is Mutable Instruments Clouds. GRAIN can also read the live input. Then a diode ladder filter, drive and crush, two effect slots and sends to a shared delay and reverb.
 
 A tape loop runs under the tracks, with slice pads. There are eight scenes with a crossfader, a motion recorder for knob moves, eight modulators and AUTOSAMPLE for other MIDI gear.
 
@@ -27,6 +27,10 @@ Built and measured on a norns shield with a Raspberry Pi 4. A CM3+ norns has a s
 
 Full guide: https://github.com/Alejo-end/four/blob/main/doc/manual.md
 Every key and knob: https://github.com/Alejo-end/four/blob/main/doc/controls.md
+
+### LLM disclosure
+
+four was made with help from Claude, an AI coding assistant. It wrote and reviewed much of the Lua, SuperCollider and C++ code, the tests and the documentation under my direction. The design, the sound choices and the testing on a real norns shield are mine. Commits it co-wrote carry a Co-authored-by line in the git history.
 
 ### Download
 

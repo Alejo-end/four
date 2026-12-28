@@ -40,9 +40,9 @@ WAVS = os.path.join(os.path.dirname(ROOT), "four-device-recordings", DATE)
 SCREENS = os.path.join(OUT, "screens")
 ENGINE_OUT = ("SuperCollider:out_1", "SuperCollider:out_2")
 DECKS_OUT = ("softcut:output_1", "softcut:output_2")
-PSET = 90  # the test slot (CLAUDE.md, doc/dev/plan.md); cleaned up by cleanup()
+PSET = 90  # the test slot (doc/dev/plan.md); cleaned up by cleanup()
 assert PSET > 12, "slots 1 to 12 hold the shipped presets: a test never writes them"
-# the engine's fingerprint after a RESTART (CLAUDE.md STATUS)
+# the engine's fingerprint after a RESTART
 COUNT = "count: 211"
 # the pages, in the order E1 walks them (PAGES in four.lua)
 PAGES = "TAKE VOICE TRACKS TAPE FILTER EFFECT DELAY REVERB MIX PADS MOTION SCENE"
@@ -2418,7 +2418,7 @@ def modes(*names):
 def sc_thread(seconds=5):
     """The busiest scsynth thread in top -H, in % of a core. The budget is 60.
 
-    avgCPU is the whole JACK cycle (CLAUDE.md), so the cost of the engine is
+    avgCPU is the whole JACK cycle, so the cost of the engine is
     read from its thread, as doc/dev/measurements/2026-11-12 and 2026-11-13 did.
     """
     idle, rows = n.threads(seconds, 20)

@@ -111,7 +111,7 @@ do
   end
   -- the echoes into the reverb (appended, as above)
   MOTION_IDS[#MOTION_IDS + 1] = "dly_rev"
-  -- the grain randoms (the 108th change), appended as above. The scale is a
+  -- the grain randoms, appended as above. The scale is a
   -- discrete left to PARAMS, like the grain's shape.
   for n = 1, 4 do
     local pre = n == 1 and "" or ("t" .. n .. "_")
@@ -158,7 +158,7 @@ local MOTION_EXCLUDE = {
   "t2_grain_shape", "t2_warp_overlaps",
   "t3_grain_shape", "t3_warp_overlaps", "t4_grain_shape", "t4_warp_overlaps",
   "grain_scale", "t2_grain_scale", "t3_grain_scale", "t4_grain_scale",
-  -- LIVE's delay in beats (the 109th change): a clock rule, set and left
+  -- LIVE's delay in beats: a clock rule, set and left
   "live_sync", "t2_live_sync", "t3_live_sync", "t4_live_sync",
   -- routing + structure (see the header: pad_input re-points the keyboard,
   -- the voices cap re-caps the allocator)
@@ -189,7 +189,7 @@ local MOTION_EXCLUDE = {
   "step_chance", "step_gate",
   -- the beat repeat: a hold you play live (a replayed one would stutter on its own)
   "beat_repeat", "repeat_div",
-  -- the throws (the 104th change): a hold you play, and the param is only a
+  -- the throws: a hold you play, and the param is only a
   -- view of its snapshot
   "throw_open_1", "throw_open_2", "throw_open_3", "throw_open_4",
   "throw_inf", "throw_kill", "throw_wash", "throw_bloom", "throw_eng",
@@ -207,7 +207,7 @@ local MOTION_EXCLUDE = {
   "lfo1_src", "lfo1_rise", "lfo1_fall", "lfo2_src", "lfo2_rise", "lfo2_fall",
   "lfo3_src", "lfo3_rise", "lfo3_fall", "lfo4_src", "lfo4_rise", "lfo4_fall",
 }
--- modulators 5 to 8 (the 118th change), the same nine knobs each
+-- modulators 5 to 8, the same nine knobs each
 for i = 5, 8 do
   for _, w in ipairs({ "target", "shape", "period", "rate", "depth", "track", "src", "rise", "fall" }) do
     MOTION_EXCLUDE[#MOTION_EXCLUDE + 1] = "lfo" .. i .. "_" .. w
@@ -231,12 +231,12 @@ local M = {
 
 -- purely-internal state (not read by the page)
 local rec_start_frame = 0       -- ctx.frame when the first pass armed
--- ARM, THEN FORGET IT (the sixtieth change). A first pass starts at its first
+-- ARM, THEN FORGET IT. A first pass starts at its first
 -- move, not at the arm, so you can arm and walk to the page you want. With a
 -- `motion pass` length on the clock it closes itself and plays. An overdub
 -- stays armed loop after loop. Double-tap K1 arms and disarms from any page.
 local first_at = nil            -- the offset of the first pass's first move
--- AN OVERDUB GESTURE THAT CROSSES THE SEAM (the sixty-second change). A lane
+-- AN OVERDUB GESTURE THAT CROSSES THE SEAM. A lane
 -- still moving at the loop's end stays in its pass: its next events go in
 -- front of the ones it already wrote this pass (`wrap_at`), in order, until
 -- the gesture reaches the place it began (`pass_from`), where a new pass of
@@ -271,7 +271,7 @@ local function wipe()
   M.sync_origin = nil
 end
 
--- MOTION ON THE CLOCK (the sixty-ninth change, doc/dev/clock-plan.md). A first
+-- MOTION ON THE CLOCK (doc/dev/clock-plan.md). A first
 -- pass with PASS in bars counts from the bar line before its first move, so a
 -- move keeps its place in the bar, and the loop closes on the bar. While it
 -- plays at its own length (motion_len AUTO), each loop's start is put back on

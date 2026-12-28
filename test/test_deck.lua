@@ -295,7 +295,7 @@ do
   Mdeck.arm_loop(d1)
   near(P.dk1_start, 0, 1e-9, "arming an EMPTY deck opens the loop to the region")
   near(P.dk1_end, 1, 1e-9, "...at both ends, so nothing played is cut off")
-  -- a new loop starts at the start of the region (the forty-eighth change):
+  -- a new loop starts at the start of the region:
   -- a pass from where the head was could cross the region's end
   local j0 = last("position", 3)
   near(j0 and j0[3] or -1, 120, 1e-6, "...and puts the head at the start of the deck's own region")

@@ -167,7 +167,7 @@ end
 -- fill up to BINS_PER_TICK bins of the queue's HEAD per call (driven by the
 -- redraw clock), then close its file and move on. bounded work per frame →
 -- the reads never block the UI; each strip draws IN over ~nb/10 frames.
--- THE WORK IS BOUNDED IN SAMPLES TOO (the seventy-sixth change). A file much
+-- THE WORK IS BOUNDED IN SAMPLES TOO. A file much
 -- shorter than the strip has few bins and 200000 samples to read, so all of it
 -- fell in two frames: on the norns 110 and 80 ms for a loop of 8 s, and the
 -- screen stood still. A frame reads TICK_SAMPLES at most (about 10 ms), and a
@@ -635,7 +635,7 @@ function M.interleave_wav(pathL, pathR, out, yield)
   return true
 end
 
--- A PART OF A WAV AS A FILE OF ITS OWN (the 138th change): frames `from` up to
+-- A PART OF A WAV AS A FILE OF ITS OWN: frames `from` up to
 -- `to` (0-based, `to` not included) of `path`, as a stereo wav at `bits`: 16
 -- or 24 (PCM) or 32 (float). The autosampler writes one file for each note
 -- this way, from the dump of the take, so no engine command is needed.
