@@ -5359,6 +5359,28 @@ do
   params:set("t2_mode", 5); syncs = {}
   CTX.on_beat(8); CTX.on_beat(12); CTX.on_beat(16)
   ok(#syncs == 2 and syncs[1] == 2 and syncs[2] == 2, "track 2 restarts every 8 beats")
+  -- the locks ride the pset: a load brings back the lock of a window that fits
+  CTX.locks_pset_write(91)
+  CTX.lock[2] = nil; CTX.lock[3] = { beats = 4, tempo = 120 }
+  local real_exists = util.file_exists
+  util.file_exists = function() return true end
+  CTX.locks_pset_read(91)
+  ok(CTX.lock[2] and CTX.lock[2].beats == 8 and CTX.lock[2].tempo == 120,
+    "a pset brings back the lock of track 2")
+  ok(CTX.lock[3] == nil, "...and drops a lock the pset did not have")
+  params:set("t2_pos_end", 0.5); CTX.lock[2] = nil
+  CTX.locks_pset_read(91)
+  ok(CTX.lock[2] == nil, "a window that no longer fits loads unlocked")
+  params:set("t2_pos_end", 0.1 + 8 * 0.5 / 60)
+  clock.get_tempo = function() return 60 end
+  CTX.locks_pset_read(91)
+  ok(CTX.lock[2] and CTX.lock[2].tempo == 120, "a load at another tempo keeps the saved tempo")
+  _h.run_ticks(1)
+  near(params:get("t2_pos_end") - params:get("t2_pos_start"), 8 / 60, 1e-9,
+    "...and the next frame gives the window its 8 beats at the clock's tempo")
+  clock.get_tempo = function() return 120 end; _h.run_ticks(1)
+  util.file_exists = real_exists
+  CTX.locks_pset_delete(91)
   params:set("t2_mode", 1); CTX.lock[2] = nil
 
   -- (4) A TAKE ON THE CLOCK (69th)

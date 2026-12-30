@@ -3241,6 +3241,47 @@ local function sync_locks()
   end
 end
 
+-- THE LOCKS RIDE THE PSET, beside it as a small lua table. params:read brings
+-- back the windows and the tempo but not ctx.lock, so a loaded track was not
+-- locked: no length on a tempo move and no head_sync, and tracks 2 to 4
+-- drifted. A pset with no file (one saved before this) loads unlocked, as
+-- before. A lock comes back only if its window still fits it.
+local function locks_path(number)
+  return norns.state.data .. "locks-" .. number .. ".lua"
+end
+function ctx.locks_pset_write(number)
+  local t = { v = 1 }
+  for n = 1, NTRACKS do
+    local L = ctx.lock[n]
+    if L then t[n] = { beats = L.beats, tempo = L.tempo } end
+  end
+  local ok, err = pcall(tab.save, t, locks_path(number))
+  if not ok then print("four: lock save failed — " .. tostring(err)) end
+end
+function ctx.locks_pset_read(number)
+  for n = 1, NTRACKS do ctx.lock[n] = nil end
+  local path = locks_path(number)
+  if not util.file_exists(path) then return end
+  local ok, t = pcall(tab.load, path)
+  if not (ok and type(t) == "table") then return end
+  for n = 1, NTRACKS do
+    local L = t[n]
+    if type(L) == "table" and type(L.beats) == "number" and L.beats >= 1 then
+      local lo, hi = win_of(n)
+      if type(L.tempo) == "number" and L.tempo > 0
+          and math.abs((hi - lo) - beats_len(L.beats, L.tempo)) < 1e-6 then
+        -- the window at the saved tempo: sync_locks gives it the clock's
+        ctx.lock[n] = { beats = L.beats, tempo = L.tempo }
+      else
+        ctx.lock_track(n, L.beats)
+      end
+    end
+  end
+end
+function ctx.locks_pset_delete(number)
+  os.remove(locks_path(number))
+end
+
 -- ON EVERY BEAT of the clock (a coroutine in init; the tests call it): a take
 -- that waits for its line arms or stops there, and the locked tracks whose
 -- length is a whole number of beats into this one start again at their
@@ -4489,6 +4530,8 @@ local function init_params()
     { ctx.take_pset_write, ctx.take_pset_read, ctx.take_pset_delete, "take" },
     { ctx.padlock_pset_write, ctx.padlock_pset_read, ctx.padlock_pset_delete,
       "pad locks" },
+    { ctx.locks_pset_write, ctx.locks_pset_read, ctx.locks_pset_delete,
+      "clock locks" },
   }
   local function each_part(k, number)
     for _, part in ipairs(PSET_PARTS) do

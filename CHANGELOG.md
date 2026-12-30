@@ -3,6 +3,13 @@
 What changed in each release of four. The change by change development log is in
 [doc/dev/changelog.md](doc/dev/changelog.md).
 
+## Unreleased
+
+### Fixed
+
+- A PSET now keeps the clock lock of each track. Before, only track 1 came back locked
+  after a load, and the other tracks drifted.
+
 ## v0.2.0-beta (2026-12-28)
 
 After the update, do SYSTEM > RESTART. If four's screen then says `PLUGIN INSTALLED`, do

@@ -7227,3 +7227,21 @@ The two risks the review of the 138th change left.
   a -62 dB note over a clean input is heard, a note of noise alone is silent, the scan
   gets the same level.
 - Lua only.
+
+## The 140th change: a PSET keeps the clock locks (2026-12-30)
+
+A loaded PSET brought back each track's window and the tempo, but not `ctx.lock`. Only
+the focused track came back locked (through `win_beats`), so the other tracks got no
+`head_sync` and no new length on a tempo move, and they drifted against track 1.
+
+- `ctx.locks_pset_write/read/delete`, a new part of `PSET_PARTS` ("clock locks"). The
+  locks save as `locks-NN.lua` beside the pset: the beats and the tempo of each locked
+  track. On load, every lock is dropped first. A saved lock comes back when its window
+  still fits its beats at the saved tempo (then `sync_locks` gives it the clock's tempo on
+  the next frame), or else through `ctx.lock_track` at the clock's tempo. A window that
+  fits neither loads unlocked.
+- A pset with no `locks-NN.lua` (saved before this change) loads unlocked, as before.
+- test_control: a load brings back the lock of track 2, drops a lock the file did not
+  have, refuses a window that no longer fits, and a load at another tempo keeps the saved
+  tempo and the next frame gives the window its beats at the clock's tempo.
+- Lua only.
