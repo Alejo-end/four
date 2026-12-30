@@ -83,7 +83,6 @@ the lines that start with `four:` from maiden's SuperCollider tab.
 ## Links
 
 - Website: [alejo-end.github.io/four-site](https://alejo-end.github.io/four-site/)
-- lines thread: TODO
 - [Changelog](CHANGELOG.md)
 - [License](LICENSE)
 
